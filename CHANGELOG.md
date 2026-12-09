@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README describes the Coding Agent's output as code examples that the engine syntax-checks and never runs,
+  instead of "runnable examples".
+
 ## [2.0.1] - 2026-11-16
 
 First verified public deployment: https://multi-agent-research-team-aasz.onrender.com (Render Free + Neon Free).

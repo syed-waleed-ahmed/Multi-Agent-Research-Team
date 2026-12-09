@@ -47,7 +47,7 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 ## Features
 
 - **Three cooperating agents** — a Research Agent (web search, sourced notes), a
-  Coding Agent (runnable examples) and a Manager Agent (review and synthesis).
+  Coding Agent (code examples, syntax-checked, never run) and a Manager Agent (review and synthesis).
 - **Live agent monitoring** — every status change, search query, model request,
   retry and provider fallback is streamed from the backend over Server-Sent
   Events. Nothing is simulated.
@@ -93,7 +93,7 @@ end-to-end tests, so their content is sample output:
 flowchart LR
     topic([Topic + options]) --> R
     subgraph pipeline[Sequential pipeline]
-        R[Research Agent<br/>web search · sourced notes] --> C[Coding Agent<br/>runnable examples]
+        R[Research Agent<br/>web search · sourced notes] --> C[Coding Agent<br/>code examples]
         C --> M[Manager Agent<br/>review · synthesis]
         R -. notes + retrieved sources .-> M
     end
@@ -103,8 +103,8 @@ flowchart LR
 1. **Research.** The Research Agent searches the web (2–6 queries depending on
    depth) and writes notes that cite their sources. Search results are treated
    as untrusted data.
-2. **Code.** The Coding Agent turns the notes into short, runnable examples with
-   setup instructions.
+2. **Code.** The Coding Agent turns the notes into short code examples with
+   setup instructions; the engine syntax-checks them and never runs them.
 3. **Synthesis.** The Manager Agent reviews both, drops unsupported claims, and
    writes the final report, citing only URLs that were actually retrieved.
 4. **Checks.** The engine compares the report's links with the retrieved
