@@ -106,10 +106,11 @@ flowchart LR
 2. **Code.** The Coding Agent turns the notes into short code examples with
    setup instructions; the engine syntax-checks them and never runs them.
 3. **Synthesis.** The Manager Agent reviews both, drops unsupported claims, and
-   writes the final report, citing only URLs that were actually retrieved.
+   writes the final report. It is told to cite only URLs that were actually
+   retrieved.
 4. **Checks.** The engine compares the report's links with the retrieved
-   sources, syntax-checks Python code, and appends the sources and a factual
-   methodology.
+   sources and flags any that were not retrieved, syntax-checks Python code,
+   and appends the sources and a factual methodology.
 
 ## Architecture
 
@@ -140,7 +141,7 @@ the design decisions.
 
 ## Quick start
 
-Requirements: Python 3.10+ (3.11+ recommended), Node 22+, a free
+Requirements: Python 3.10+ (3.11+ recommended), Node 22.22+, a free
 [Groq API key](https://console.groq.com/keys) and a free
 [Serper API key](https://serper.dev).
 

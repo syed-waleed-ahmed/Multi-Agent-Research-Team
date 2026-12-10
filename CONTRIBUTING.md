@@ -18,7 +18,7 @@ pip install -e ".[dev]"          # engine + CLI + web app + tooling
 cp .env.example .env             # add your Groq and Serper keys
 ```
 
-Frontend (Node 22+):
+Frontend (Node 22.22+):
 
 ```bash
 cd frontend
