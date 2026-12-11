@@ -53,7 +53,7 @@ optionally others such as `TAVILY_API_KEY` or `DATABASE_URL`). To keep them safe
   committed; commit only `.env.example`, which contains placeholders.
 - Never paste real keys into issues, pull requests, logs, or screenshots.
 - Rotate any key that may have been exposed. Groq keys can be rotated at
-  <https://console.groq.com/keys> and Serper keys at <https://serper.dev/api-key>.
+  <https://console.groq.com/keys> and Serper keys at <https://serper.dev/api-keys>.
 - Keys are passed explicitly to each provider client and are not copied into
   the process environment.
 
