@@ -77,3 +77,16 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/playwright/.cache/
+
+# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Node dependencies and build output
+node_modules/
+*.tsbuildinfo
+coverage/
