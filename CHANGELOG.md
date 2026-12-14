@@ -7,10 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map and the conventions that are
+  easy to miss.
+
 ### Changed
 
 - The README describes the Coding Agent's output as code examples that the engine syntax-checks and never runs,
   instead of "runnable examples".
+
+### Fixed
+
+- The health check example in `DEPLOYMENT.md` shows version `2.0.1`, as the API reports it.
+
+### Security
+
+- CI pins every action to a full commit SHA, with a version comment that Dependabot updates, and
+  `actions/checkout` no longer leaves the job token in the local git config (`persist-credentials: false`).
 
 ## [2.0.1] - 2026-11-16
 
