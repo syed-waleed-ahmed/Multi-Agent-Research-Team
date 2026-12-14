@@ -13,18 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map and the conventions that are
   easy to miss.
+- Test coverage is reported to Codecov, and Dependabot opens monthly grouped updates (#14).
 
 ### Changed
 
+- Frontend dependency updates: the minor and patch group, `jsdom` 31 and `@testing-library/jest-dom` 8 (#20).
 - The README describes the Coding Agent's output as code examples that the engine syntax-checks and never runs,
   instead of "runnable examples".
 
 ### Fixed
 
 - The health check example in `DEPLOYMENT.md` shows the current version, as the API reports it.
+- `SECURITY.md` links the right page for rotating a Serper API key (#13).
 
 ### Security
 
+- The frontend's `minimatch` override floor is 11.0.10, so every 11.x copy resolves outside
+  GHSA-3924-r96c-gp9w (#10), and `cross-spawn` is 7.1.2 (#9).
 - CI pins every action to a full commit SHA, with a version comment that Dependabot updates, and
   `actions/checkout` no longer leaves the job token in the local git config (`persist-credentials: false`).
 
