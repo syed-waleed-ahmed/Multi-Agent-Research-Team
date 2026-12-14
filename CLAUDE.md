@@ -14,9 +14,9 @@ React frontend in `frontend/`, and as one Docker image on Render Free (live demo
 
 ## Environment
 
-Python 3.11 virtualenv in `.venv/`, made with uv:
+Python 3.12 virtualenv in `.venv/`, made with uv:
 
-    uv venv --seed --python 3.11 .venv
+    uv venv --seed --python 3.12 .venv
     uv pip install --python .venv/Scripts/python.exe -e ".[dev]"
 
 (the dev extra includes the web extra.) Run tools through the venv, not a global Python.
@@ -80,7 +80,7 @@ E2E; pip-audit and `npm audit --omit=dev --audit-level=high`; a Docker build wit
 ## Conventions
 
 - Python code stays compatible with 3.10 (ruff `target-version` and mypy `python_version` are `py310`, and CI
-  covers 3.10 to 3.12), even though the local venv is 3.11. Fully type-annotate functions.
+  covers 3.10 to 3.12), even though the local venv is 3.12. Fully type-annotate functions.
 - Import CrewAI and LiteLLM lazily inside functions, so the CLI starts fast and the core stays unit-testable.
 - Progress shown to users must come from real engine events: no simulated progress, fake data or placeholder
   features. Anything that spends a free quota (model calls, searches) stays bounded and configurable.
