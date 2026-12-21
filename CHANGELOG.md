@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The web interface has a new look built around the research desk: stone-grey pages, white sheets and one
+  ochre accent, with Libre Franklin for the interface and Literata for reports, research notes and the
+  methodology (replacing Inter). The three agents are drawn as a routing slip, numbered in hand-off order, whose
+  line between two agents fills once the first has handed its work on. Links in a report carry the number of the
+  retrieved source they point to, and on wide screens the report has its retrieved sources beside it. The logo
+  and favicon show a case folder with the three agents in a row. Text and control colours meet WCAG AA in both
+  themes; retry details in the activity log are separated by commas. The README screenshots of the landing page,
+  a running job and a report, and the repository's social preview image, show the new look.
 - The local development setup in `CLAUDE.md` uses Python 3.12, the version CI and the Docker image run.
 - `.gitignore` also covers private keys and certificates, Claude Code's machine-local settings, editor and
   OS files, logs, and the caches and build output of the project's toolchain.

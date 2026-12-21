@@ -32,7 +32,9 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words sm:text-3xl">{job.topic}</h1>
+        <h1 className="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] break-words sm:text-[2.125rem]">
+          {job.topic}
+        </h1>
         {onCancel && active && (
           <Button variant="danger" onClick={onCancel} disabled={cancelling} className="self-start print:hidden">
             {cancelling ? <Spinner /> : <CircleStop aria-hidden="true" className="size-4" />}
@@ -41,18 +43,18 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
         )}
       </div>
 
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm print:hidden">
+      <dl className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm print:hidden">
         <div className="flex gap-1.5">
           <dt className="text-fg-subtle">Depth</dt>
-          <dd className="font-medium">{DEPTH_INFO[job.options.depth].label}</dd>
+          <dd className="font-semibold">{DEPTH_INFO[job.options.depth].label}</dd>
         </div>
         <div className="flex gap-1.5">
           <dt className="text-fg-subtle">Style</dt>
-          <dd className="font-medium">{REPORT_STYLE_INFO[job.options.report_style].label}</dd>
+          <dd className="font-semibold">{REPORT_STYLE_INFO[job.options.report_style].label}</dd>
         </div>
         <div className="flex min-w-0 gap-1.5">
           <dt className="text-fg-subtle">Model</dt>
-          <dd className="truncate font-medium">{job.options.model}</dd>
+          <dd className="truncate font-semibold">{job.options.model}</dd>
         </div>
         <div className="flex gap-1.5">
           <dt className="text-fg-subtle">Created</dt>
@@ -63,7 +65,7 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
       </dl>
 
       {job.options.instructions && (
-        <p className="rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm break-words text-fg-muted print:hidden">
+        <p className="max-w-[68ch] border-l-[3px] border-line-strong pl-3 text-sm leading-6 break-words text-fg-muted print:hidden">
           <span className="font-medium text-fg">Instructions:</span> {job.options.instructions}
         </p>
       )}

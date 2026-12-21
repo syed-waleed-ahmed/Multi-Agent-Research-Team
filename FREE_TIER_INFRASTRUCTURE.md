@@ -139,7 +139,7 @@ rate-limited or unavailable after retries (`LLM_FALLBACK_PROVIDERS`).
 | API & server | FastAPI (MIT), Starlette (BSD-3), Uvicorn (BSD-3), Pydantic (MIT) |
 | Persistence | SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3), SQLite (public domain) |
 | HTTP & CLI | httpx (BSD-3), Rich (MIT), python-dotenv (BSD-3) |
-| Frontend (shipped) | React 19, react-router 8, react-markdown 10, remark-gfm, rehype-highlight (MIT; highlight.js BSD-3), lucide-react (ISC), Inter font via @fontsource (OFL-1.1) |
+| Frontend (shipped) | React 19, react-router 8, react-markdown 10, remark-gfm, rehype-highlight (MIT; highlight.js BSD-3), lucide-react (ISC), Libre Franklin and Literata fonts via @fontsource (OFL-1.1) |
 | Frontend (build/test only) | Vite 8, Tailwind CSS 4, TypeScript 6 (Apache-2.0), ESLint 10, Vitest 5, Playwright (Apache-2.0) — exact pins in `frontend/package.json` |
 | Tooling | pytest (MIT), Ruff (MIT), mypy (MIT), Playwright (Apache-2.0), Vitest (MIT), ESLint (MIT) |
 

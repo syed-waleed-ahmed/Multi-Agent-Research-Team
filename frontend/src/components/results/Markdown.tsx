@@ -10,6 +10,9 @@ import { normalizeUrl, safeHttpUrl } from "../../lib/format";
 /** Normalized URLs of report links that were not among the retrieved search results. */
 const UnverifiedContext = createContext<ReadonlySet<string>>(new Set());
 
+/** Normalized URL of each retrieved source and its 1-based number in the sources list. */
+const SourceNumberContext = createContext<ReadonlyMap<string, number>>(new Map());
+
 interface HastNode {
   type: string;
   value?: string;
@@ -45,7 +48,7 @@ function CopyCodeButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface hover:text-fg print:hidden"
+      className="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface hover:text-fg print:hidden"
     >
       {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
@@ -66,14 +69,23 @@ function heading(level: Level) {
 
 function SafeLink({ node: _node, href, children, ...props }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
   const unverified = useContext(UnverifiedContext);
+  const sourceNumbers = useContext(SourceNumberContext);
   const safe = safeHttpUrl(href);
   if (!safe) return <span>{children}</span>;
   const flagged = unverified.has(normalizeUrl(safe));
+  const source = sourceNumbers.get(normalizeUrl(safe));
   return (
     <>
       <a {...props} href={safe} target="_blank" rel="noopener noreferrer nofollow" className="print-url">
         {children}
       </a>
+      {source !== undefined && (
+        <sup className="cite-mark" title={`Source ${source} in the list of retrieved sources`}>
+          <span className="sr-only"> (source </span>
+          {source}
+          <span className="sr-only">)</span>
+        </sup>
+      )}
       {flagged && (
         <span
           className="ml-0.5 inline-flex translate-y-0.5 text-warning"
@@ -103,7 +115,7 @@ function CodeBlock({ node, children }: ComponentPropsWithoutRef<"pre"> & { node?
   const hast = node as HastNode | undefined;
   const language = codeLanguage(hast);
   return (
-    <div className="code-block overflow-hidden rounded-lg border border-line">
+    <div className="code-block overflow-hidden rounded-[3px] border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-muted px-3 py-1">
         <span className="font-mono text-xs text-fg-subtle">{language ?? "code"}</span>
         <CopyCodeButton text={hastText(hast).replace(/\n$/, "")} />
@@ -146,27 +158,41 @@ interface MarkdownProps {
   children: string;
   /** Links to flag as unverified (from the citation check). */
   unverifiedUrls?: readonly string[];
+  /** URLs of the retrieved sources, in list order: links to them get the source number. */
+  sourceUrls?: readonly string[];
   className?: string;
+}
+
+function numberSources(urls: readonly string[] | undefined): ReadonlyMap<string, number> {
+  const numbers = new Map<string, number>();
+  (urls ?? []).forEach((url, index) => {
+    const key = normalizeUrl(url);
+    if (!numbers.has(key)) numbers.set(key, index + 1);
+  });
+  return numbers;
 }
 
 /**
  * Renders model-written Markdown safely: raw HTML is never rendered (no
  * rehype-raw), links open in a new tab with `noopener noreferrer nofollow`.
  */
-export function Markdown({ children, unverifiedUrls, className }: MarkdownProps): ReactNode {
+export function Markdown({ children, unverifiedUrls, sourceUrls, className }: MarkdownProps): ReactNode {
   const unverified = useMemo(() => new Set((unverifiedUrls ?? []).map(normalizeUrl)), [unverifiedUrls]);
+  const sourceNumbers = useMemo(() => numberSources(sourceUrls), [sourceUrls]);
   return (
     <UnverifiedContext.Provider value={unverified}>
-      <div className={cn("markdown", className)}>
-        <ReactMarkdown
-          remarkPlugins={REMARK_PLUGINS}
-          rehypePlugins={REHYPE_PLUGINS}
-          components={COMPONENTS}
-          urlTransform={urlTransform}
-        >
-          {children}
-        </ReactMarkdown>
-      </div>
+      <SourceNumberContext.Provider value={sourceNumbers}>
+        <div className={cn("markdown", className)}>
+          <ReactMarkdown
+            remarkPlugins={REMARK_PLUGINS}
+            rehypePlugins={REHYPE_PLUGINS}
+            components={COMPONENTS}
+            urlTransform={urlTransform}
+          >
+            {children}
+          </ReactMarkdown>
+        </div>
+      </SourceNumberContext.Provider>
     </UnverifiedContext.Provider>
   );
 }

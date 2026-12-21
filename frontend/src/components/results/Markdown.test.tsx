@@ -39,6 +39,17 @@ describe("Markdown", () => {
     expect(screen.getByText("python")).toBeInTheDocument();
   });
 
+  it("numbers links to retrieved sources after the link, outside its name", () => {
+    const { container } = render(
+      <Markdown sourceUrls={["https://docs.example.org/guide", "https://blog.example.com/post"]}>
+        {"[docs](https://www.docs.example.org/guide/) and [blog](https://blog.example.com/post) and [other](https://other.example.net/)"}
+      </Markdown>,
+    );
+    expect(screen.getByRole("link", { name: "docs" })).toBeInTheDocument();
+    const marks = [...container.querySelectorAll("sup.cite-mark")].map((mark) => mark.textContent);
+    expect(marks).toEqual([" (source 1)", " (source 2)"]);
+  });
+
   it("flags links that the citation check could not match", () => {
     render(
       <Markdown unverifiedUrls={["https://unverified.example.net/page"]}>

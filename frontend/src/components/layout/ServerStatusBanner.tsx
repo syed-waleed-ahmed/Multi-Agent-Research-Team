@@ -16,7 +16,7 @@ export function ServerStatusBanner() {
   if (error) {
     const { title, message } = describeApiError(error);
     return (
-      <div role="alert" className="border-b border-danger-line bg-danger-soft print:hidden">
+      <div role="alert" className="border-b border-danger bg-danger-soft print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm sm:px-6 lg:px-8">
           <p className="min-w-0 flex-1 text-fg">
             <span className="font-semibold">{title}.</span> {message}
@@ -33,7 +33,7 @@ export function ServerStatusBanner() {
   if (!wakingUp) return null;
 
   return (
-    <div role="status" className="border-b border-warning-line bg-warning-soft print:hidden">
+    <div role="status" className="border-b border-warning bg-warning-soft print:hidden">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 text-sm text-fg sm:px-6 lg:px-8">
         <Spinner className="text-warning" />
         <p>

@@ -4,8 +4,8 @@ import { cn } from "../lib/cn";
 
 function Box({ icon, title, text, className }: { icon: ReactNode; title: string; text: string; className?: string }) {
   return (
-    <div className={cn("rounded-lg border border-line bg-surface p-4 shadow-xs", className)}>
-      <p className="flex items-center gap-2 font-semibold">
+    <div className={cn("rounded-[3px] border border-line bg-surface p-4", className)}>
+      <p className="flex items-center gap-2 font-bold text-fg">
         {icon}
         {title}
       </p>
@@ -16,14 +16,14 @@ function Box({ icon, title, text, className }: { icon: ReactNode; title: string;
 
 function Connector({ label }: { label: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-2 text-xs text-fg-subtle" aria-hidden="true">
+    <div className="flex items-center justify-center gap-2 py-2 text-sm text-fg-subtle" aria-hidden="true">
       <ArrowDown className="size-4" />
       {label}
     </div>
   );
 }
 
-const iconClass = "size-4 text-accent";
+const iconClass = "size-4 text-fg-muted";
 
 /**
  * Request flow of the platform, drawn with HTML so it stays readable, themable
@@ -31,7 +31,7 @@ const iconClass = "size-4 text-accent";
  */
 export function ArchitectureDiagram() {
   return (
-    <figure className="rounded-xl border border-line bg-page p-4 sm:p-6">
+    <figure className="rounded-[3px] border border-line bg-page p-4 sm:p-6">
       <div className="mx-auto max-w-3xl">
         <Box
           icon={<Monitor aria-hidden="true" className={iconClass} />}
@@ -51,18 +51,18 @@ export function ArchitectureDiagram() {
           text="A bounded worker pool with a queue. Supports cooperative cancellation, time limits and recovery after restarts."
         />
         <Connector label="runs the pipeline" />
-        <div className="rounded-lg border border-accent-solid/40 bg-accent-soft p-4">
-          <p className="text-sm font-semibold text-accent-soft-fg">CrewAI pipeline (sequential)</p>
+        <div className="rounded-[3px] border border-accent-line bg-accent-soft p-4">
+          <p className="text-sm font-bold text-accent-soft-fg">CrewAI pipeline (sequential)</p>
           <ol className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
             {["Research Agent", "Coding Agent", "Manager Agent"].map((name, index) => (
               <Fragment key={name}>
                 {index > 0 && (
-                  <li aria-hidden="true" className="flex justify-center text-fg-subtle">
+                  <li aria-hidden="true" className="flex justify-center text-accent-soft-fg">
                     <ArrowDown className="size-4 sm:hidden" />
                     <ArrowRight className="size-4 max-sm:hidden" />
                   </li>
                 )}
-                <li className="rounded-md border border-line bg-surface px-3 py-2 text-center text-sm font-medium">
+                <li className="rounded-[3px] border border-line-strong bg-surface px-3 py-2 text-center text-sm font-semibold text-fg">
                   {index + 1}. {name}
                 </li>
               </Fragment>

@@ -1,14 +1,4 @@
-import {
-  Ban,
-  CircleCheck,
-  CircleDashed,
-  CircleMinus,
-  CircleX,
-  ClipboardCheck,
-  CodeXml,
-  LoaderCircle,
-  Search,
-} from "lucide-react";
+import { Ban, CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle, type LucideIcon } from "lucide-react";
 import { useNow } from "../../hooks/useNow";
 import { parseServerDate, serverNow } from "../../lib/clock";
 import { cn } from "../../lib/cn";
@@ -16,18 +6,13 @@ import { formatClock, formatDuration, formatTime } from "../../lib/format";
 import { STAGE_STATUS_LABEL, stageInfo } from "../../lib/labels";
 import type { StageOut, StageStatus } from "../../lib/types";
 
-const STAGE_ICONS: Record<string, typeof Search> = {
-  research: Search,
-  coding: CodeXml,
-  synthesis: ClipboardCheck,
-};
-
-const STATUS_STYLE: Record<StageStatus, { badge: string; Icon: typeof Search; card: string }> = {
-  pending: { badge: "text-fg-subtle", Icon: CircleDashed, card: "border-line" },
-  running: { badge: "text-accent", Icon: LoaderCircle, card: "border-accent-solid ring-1 ring-accent-solid/30" },
-  completed: { badge: "text-success", Icon: CircleCheck, card: "border-line" },
-  failed: { badge: "text-danger", Icon: CircleX, card: "border-danger-line" },
-  cancelled: { badge: "text-fg-muted", Icon: Ban, card: "border-line" },
+/** How the sign-off mark and the status label look for each stage status. */
+const STATUS_STYLE: Record<StageStatus, { label: string; Icon: LucideIcon; mark?: "done" | "active" | "failed" }> = {
+  pending: { label: "text-fg-subtle", Icon: CircleDashed },
+  running: { label: "text-accent", Icon: LoaderCircle, mark: "active" },
+  completed: { label: "text-success", Icon: CircleCheck, mark: "done" },
+  failed: { label: "text-danger", Icon: CircleX, mark: "failed" },
+  cancelled: { label: "text-fg-muted", Icon: Ban },
 };
 
 interface AgentCardProps {
@@ -36,18 +21,21 @@ interface AgentCardProps {
   step: number;
   /** The job has ended: a stage still pending will never run. */
   jobFinished?: boolean;
+  /** Last agent on the slip: nothing is handed on after it. */
+  last?: boolean;
 }
 
-/** One agent's real status, timing and counters, straight from the job snapshot. */
-export function AgentCard({ stage, step, jobFinished = false }: AgentCardProps) {
+/**
+ * One agent's line on the routing slip: its real status, timing and counters,
+ * straight from the job snapshot. The spine below the sign-off mark fills
+ * once this agent has finished and handed its work to the next one.
+ */
+export function AgentCard({ stage, step, jobFinished = false, last = false }: AgentCardProps) {
   const running = stage.status === "running";
   const now = useNow(1000, running);
   const info = stageInfo(stage.stage);
-  const StageIcon = STAGE_ICONS[stage.stage] ?? Search;
   const skipped = jobFinished && stage.status === "pending";
-  const { badge, Icon, card } = skipped
-    ? { badge: "text-fg-subtle", Icon: CircleMinus, card: "border-line" }
-    : STATUS_STYLE[stage.status];
+  const { label, Icon, mark } = skipped ? { label: "text-fg-subtle", Icon: CircleMinus, mark: undefined } : STATUS_STYLE[stage.status];
   const statusLabel = skipped ? "Not run" : STAGE_STATUS_LABEL[stage.status];
 
   const started = parseServerDate(stage.started_at);
@@ -65,53 +53,51 @@ export function AgentCard({ stage, step, jobFinished = false }: AgentCardProps) 
       aria-labelledby={`agent-${stage.stage}-name`}
       data-stage={stage.stage}
       data-status={stage.status}
-      className={cn("flex h-full flex-col rounded-xl border bg-surface p-4 shadow-xs transition-colors", card)}
+      className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 px-4 py-4 [--slip-x:2rem] sm:px-5 sm:[--slip-x:2.25rem]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <span
-          className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-lg",
-            running ? "bg-accent-soft text-accent-soft-fg" : "bg-surface-muted text-fg-muted",
-          )}
-        >
-          <StageIcon aria-hidden="true" className="size-4.5" />
-        </span>
-        <span className={cn("inline-flex items-center gap-1.5 text-sm font-medium", badge)}>
-          <Icon aria-hidden="true" className={cn("size-4", running && "motion-safe:animate-spin")} />
-          {statusLabel}
-        </span>
-      </div>
+      <span className="slip-mark" data-state={mark}>
+        <span className="sr-only">Step </span>
+        {step}
+      </span>
+      {!last && (
+        <span aria-hidden="true" className="slip-spine" data-state={stage.status === "completed" ? "done" : undefined} />
+      )}
 
-      <p className="mt-3 text-xs font-medium text-fg-subtle">Step {step}</p>
-      <h3 id={`agent-${stage.stage}-name`} className="font-semibold">
-        {stage.agent || info.agent}
-      </h3>
-      {info.role && <p className="mt-1 text-sm leading-6 text-fg-muted">{info.role}</p>}
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+          <h3 id={`agent-${stage.stage}-name`} className="text-base leading-8 font-bold">
+            {stage.agent || info.agent}
+          </h3>
+          <span className={cn("inline-flex items-center gap-1.5 text-sm font-semibold", label)}>
+            <Icon aria-hidden="true" className={cn("size-4", running && "motion-safe:animate-spin")} />
+            {statusLabel}
+          </span>
+        </div>
+        {info.role && <p className="text-sm leading-6 text-fg-muted">{info.role}</p>}
 
-      <div className="mt-auto pt-4">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-xs text-fg-subtle">Started</dt>
-            <dd className="tabular-nums">{started !== null ? formatTime(stage.started_at) : "Not yet"}</dd>
+            <dd className="font-medium tabular-nums">{started !== null ? formatTime(stage.started_at) : "Not yet"}</dd>
           </div>
           <div>
             <dt className="text-xs text-fg-subtle">{timing?.label ?? "Duration"}</dt>
-            <dd className="tabular-nums" aria-live="off">
+            <dd className="font-medium tabular-nums" aria-live="off">
               {timing?.value ?? "—"}
             </dd>
           </div>
           <div>
             <dt className="text-xs text-fg-subtle">Web searches</dt>
-            <dd className="tabular-nums">{stage.searches}</dd>
+            <dd className="font-medium tabular-nums">{stage.searches}</dd>
           </div>
           <div>
             <dt className="text-xs text-fg-subtle">Model requests</dt>
-            <dd className="tabular-nums">{stage.llm_calls}</dd>
+            <dd className="font-medium tabular-nums">{stage.llm_calls}</dd>
           </div>
           {stage.attempts > 1 && (
-            <div className="col-span-2">
+            <div className="col-span-full">
               <dt className="sr-only">Attempts</dt>
-              <dd className="text-xs text-warning">Attempt {stage.attempts} (switched provider after an error)</dd>
+              <dd className="text-sm text-warning">Attempt {stage.attempts} (switched provider after an error)</dd>
             </div>
           )}
         </dl>

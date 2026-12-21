@@ -125,7 +125,7 @@ describe("buildTimeline", () => {
     expect(items.map((item) => item.kind)).toEqual(["queued", "search", "search_failed", "retry", "fallback", "failed"]);
     expect(items[1]).toMatchObject({ title: "Searched “vector index types”", detail: "5 results" });
     expect(items[2]).toMatchObject({ tone: "warning", detail: "hnsw" });
-    expect(items[3]?.detail).toBe("Rate limited by the provider · waiting 1.5s · retry 1 of 3");
+    expect(items[3]?.detail).toBe("Rate limited by the provider, waiting 1.5s, retry 1 of 3");
     expect(items[4]?.detail).toBe("Now using gemini-2.5-flash");
     expect(items[5]).toMatchObject({ tone: "danger", detail: "The AI provider's free-tier rate limit was reached." });
   });

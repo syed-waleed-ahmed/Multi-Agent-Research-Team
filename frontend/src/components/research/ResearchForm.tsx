@@ -1,4 +1,3 @@
-import { ArrowRight, Settings2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import type { StartResearch } from "../../hooks/useStartResearch";
 import { ApiError } from "../../lib/api";
@@ -47,15 +46,25 @@ interface OptionCardProps<T extends string> {
   description: string;
 }
 
+/** A radio choice drawn as an index card; the chosen one is marked with the highlighter. */
 function OptionCard<T extends string>({ name, value, checked, onSelect, title, description }: OptionCardProps<T>) {
   return (
     <label
       className={cn(
-        "relative flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm transition-colors",
+        "relative flex cursor-pointer flex-col gap-1 rounded-md border py-3 pr-3 pl-9 text-sm transition-colors",
         "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
-        checked ? "border-accent-solid bg-accent-soft" : "border-line-strong bg-surface hover:bg-surface-muted",
+        checked ? "border-accent-line bg-accent-soft" : "border-line-strong bg-surface hover:bg-surface-muted",
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute top-3.5 left-3 flex size-4 items-center justify-center rounded-full border-2",
+          checked ? "border-accent-line" : "border-line-strong",
+        )}
+      >
+        {checked && <span className="size-1.5 rounded-full bg-accent-line" />}
+      </span>
       <input
         type="radio"
         name={name}
@@ -65,7 +74,7 @@ function OptionCard<T extends string>({ name, value, checked, onSelect, title, d
         className="sr-only"
       />
       <span className={cn("font-semibold", checked ? "text-accent-soft-fg" : "text-fg")}>{title}</span>
-      <span className="text-xs leading-5 text-fg-muted">{description}</span>
+      <span className="text-sm leading-5 text-fg-muted">{description}</span>
     </label>
   );
 }
@@ -116,10 +125,10 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
   return (
     <form onSubmit={onSubmit} noValidate aria-labelledby={`${ids}-title`} className="space-y-7">
       <div>
-        <h1 id={`${ids}-title`} className="text-2xl font-semibold tracking-tight">
+        <h1 id={`${ids}-title`} className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em]">
           New research
         </h1>
-        <p className="mt-1 text-sm text-fg-muted">
+        <p className="mt-2 max-w-[60ch] text-[0.9375rem] leading-6 text-fg-muted">
           Describe what you want to know. The three agents run one after another and you can watch each step live.
         </p>
       </div>
@@ -128,7 +137,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
 
       <div>
         <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={`${ids}-topic`} className="text-sm font-medium">
+          <label htmlFor={`${ids}-topic`} className="text-sm font-semibold">
             Research topic
           </label>
           <CharCount id={`${ids}-topic-count`} length={topic.length} max={limits?.max_topic_chars} />
@@ -154,7 +163,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
 
       <div>
         <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={`${ids}-instructions`} className="text-sm font-medium">
+          <label htmlFor={`${ids}-instructions`} className="text-sm font-semibold">
             Instructions <span className="font-normal text-fg-subtle">(optional)</span>
           </label>
           <CharCount id={`${ids}-instructions-count`} length={instructions.length} max={limits?.max_instructions_chars} />
@@ -168,7 +177,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
           placeholder="e.g. Focus on open-source options. The audience is a backend team new to the topic."
           aria-invalid={instructionsError !== null || undefined}
           aria-describedby={cn(`${ids}-instructions-count`, instructionsError && `${ids}-instructions-error`)}
-          className={cn(inputClasses, "mt-2 resize-y")}
+          className={cn(inputClasses, "mt-2 resize-y max-sm:min-h-24")}
         />
         {instructionsError && (
           <p id={`${ids}-instructions-error`} className="mt-1.5 text-sm text-danger">
@@ -178,7 +187,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
       </div>
 
       <fieldset>
-        <legend className="text-sm font-medium">Depth</legend>
+        <legend className="text-sm font-semibold">Depth</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {DEPTHS.map((value) => (
             <OptionCard<Depth>
@@ -195,7 +204,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
       </fieldset>
 
       <fieldset>
-        <legend className="text-sm font-medium">Report style</legend>
+        <legend className="text-sm font-semibold">Report style</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {STYLES.map((value) => (
             <OptionCard<ReportStyle>
@@ -212,8 +221,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
       </fieldset>
 
       <div>
-        <label htmlFor={`${ids}-model`} className="flex items-center gap-1.5 text-sm font-medium">
-          <Settings2 aria-hidden="true" className="size-4 text-fg-subtle" />
+        <label htmlFor={`${ids}-model`} className="text-sm font-semibold">
           Model
         </label>
         {meta ? (
@@ -227,7 +235,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
           >
             {models.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.id} ({item.provider}){item.default ? " — default" : ""}
+                {item.id} ({item.provider}{item.default ? ", default" : ""})
               </option>
             ))}
           </select>
@@ -256,10 +264,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
               Starting…
             </>
           ) : (
-            <>
-              Start research
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </>
+            "Start research"
           )}
         </Button>
       </div>

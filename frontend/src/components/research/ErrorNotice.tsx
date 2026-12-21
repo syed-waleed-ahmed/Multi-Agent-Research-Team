@@ -12,7 +12,7 @@ export function ErrorNotice({ error, actions, className }: { error: ApiError; ac
       <p>{message}</p>
       {hint && <p className="mt-1 font-medium text-fg">{hint}</p>}
       {error.requestId && error.status >= 500 && (
-        <p className="mt-2 text-xs text-fg-subtle">Request ID: {error.requestId}</p>
+        <p className="mt-2 text-sm text-fg-subtle">Request ID: {error.requestId}</p>
       )}
     </Alert>
   );

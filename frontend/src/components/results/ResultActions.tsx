@@ -51,7 +51,7 @@ export function ResultActions({ jobId, reportMarkdown }: ResultActionsProps) {
         {copyState === "copied" ? "Report copied to the clipboard." : copyState === "failed" ? "Copying failed." : ""}
       </p>
       {copyState === "failed" && (
-        <p className="basis-full text-xs text-danger">Copying is blocked in this browser. Use Download Markdown instead.</p>
+        <p className="basis-full text-sm text-danger">Copying is blocked in this browser. Use Download Markdown instead.</p>
       )}
     </div>
   );

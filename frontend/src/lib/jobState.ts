@@ -262,7 +262,7 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
         kind: "retry",
         tone: "warning",
         title: event.message || "Retrying",
-        detail: parts.length ? parts.join(" · ") : null,
+        detail: parts.length ? parts.join(", ") : null,
       };
     }
     case "provider_fallback":

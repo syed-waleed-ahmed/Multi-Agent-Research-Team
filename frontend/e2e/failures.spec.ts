@@ -25,7 +25,7 @@ test("a provider rate limit shows the retry and a clear rate-limit message", asy
 
   const timeline = page.getByRole("list", { name: "Run events" });
   await expect(timeline).toContainText("Provider rate limited; retrying in 1s");
-  await expect(timeline).toContainText("Rate limited by the provider · waiting 1s · retry 1 of 1");
+  await expect(timeline).toContainText("Rate limited by the provider, waiting 1s, retry 1 of 1");
 });
 
 test("cancelling an active run stops it", async ({ page }) => {

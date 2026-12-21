@@ -1,14 +1,18 @@
 import { cn } from "../../lib/cn";
 
-/** Three connected nodes: the three agents working in sequence. */
+/** A case folder holding three agents in a row: the hand-off from one to the next. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className={cn("size-7", className)}>
-      <rect width="32" height="32" rx="8" className="fill-accent-solid" />
-      <circle cx="10" cy="11" r="3" fill="#fff" />
-      <circle cx="22" cy="11" r="3" fill="#fff" fillOpacity=".8" />
-      <circle cx="16" cy="22" r="3.5" fill="#fff" />
-      <path d="M12.4 13.2 14.6 19M19.6 13.2 17.4 19M13 11h6" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+      <path
+        d="M2.5 8A2.5 2.5 0 0 1 5 5.5h7.2l2.6 3H27A2.5 2.5 0 0 1 29.5 11v13.5A2.5 2.5 0 0 1 27 27H5a2.5 2.5 0 0 1-2.5-2.5Z"
+        strokeWidth="1.4"
+        className="fill-accent-solid stroke-accent-line"
+      />
+      <path d="M9 18.5h14" stroke="#1c1e1a" strokeWidth="1.8" />
+      <circle cx="9" cy="18.5" r="2.7" fill="#1c1e1a" />
+      <circle cx="16" cy="18.5" r="2.7" fill="#1c1e1a" />
+      <circle cx="23" cy="18.5" r="2.7" fill="#1c1e1a" />
     </svg>
   );
 }
