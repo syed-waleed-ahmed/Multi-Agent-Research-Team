@@ -23,10 +23,10 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
       aria-labelledby="citation-heading"
       data-testid="citation-panel"
       className={cn(
-        "rounded-lg border p-4 text-sm",
-        tone === "warning" && "border-warning-line bg-warning-soft",
-        tone === "success" && "border-success-line bg-success-soft",
-        tone === "neutral" && "border-line bg-surface-muted",
+        "max-w-[68ch] rounded-[3px] border-l-4 px-4 py-3.5 text-sm leading-6",
+        tone === "warning" && "border-warning bg-warning-soft",
+        tone === "success" && "border-success bg-success-soft",
+        tone === "neutral" && "border-line-strong bg-surface-muted",
       )}
     >
       <div className="flex gap-3">
@@ -41,12 +41,12 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
           <h3 id="citation-heading" className="font-semibold text-fg">
             Citation check
           </h3>
-          <p className="mt-1 text-fg-muted">
+          <p className="text-fg-muted">
             {total === 0 ? (
               "The report contains no links to check against the retrieved search results."
             ) : (
               <>
-                <span className="font-semibold text-fg">
+                <span className="font-semibold text-fg tabular-nums">
                   {matched} of {total}
                 </span>{" "}
                 {total === 1 ? "link" : "links"} in the report{" "}
@@ -57,13 +57,13 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
 
           {unmatched > 0 && (
             <div className="mt-3">
-              <p className="font-medium text-warning">{UNVERIFIED_LABEL}:</p>
-              <ul className="mt-2 space-y-1.5">
+              <p className="font-semibold text-warning">{UNVERIFIED_LABEL}:</p>
+              <ul className="mt-1.5 space-y-1">
                 {check.unmatched.map((url) => {
                   const safe = safeHttpUrl(url);
                   return (
                     <li key={url} className="flex min-w-0 items-start gap-2">
-                      <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-warning" />
+                      <TriangleAlert aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-warning" />
                       {safe ? (
                         <a
                           href={safe}
@@ -84,7 +84,7 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
             </div>
           )}
 
-          <p className="mt-3 text-xs leading-5 text-fg-muted">
+          <p className="mt-2 text-fg-muted">
             A match means the page was retrieved by web search, not that every claim was independently fact-checked.
           </p>
         </div>

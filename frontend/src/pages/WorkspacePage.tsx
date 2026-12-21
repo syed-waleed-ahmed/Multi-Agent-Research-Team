@@ -5,7 +5,7 @@ import { HistoryList } from "../components/research/HistoryList";
 import { JobView } from "../components/research/JobView";
 import { QuotaCard } from "../components/research/QuotaCard";
 import { ResearchForm } from "../components/research/ResearchForm";
-import { buttonClasses, cardClasses } from "../components/ui/styles";
+import { buttonClasses, sheetClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useStartResearch } from "../hooks/useStartResearch";
@@ -40,7 +40,7 @@ function NewResearch({ refreshUsage, usage }: { refreshUsage: () => void; usage:
   }, [autoStart, location.pathname, navigate, start, topic]);
 
   return (
-    <div className={cn(cardClasses, "p-5 sm:p-8")}>
+    <div className={cn(sheetClasses, "p-5 sm:p-8")}>
       <ResearchForm meta={meta} usage={usage.usage} starter={starter} initialTopic={topic} />
     </div>
   );

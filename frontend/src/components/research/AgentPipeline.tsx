@@ -1,7 +1,7 @@
-import { ChevronRight } from "lucide-react";
-import { Fragment } from "react";
+import { cn } from "../../lib/cn";
 import { JOB_STATUS_LABEL, STAGE_STATUS_LABEL } from "../../lib/labels";
 import { STAGE_ORDER, isTerminal, type JobOut, type StageOut } from "../../lib/types";
+import { sheetClasses } from "../ui/styles";
 import { AgentCard } from "./AgentCard";
 
 function orderedStages(stages: StageOut[]): StageOut[] {
@@ -27,29 +27,34 @@ function announcement(job: JobOut, stages: StageOut[]): string {
   return `Research ${JOB_STATUS_LABEL[job.status].toLowerCase()}.`;
 }
 
+/** The routing slip: the agents in hand-off order, each signed off as it finishes. */
 export function AgentPipeline({ job }: { job: JobOut }) {
   const stages = orderedStages(job.stages);
+  const finished = stages.filter((stage) => stage.status === "completed").length;
 
   return (
-    <section aria-labelledby="pipeline-heading" className="print:hidden">
-      <h2 id="pipeline-heading" className="sr-only">
-        Agents
-      </h2>
+    <section aria-labelledby="pipeline-heading" className={cn(sheetClasses, "print:hidden")}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3 sm:px-5">
+        <h2 id="pipeline-heading" className="text-sm font-semibold">
+          Agents
+        </h2>
+        <p className="text-sm text-fg-muted tabular-nums">
+          {finished} of {stages.length} finished
+        </p>
+      </div>
       <p role="status" className="sr-only">
         {announcement(job, stages)}
       </p>
-      <ol className="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-stretch">
+      <ol className="py-1">
         {stages.map((stage, index) => (
-          <Fragment key={stage.stage}>
-            {index > 0 && (
-              <li aria-hidden="true" className="hidden items-center text-fg-subtle md:flex">
-                <ChevronRight className="size-4" />
-              </li>
-            )}
-            <li className="min-w-0">
-              <AgentCard stage={stage} step={index + 1} jobFinished={isTerminal(job.status)} />
-            </li>
-          </Fragment>
+          <li key={stage.stage} className="min-w-0" aria-current={stage.status === "running" ? "step" : undefined}>
+            <AgentCard
+              stage={stage}
+              step={index + 1}
+              jobFinished={isTerminal(job.status)}
+              last={index === stages.length - 1}
+            />
+          </li>
         ))}
       </ol>
     </section>

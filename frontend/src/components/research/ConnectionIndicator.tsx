@@ -14,7 +14,7 @@ const LABELS: Record<ConnectionState, string> = {
 export function ConnectionIndicator({ connection }: { connection: ConnectionState }) {
   const waiting = connection === "connecting" || connection === "reconnecting";
   return (
-    <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
+    <span className="inline-flex items-center gap-2 text-sm text-fg-muted">
       {waiting ? (
         <Spinner className="size-3.5" />
       ) : (
@@ -22,7 +22,7 @@ export function ConnectionIndicator({ connection }: { connection: ConnectionStat
           aria-hidden="true"
           className={cn(
             "size-2 rounded-full",
-            connection === "live" ? "bg-success motion-safe:animate-pulse" : "bg-warning",
+            connection === "live" ? "bg-success" : "bg-warning",
           )}
         />
       )}

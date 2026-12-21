@@ -3,17 +3,17 @@ import { useMeta } from "../../hooks/metaContext";
 import { apiUrl } from "../../lib/api";
 import { LogoMark } from "./LogoMark";
 
-const linkClass = "text-fg-muted transition-colors hover:text-fg";
+const linkClass = "text-fg-muted underline decoration-transparent underline-offset-4 hover:text-fg hover:decoration-accent-solid";
 
 export function Footer() {
   const { meta } = useMeta();
   const repo = meta?.repository_url;
 
   return (
-    <footer className="mt-auto border-t border-line bg-surface print:hidden">
+    <footer className="mt-auto border-t border-line print:hidden">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr] lg:px-8">
         <div className="max-w-sm">
-          <div className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <div className="flex items-center gap-2.5 font-bold">
             <LogoMark className="size-6" />
             Multi-Agent Research Team
           </div>
@@ -79,9 +79,9 @@ export function Footer() {
         </nav>
       </div>
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-fg-subtle sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 text-sm text-fg-subtle sm:px-6 lg:px-8">
           <p>Released under the MIT License. AI-generated content can be wrong; verify it before relying on it.</p>
-          {meta && <p>Version {meta.version}</p>}
+          {meta && <p className="tabular-nums">Version {meta.version}</p>}
         </div>
       </div>
     </footer>

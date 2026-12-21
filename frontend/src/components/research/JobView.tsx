@@ -1,4 +1,4 @@
-import { FileQuestion, Plus, RefreshCw, Trash } from "lucide-react";
+import { Plus, RefreshCw, Trash } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
@@ -6,12 +6,13 @@ import { useHistory } from "../../hooks/useHistory";
 import { useJob } from "../../hooks/useJob";
 import { useStartResearch } from "../../hooks/useStartResearch";
 import { api, toApiError, type ApiError } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { historyStore } from "../../lib/history";
 import { isActive, isTerminal, type MetaOut } from "../../lib/types";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
-import { buttonClasses } from "../ui/styles";
+import { buttonClasses, sheetClasses } from "../ui/styles";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { AgentPipeline } from "./AgentPipeline";
 import { ErrorNotice } from "./ErrorNotice";
@@ -27,11 +28,7 @@ function JobSkeleton() {
       <Skeleton className="h-6 w-28" />
       <Skeleton className="h-9 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
-      <div className="grid gap-3 md:grid-cols-3">
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
-      </div>
+      <Skeleton className="h-80" />
       <Skeleton className="h-48" />
     </div>
   );
@@ -66,14 +63,15 @@ function NotFound({ jobId, error, onRetry }: { jobId: string; error: ApiError; o
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center shadow-xs">
-      <FileQuestion aria-hidden="true" className="mx-auto size-10 text-fg-subtle" />
-      <h1 className="mt-4 text-xl font-semibold">This research is no longer available</h1>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-fg-muted">
+    <div className={cn(sheetClasses, "px-5 py-10 sm:px-8")}>
+      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em]">
+        This research is no longer available
+      </h1>
+      <p className="mt-3 max-w-[60ch] text-[0.9375rem] leading-7 text-fg-muted">
         Finished research is kept for a limited time, and instances without persistent storage clear it when they
         restart. Download reports you want to keep.
       </p>
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
+      <div className="mt-6 flex flex-wrap gap-2">
         {inHistory && (
           <Button
             variant="secondary"

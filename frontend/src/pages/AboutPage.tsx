@@ -1,13 +1,12 @@
-import { BookOpen, ExternalLink } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
 import { GitHubMark } from "../components/layout/GitHubMark";
 import { CodeSnippet } from "../components/ui/CodeSnippet";
-import { buttonClasses, cardClasses } from "../components/ui/styles";
+import { buttonClasses, textLinkClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { apiUrl } from "../lib/api";
-import { cn } from "../lib/cn";
 import type { LimitsOut } from "../lib/types";
 
 const SECTIONS = [
@@ -91,10 +90,10 @@ API_PROXY_TARGET=http://127.0.0.1:8000 npm run dev  # UI with hot reload`;
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-24">
-      <h2 id={`${id}-heading`} className="text-xl font-semibold tracking-tight sm:text-2xl">
+      <h2 id={`${id}-heading`} className="text-[1.5rem] leading-tight font-extrabold tracking-[-0.02em] sm:text-[1.75rem]">
         {title}
       </h2>
-      <div className="mt-4 space-y-4 text-base leading-7 text-fg-muted">{children}</div>
+      <div className="mt-4 space-y-4 text-base leading-7 text-fg-muted [&>p]:max-w-[68ch]">{children}</div>
     </section>
   );
 }
@@ -146,9 +145,10 @@ export default function AboutPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
       <div className="max-w-3xl">
-        <p className="text-sm font-semibold text-accent">About &amp; documentation</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">How the research team works</h1>
-        <p className="mt-4 text-lg leading-8 text-fg-muted">
+        <h1 className="text-[2.25rem] leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-[3rem]">
+          How the research team works
+        </h1>
+        <p className="mt-5 text-lg leading-8 text-fg-muted">
           An open-source platform where three AI agents research a topic on the web, write code examples and deliver a
           cited Markdown report. This page explains the architecture, what each agent does, how to run your own instance
           and what the free-tier limits mean.
@@ -157,11 +157,14 @@ export default function AboutPage() {
 
       <div className="mt-12 grid gap-12 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="lg:sticky lg:top-24 lg:self-start">
-          <p className="text-sm font-semibold">On this page</p>
+          <p className="text-sm font-semibold text-fg">On this page</p>
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm lg:flex-col">
             {SECTIONS.map((section) => (
               <li key={section.id}>
-                <a href={`#${section.id}`} className="text-fg-muted hover:text-fg">
+                <a
+                  href={`#${section.id}`}
+                  className="text-fg-muted underline decoration-transparent underline-offset-4 hover:text-fg hover:decoration-accent-solid"
+                >
                   {section.label}
                 </a>
               </li>
@@ -180,23 +183,35 @@ export default function AboutPage() {
           </Section>
 
           <Section id="agents" title="Agent responsibilities">
-            <div className="grid gap-4 md:grid-cols-3">
-              {AGENT_DETAILS.map((agent, index) => (
-                <div key={agent.name} className={cn(cardClasses, "p-5")}>
-                  <p className="text-xs font-medium text-fg-subtle">Step {index + 1}</p>
-                  <h3 className="font-semibold text-fg">{agent.name}</h3>
-                  <ul className="mt-3 list-disc space-y-2 pl-4 text-sm leading-6">
-                    {agent.points.map((point) => (
-                      <li key={point}>{point}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            <ol>
+              {AGENT_DETAILS.map((agent, index) => {
+                const last = index === AGENT_DETAILS.length - 1;
+                return (
+                  <li
+                    key={agent.name}
+                    className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 pb-8 [--slip-gap:0rem] [--slip-top:2rem] [--slip-x:1rem] last:pb-0"
+                  >
+                    <span className="slip-mark" data-state="done">
+                      <span className="sr-only">Step </span>
+                      {index + 1}
+                    </span>
+                    {!last && <span aria-hidden="true" className="slip-spine" data-state="done" />}
+                    <div className="min-w-0">
+                      <h3 className="text-base leading-8 font-bold text-fg">{agent.name}</h3>
+                      <ul className="mt-1 max-w-[68ch] list-disc space-y-1.5 pl-4 text-[0.9375rem] leading-7 marker:text-accent">
+                        {agent.points.map((point) => (
+                          <li key={point}>{point}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
           </Section>
 
           <Section id="stack" title="Tech stack">
-            <div className="overflow-x-auto rounded-lg border border-line">
+            <div className="overflow-x-auto rounded-[3px] border border-line">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-muted text-fg">
                   <tr>
@@ -225,23 +240,23 @@ export default function AboutPage() {
           <Section id="self-hosting" title="Self-hosting quick start">
             <p>
               You need Python 3.10+, Node.js 22+, a free{" "}
-              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
+              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className={textLinkClasses}>
                 Groq API key
               </a>{" "}
               and a free{" "}
-              <a href="https://serper.dev" target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
+              <a href="https://serper.dev" target="_blank" rel="noopener noreferrer" className={textLinkClasses}>
                 Serper API key
               </a>
               .
             </p>
-            <h3 className="text-base font-semibold text-fg">1. Install the backend</h3>
+            <h3 className="text-base font-bold text-fg">1. Install the backend</h3>
             <CodeSnippet code={installSnippet(repo ?? DEFAULT_REPO)} />
-            <h3 className="text-base font-semibold text-fg">2. Build the interface and start the server</h3>
+            <h3 className="text-base font-bold text-fg">2. Build the interface and start the server</h3>
             <CodeSnippet code={BUILD} />
-            <h3 className="text-base font-semibold text-fg">Developing the interface</h3>
+            <h3 className="text-base font-bold text-fg">Developing the interface</h3>
             <CodeSnippet code={DEV} />
-            <h3 className="text-base font-semibold text-fg">Main settings</h3>
-            <div className="overflow-x-auto rounded-lg border border-line">
+            <h3 className="text-base font-bold text-fg">Main settings</h3>
+            <div className="overflow-x-auto rounded-[3px] border border-line">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-muted text-fg">
                   <tr>
@@ -271,7 +286,7 @@ export default function AboutPage() {
             </div>
             <p className="text-sm">
               The full list, including fallback providers and every abuse limit, is documented in{" "}
-              <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">.env.example</code>.
+              <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">.env.example</code>.
             </p>
           </Section>
 
@@ -286,7 +301,7 @@ export default function AboutPage() {
           <Section id="api" title="API">
             <p>
               Everything the interface does is available over a versioned JSON API under{" "}
-              <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">/api/v1</code>: submit a
+              <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">/api/v1</code>: submit a
               topic, follow its events, read the result and download it as Markdown or JSON. Errors always use the same
               envelope with a stable code and a user-safe message.
             </p>
@@ -316,7 +331,6 @@ export default function AboutPage() {
                   className={buttonClasses("secondary")}
                 >
                   Contributing guide
-                  <ExternalLink aria-hidden="true" className="size-4" />
                 </a>
                 <a
                   href={`${repo}/blob/main/LICENSE`}
@@ -325,7 +339,6 @@ export default function AboutPage() {
                   className={buttonClasses("secondary")}
                 >
                   MIT License
-                  <ExternalLink aria-hidden="true" className="size-4" />
                 </a>
               </div>
             )}

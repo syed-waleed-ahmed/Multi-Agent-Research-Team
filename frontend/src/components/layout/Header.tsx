@@ -15,8 +15,9 @@ const NAV = [
 
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    "rounded-md px-3 py-2 text-sm font-medium transition-colors",
-    isActive ? "text-fg" : "text-fg-muted hover:text-fg",
+    "rounded-[3px] px-3 py-2 text-sm font-medium transition-colors",
+    "underline decoration-2 underline-offset-[0.55rem]",
+    isActive ? "text-fg decoration-accent-solid" : "text-fg-muted decoration-transparent hover:text-fg",
   );
 }
 
@@ -43,9 +44,9 @@ export function Header() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-page/85 backdrop-blur-md print:hidden">
+    <header className="sticky top-0 z-40 border-b border-line bg-page print:hidden">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="mr-2 flex min-w-0 items-center gap-2.5 rounded-md font-semibold tracking-tight">
+        <Link to="/" className="mr-3 flex min-w-0 items-center gap-2.5 rounded-[3px] text-[0.9375rem] font-bold">
           <LogoMark />
           <span className="truncate">
             <span className="hidden sm:inline">Multi-Agent </span>Research Team
