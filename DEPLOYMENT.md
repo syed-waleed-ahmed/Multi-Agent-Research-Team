@@ -6,14 +6,17 @@ optional **Neon Free** Postgres database. See
 [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md) for the verified
 limits of each provider.
 
-```text
- Browser ──HTTPS──▶ Render Free web service (Docker)
-                    ├─ React website (static files)
-                    ├─ FastAPI  /api/...  (+ SSE progress stream)
-                    └─ job runner (thread pool) ──▶ Groq (LLM), Serper/Tavily (search)
-                                   │
-                                   └──▶ DATABASE_URL: Neon Postgres (persistent)
-                                        or SQLite on the container disk (ephemeral)
+```mermaid
+flowchart LR
+  browser[Browser] -->|HTTPS| render
+  subgraph render["Render Free web service (Docker)"]
+    site["React website (static files)"]
+    api["FastAPI /api/... (+ SSE progress stream)"]
+    runner["Job runner (thread pool)"]
+  end
+  runner --> groq["Groq (LLM)"]
+  runner --> search["Serper / Tavily (search)"]
+  runner --> db[("DATABASE_URL: Neon Postgres (persistent)<br/>or SQLite on the container disk (ephemeral)")]
 ```
 
 ## What you need (all free, no credit card)

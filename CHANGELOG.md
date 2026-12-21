@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The architecture diagram in the README and the deployment diagram in `DEPLOYMENT.md` are drawn in Mermaid,
+  so GitHub renders them, instead of as text art.
+
 ## [2.1.0] - 2026-12-21
 
 ### Changed
