@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-21
+
 ### Changed
 
 - The web interface has a new look built around the research desk: stone-grey pages, white sheets and one
@@ -17,16 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and favicon show a case folder with the three agents in a row. Text and control colours meet WCAG AA in both
   themes; retry details in the activity log are separated by commas. The README screenshots of the landing page,
   a running job and a report, and the repository's social preview image, show the new look.
-- The local development setup in `CLAUDE.md` uses Python 3.12, the version CI and the Docker image run.
-- `.gitignore` also covers private keys and certificates, Claude Code's machine-local settings, editor and
+- The local development setup uses Python 3.12, the version CI and the Docker image run.
+- `.gitignore` also covers private keys and certificates, machine-local tool settings, editor and
   OS files, logs, and the caches and build output of the project's toolchain.
 
 ## [2.0.2] - 2026-12-14
 
 ### Added
 
-- `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map and the conventions that are
-  easy to miss.
 - Test coverage is reported to Codecov, and Dependabot opens monthly grouped updates (#14).
 
 ### Changed
@@ -206,7 +206,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v1.0.0...v2.0.0
