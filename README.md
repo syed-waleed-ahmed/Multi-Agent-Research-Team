@@ -115,11 +115,14 @@ flowchart LR
 
 ## Architecture
 
-```text
-Browser ─▶ React website ─▶ FastAPI (/api/v1, SSE) ─▶ Job runner (threads) ─▶ Research engine
-                                    │                         │                  ├─ Groq / fallbacks (LiteLLM)
-                                    └─ security middleware     └─ SQLite/Postgres └─ Serper / Tavily
-CLI ───────────────────────────────────────────────────────────────────────────▶ Research engine
+```mermaid
+flowchart LR
+  browser[Browser] --> site[React website] --> api["FastAPI (/api/v1, SSE)"] --> runner["Job runner (threads)"] --> engine[Research engine]
+  cli[CLI] --> engine
+  api --- middleware[Security middleware]
+  runner --- db[(SQLite / Postgres)]
+  engine --> llm["Groq / fallbacks (LiteLLM)"]
+  engine --> search[Serper / Tavily]
 ```
 
 The research engine is a reusable library with one entry point,
