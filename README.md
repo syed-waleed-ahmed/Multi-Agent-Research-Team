@@ -263,7 +263,7 @@ Free is not unlimited. Verified on 2026-11-15 (details and sources in
 - **Serper**: 2,500 free searches at signup (each run uses 2–6).
 - **Render Free**: sleeps after 15 minutes idle (first request takes ~1 minute),
   750 instance hours/month, ephemeral disk — use Neon to keep results.
-- The shipped limits are 10 runs per visitor per day, 60 per day in total and one
+- The shipped limits are 10 runs per visitor per day, 20 per day in total and one
   run at a time. Groq's daily quota is now the tighter limit: about 14 runs per
   model, or about 28 with the fallback model in `render.yaml`. This is a
   portfolio-scale service, not a high-traffic one.

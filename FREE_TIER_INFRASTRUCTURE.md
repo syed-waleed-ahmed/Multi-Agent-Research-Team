@@ -168,10 +168,10 @@ Measured on 2026-11-15 (real Groq + Serper, one instance):
 | Serper credits (2,500) | ~400–1,200 runs in total |
 | Render Free RAM | 1 concurrent run (configurable) |
 
-The shipped Render blueprint sets `GLOBAL_JOBS_PER_DAY=60`,
+The shipped Render blueprint sets `GLOBAL_JOBS_PER_DAY=20`,
 `JOBS_PER_IP_PER_DAY=10`, `MAX_CONCURRENT_JOBS=1` and `MAX_QUEUED_JOBS=5`. The
-total of 60 dates from the 1,000-request quota, so on a busy day Groq's quota runs
-out first.
+total of 20 stays below what the two Groq models allow, so on a busy day a visitor
+reads that the day's capacity is used up instead of seeing a run fail.
 This is a **portfolio-scale demo**, not a high-traffic service.
 
 **Upgrade path (all optional):** a paid Groq tier or another LiteLLM provider

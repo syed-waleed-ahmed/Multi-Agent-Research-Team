@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-22
+
 ### Changed
 
+- The public demo accepts 20 runs a day in total, down from 60, so that it stays within Groq's free quota: when
+  the day's runs are used up, a visitor is told so instead of seeing a run fail.
 - The docs give Groq's current free quota: 100 requests per day and model (checked on 2026-12-22), down
   from 1,000, and what it means for the number of runs a day.
 
@@ -241,7 +245,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...HEAD
+[2.1.3]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.2...v2.1.0
