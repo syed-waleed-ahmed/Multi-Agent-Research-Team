@@ -8,7 +8,9 @@ import { agentCard, expectAllAgents, startFromWorkspace } from "./helpers";
  */
 const OUT = fileURLToPath(new URL("../../docs/screenshots/", import.meta.url));
 
-test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+// Two device pixels per CSS pixel: GitHub shows a README image about 840 pixels wide, and a
+// high-density screen then needs 1680 of them to draw its text sharply.
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light" });
 
 test("landing page (light)", async ({ page }) => {
   await page.goto("/");
