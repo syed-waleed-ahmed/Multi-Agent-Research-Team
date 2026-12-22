@@ -100,7 +100,7 @@ Verified by **measurement** on 2026-11-15 (models list endpoint and
   now returns `model_not_found`). The readiness check verifies the configured
   model is still served.
 * 8,000 tokens/minute is the binding constraint. A measured research run uses
-  ~10–12K tokens and ~7 model requests, so runs regularly hit HTTP 429; the
+  ~10–16K tokens and ~7 model requests, so runs regularly hit HTTP 429; the
   engine retries **only the failed request** with backoff + jitter, honouring
   `Retry-After`.
 

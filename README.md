@@ -69,17 +69,20 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 
 ## Screenshots
 
-**The live deployment** completing a real run (2026-11-16, Groq
+**The live deployment** completing a real run (2026-12-22, Groq
 `openai/gpt-oss-120b` + Serper, Render Free + Neon): all three agents finished
-in about a minute, 9 sources were retrieved, and the Manager Agent waited out a
-free-tier rate limit on its own (3 model requests) instead of failing.
+in 1 min 16 s, with 2 web searches, 7 model requests and 15,642 tokens.
 
-![A completed research run on the live deployment](docs/screenshots/live-run.jpg)
+![A completed research run on the live deployment: the three agents, each with
+its time, web searches and model requests, and the results bar with the model,
+duration and tokens](docs/screenshots/live-run.jpg)
 
-A **real run** on a local machine (same providers): 10 sources retrieved, 5 of 5
-report links matched to retrieved sources, 29 s, ~12K tokens.
+The **same run's report**: 10 sources were retrieved, and all 7 links in the
+report were found among them.
 
-![A completed real research run](docs/screenshots/report-real.png)
+![The report of that run: the citation check matching 7 of 7 links to the
+retrieved sources, the report's opening, and the numbered list of retrieved
+sources beside it](docs/screenshots/report-real.png)
 
 The images below come from the **deterministic test engine** used by the
 end-to-end tests, so their content is sample output:
@@ -254,7 +257,7 @@ Free is not unlimited. Verified on 2026-11-15 (details and sources in
 [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md)):
 
 - **Groq** (measured): 1,000 requests/day and 8,000 tokens/minute per model. A
-  run uses ~10–12K tokens, so rate-limit pauses during a run are normal and
+  run uses ~10–16K tokens, so rate-limit pauses during a run are normal and
   handled automatically.
 - **Serper**: 2,500 free searches at signup (each run uses 2–6).
 - **Render Free**: sleeps after 15 minutes idle (first request takes ~1 minute),
