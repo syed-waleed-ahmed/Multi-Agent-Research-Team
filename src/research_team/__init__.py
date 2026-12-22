@@ -33,7 +33,7 @@ __all__ = [
 ]
 
 #: The single source of truth for the package version (read by pyproject.toml).
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 
 _EXCEPTION_NAMES = frozenset(
