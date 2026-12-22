@@ -75,11 +75,11 @@ against live services):
 | Real UI with the real engine | Playwright drove the built site against the real server: live agent status, full report, 5/5 citations matched, zero console errors; real mid-run cancellation verified via the API |
 | PostgreSQL (Neon path) | `tests/test_postgres.py` runs migrations, repository and the API lifecycle on a Postgres service container in CI (no Postgres on the development machine) |
 | Docker image | Built and smoke-tested in CI (Docker is not available on the development machine) |
-| Public deployment | Requires the owner's Render account and keys — prepared, not performed (see DEPLOYMENT.md) |
+| Public deployment | Live since 2026-11-16 on Render Free with a Neon Free database; the checks are listed in [DEPLOYMENT.md](DEPLOYMENT.md#deployment-status-of-this-repository) |
 
-## Phase 7+ — Remaining work for the owner
+## Phase 7: Public deployment (done 2026-11-16)
 
-1. Create the Render service from `render.yaml` and add the API keys.
-2. Optionally create a Neon database and set `DATABASE_URL`.
-3. Verify the live site with the checklist in DEPLOYMENT.md, including the
-   client-IP check, then add the URL to the README.
+1. The Render service was created from `render.yaml`, with the API keys.
+2. A Neon database was added through `DATABASE_URL`.
+3. The live site was verified with the checklist in DEPLOYMENT.md, including the
+   client-IP check, and its URL was added to the README.

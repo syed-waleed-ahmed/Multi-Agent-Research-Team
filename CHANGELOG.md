@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web frontend's dependencies move to their current releases, among them Vite 8.4.5, React Router 8.5.5,
   Playwright 1.66.1, ESLint 10.17.0 and typescript-eslint 8.77.0.
 
+### Fixed
+
+- `CONTRIBUTING.md` and `DEPLOYMENT.md` give the frontend dev server the right proxy target: without
+  `API_PROXY_TARGET` it uses the end-to-end test server on port 8765, not port 8000.
+- `SECURITY.md` lists 2.x as supported, and says that a current install no longer contains `chromadb`,
+  `pillow` or `soupsieve`. `IMPLEMENTATION_PLAN.md` records the public deployment as done.
+
 ## [2.1.1] - 2026-12-22
 
 ### Changed

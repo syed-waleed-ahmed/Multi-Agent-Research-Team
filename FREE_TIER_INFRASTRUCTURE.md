@@ -144,7 +144,7 @@ rate-limited or unavailable after retries (`LLM_FALLBACK_PROVIDERS`).
 | Tooling | pytest (MIT), Ruff (MIT), mypy (MIT), Playwright (Apache-2.0), Vitest (MIT), ESLint (MIT) |
 
 The psycopg drivers (LGPL) were deliberately avoided in favour of `pg8000`.
-CrewAI pulls in further transitive dependencies (for example `chromadb`); see
+CrewAI pulls in further transitive dependencies (for example `lancedb`); see
 `SECURITY.md` for how their advisories are handled.
 
 ## 5. Realistic capacity of the free deployment
