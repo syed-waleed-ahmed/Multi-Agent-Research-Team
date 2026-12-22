@@ -82,7 +82,7 @@ report were found among them.
 
 ![The report of that run: the citation check matching 7 of 7 links to the
 retrieved sources, the report's opening, and the numbered list of retrieved
-sources beside it](docs/screenshots/report-real.png)
+sources beside it](docs/screenshots/report-real.jpg)
 
 The images below come from the **deterministic test engine** used by the
 end-to-end tests, so their content is sample output:
