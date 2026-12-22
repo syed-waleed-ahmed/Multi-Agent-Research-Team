@@ -31,7 +31,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing heavy deps
 # --------------------------------------------------------------------------- #
 # Default model. Groq retired its Llama 3.x chat models in 2026; openai/gpt-oss-120b
 # is the strongest model it currently serves and supports tool calling. On the
-# free tier each model has its own budget (verified 2026-11: 1,000 requests/day
+# free tier each model has its own budget (checked 2026-12-22: 100 requests/day
 # and 8,000 tokens/minute), so openai/gpt-oss-20b is a useful faster alternative.
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")

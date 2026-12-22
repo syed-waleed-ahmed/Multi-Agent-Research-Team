@@ -85,21 +85,26 @@ deterministic fake engine.
 
 ### Groq — default LLM
 
-Verified by **measurement** on 2026-11-15 (models list endpoint and
-`x-ratelimit-*` response headers of a free account):
+Read on 2026-12-22 from the console's limits page of a free account and from
+<https://console.groq.com/docs/rate-limits>:
 
-| Model (served by Groq in 2026-11) | Requests/day | Tokens/minute |
-| --- | --- | --- |
-| `openai/gpt-oss-120b` (default) | 1,000 | 8,000 |
-| `openai/gpt-oss-20b` | 1,000 | 8,000 |
-| `qwen/qwen3.8-27b` | 1,000 | 8,000 |
+| Model (served by Groq in 2026-12) | Requests/minute | Requests/day | Tokens/minute | Tokens/day |
+| --- | --- | --- | --- | --- |
+| `openai/gpt-oss-120b` (default) | 10 | 100 | 8,000 | 200,000 |
+| `openai/gpt-oss-20b` | 10 | 100 | 8,000 | 200,000 |
+| `qwen/qwen3.8-27b` | 10 | 100 | 8,000 | 200,000 |
+
+On 2026-11-15 the `x-ratelimit-*` response headers still gave 1,000 requests/day
+for each model. Groq can change these numbers again, so check them before relying
+on them.
 
 * Limits are **per model**; your organisation's exact values are at
   <https://console.groq.com/settings/limits>.
 * Groq **retired its Llama 3.x chat models** in 2026 (`llama-3.3-70b-versatile`
   now returns `model_not_found`). The readiness check verifies the configured
   model is still served.
-* 8,000 tokens/minute is the binding constraint. A measured research run uses
+* Within a run, 8,000 tokens/minute is the binding constraint; over a day it is
+  100 requests. A measured research run uses
   ~10–16K tokens and ~7 model requests, so runs regularly hit HTTP 429; the
   engine retries **only the failed request** with backoff + jitter, honouring
   `Retry-After`.
@@ -159,12 +164,14 @@ Measured on 2026-11-15 (real Groq + Serper, one instance):
 | Bottleneck | Approximate ceiling |
 | --- | --- |
 | Groq tokens/minute (8K) | ~1 run per 1–2 minutes sustained |
-| Groq requests/day (1,000 per model) | ~140 runs/day theoretical |
+| Groq requests/day (100 per model, 2026-12-22) | ~14 runs/day per model, ~28 with the blueprint's fallback model |
 | Serper credits (2,500) | ~400–1,200 runs in total |
 | Render Free RAM | 1 concurrent run (configurable) |
 
-The shipped Render blueprint therefore sets `GLOBAL_JOBS_PER_DAY=60`,
-`JOBS_PER_IP_PER_DAY=10`, `MAX_CONCURRENT_JOBS=1` and `MAX_QUEUED_JOBS=5`.
+The shipped Render blueprint sets `GLOBAL_JOBS_PER_DAY=60`,
+`JOBS_PER_IP_PER_DAY=10`, `MAX_CONCURRENT_JOBS=1` and `MAX_QUEUED_JOBS=5`. The
+total of 60 dates from the 1,000-request quota, so on a busy day Groq's quota runs
+out first.
 This is a **portfolio-scale demo**, not a high-traffic service.
 
 **Upgrade path (all optional):** a paid Groq tier or another LiteLLM provider

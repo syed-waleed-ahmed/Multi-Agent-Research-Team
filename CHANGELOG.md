@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The docs give Groq's current free quota: 100 requests per day and model (checked on 2026-12-22), down
+  from 1,000, and what it means for the number of runs a day.
+
 ## [2.1.2] - 2026-12-22
 
 ### Changed

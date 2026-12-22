@@ -256,15 +256,17 @@ docker run --rm -p 8000:8000 --env-file .env multi-agent-research-team
 Free is not unlimited. Verified on 2026-11-15 (details and sources in
 [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md)):
 
-- **Groq** (measured): 1,000 requests/day and 8,000 tokens/minute per model. A
-  run uses ~10–16K tokens, so rate-limit pauses during a run are normal and
-  handled automatically.
+- **Groq** (read again on 2026-12-22): 10 requests/minute, 100 requests/day and
+  8,000 tokens/minute per model. In November it was 1,000 requests/day. A run
+  uses ~7 requests and ~10–16K tokens, so rate-limit pauses during a run are
+  normal and handled automatically.
 - **Serper**: 2,500 free searches at signup (each run uses 2–6).
 - **Render Free**: sleeps after 15 minutes idle (first request takes ~1 minute),
   750 instance hours/month, ephemeral disk — use Neon to keep results.
-- The shipped limits (10 runs per visitor per day, 60 per day in total, one run
-  at a time) keep a public demo within these quotas. This is a portfolio-scale
-  service, not a high-traffic one.
+- The shipped limits are 10 runs per visitor per day, 60 per day in total and one
+  run at a time. Groq's daily quota is now the tighter limit: about 14 runs per
+  model, or about 28 with the fallback model in `render.yaml`. This is a
+  portfolio-scale service, not a high-traffic one.
 
 ## Testing
 
