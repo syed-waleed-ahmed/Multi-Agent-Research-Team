@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web frontend's dependencies move to their current releases, among them Vite 8.4.5, React Router 8.5.5,
+  Playwright 1.66.1, ESLint 10.17.0 and typescript-eslint 8.77.0.
+
 ## [2.1.1] - 2026-12-22
 
 ### Changed
