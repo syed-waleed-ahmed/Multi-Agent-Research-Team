@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Weekly as well: a new security advisory, or a dependency release that breaks the build,
+  # then shows up without waiting for the next push.
+  schedule:
+    - cron: "31 5 * * 1"
 
 # Cancel superseded runs on the same ref to save CI minutes.
 concurrency:

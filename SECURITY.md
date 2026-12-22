@@ -59,7 +59,7 @@ optionally others such as `TAVILY_API_KEY` or `DATABASE_URL`). To keep them safe
 
 ## Dependency advisories
 
-CI runs `pip-audit` and `npm audit` on every push. Fixable advisories in
+CI runs `pip-audit` and `npm audit` on every push and once a week. Fixable advisories in
 transitive Python dependencies are addressed with security floors in
 [`constraints/security.txt`](constraints/security.txt), applied by the Docker
 image and the CI audit.
