@@ -120,7 +120,9 @@ research-team-web                                    # http://localhost:8000
 ```
 
 For frontend development with hot reload, run `research-team-web` and, in a
-second terminal, `cd frontend && npm run dev` (Vite proxies `/api` to port 8000).
+second terminal, `make frontend-dev` (Vite proxies `/api` to port 8000). Without
+`make`, set `API_PROXY_TARGET=http://127.0.0.1:8000` and run `npm run dev` in
+`frontend/`; the default proxy target is the end-to-end test server on port 8765.
 
 ## 6. Split hosting (optional)
 

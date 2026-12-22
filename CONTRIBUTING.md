@@ -30,12 +30,17 @@ Run everything locally:
 
 ```bash
 research-team-web                # API (+ built site) on http://localhost:8000
-cd frontend && npm run dev       # hot-reloading site; proxies /api to :8000
+make frontend-dev                # hot-reloading site; proxies /api to :8000
 ```
+
+Without `make`, set `API_PROXY_TARGET=http://127.0.0.1:8000` and run `npm run dev`
+in `frontend/`. The default proxy target is the end-to-end test server on port 8765.
 
 ## Quality gates
 
-All changes must pass the same checks that run in CI.
+All changes must pass the same checks that run in CI. CI also runs once a week,
+every job has a time limit, and every action is pinned to a full commit SHA; the
+repository's settings refuse an unpinned one.
 
 Backend:
 
