@@ -198,19 +198,13 @@ jobs:
           pip freeze --exclude-editable | grep -v "^multi-agent-research-team" > /tmp/requirements.lock
 
       - name: Audit Python dependencies (pip-audit, isolated environment)
-        # chromadb advisories concern the Chroma *server* (auth/RBAC, pre-auth code
-        # injection) and have no fixed release yet. This app never runs or exposes
-        # a Chroma server (CrewAI memory/knowledge are not used); the exception is
-        # documented and reviewed in SECURITY.md. Every other advisory fails CI.
+        # Every advisory fails CI. An exception needs --ignore-vuln here and its
+        # reason in SECURITY.md.
         run: |
           python -m venv /tmp/audit
           /tmp/audit/bin/pip install --quiet pip-audit
           /tmp/audit/bin/pip-audit -r /tmp/requirements.lock --no-deps --disable-pip \
-            --progress-spinner off \
-            --ignore-vuln PYSEC-2026-311 \
-            --ignore-vuln PYSEC-2026-3813 \
-            --ignore-vuln PYSEC-2026-3814 \
-            --ignore-vuln PYSEC-2026-3815
+            --progress-spinner off
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

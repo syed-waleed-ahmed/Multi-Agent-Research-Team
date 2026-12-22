@@ -64,15 +64,13 @@ transitive Python dependencies are addressed with security floors in
 [`constraints/security.txt`](constraints/security.txt), applied by the Docker
 image and the CI audit.
 
-**Reviewed exceptions (2026-11-15):**
+**Reviewed exceptions (2026-12-22):** none. Every advisory fails the audit.
 
-| Package | Advisories | Why accepted | Revisit |
-| --- | --- | --- | --- |
-| `chromadb` 1.5.9 (via CrewAI before 1.15.42) | PYSEC-2026-311, PYSEC-2026-3813, PYSEC-2026-3814, PYSEC-2026-3815 | All concern the **Chroma server** (authentication/RBAC, pre-auth code injection). No fixed release exists yet. This app never starts or exposes a Chroma server and does not enable CrewAI memory or knowledge features. | When a fixed `chromadb` is released, or if CrewAI memory is ever enabled |
-
-Since CrewAI 1.15.42, `chromadb` is an optional extra that this project does not
-request, so a current install (CrewAI 1.15.54 in CI on 2026-12-22) does not
-contain it. The exception matters only for an install that keeps an older CrewAI.
+Until CrewAI 1.15.42, an install also contained `chromadb`, which has open advisories
+about the Chroma **server** (PYSEC-2026-311, PYSEC-2026-3813, PYSEC-2026-3814 and
+PYSEC-2026-3815). This app never starts one and does not use CrewAI's memory or
+knowledge features. `chromadb` is now an optional extra of CrewAI that this project
+does not request, so updating an older install and removing the package clears them.
 
 **Python 3.10 note.** The fixed releases of `pillow` (13.0), `soupsieve` (4.0)
 and `filelock` (4.2.1) require Python ≥ 3.11, so a Python 3.10 install keeps

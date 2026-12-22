@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-22
+
 ### Changed
 
 - The web frontend's dependencies move to their current releases, among them Vite 8.4.5, React Router 8.5.5,
@@ -18,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `API_PROXY_TARGET` it uses the end-to-end test server on port 8765, not port 8000.
 - `SECURITY.md` lists 2.x as supported, and says that a current install no longer contains `chromadb`,
   `pillow` or `soupsieve`. `IMPLEMENTATION_PLAN.md` records the public deployment as done.
+- The CLI's help for `--model` names a model that Groq still serves, `openai/gpt-oss-20b`.
+- The web frontend's `package.json` carries the project's version; it had stayed at 2.0.0.
+
+### Security
+
+- The CI dependency audit has no exceptions left. The four for `chromadb` are gone, since a current install no
+  longer contains it.
 
 ## [2.1.1] - 2026-12-22
 
@@ -227,7 +236,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.0.1...v2.0.2
