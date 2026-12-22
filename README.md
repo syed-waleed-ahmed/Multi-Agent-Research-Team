@@ -257,7 +257,7 @@ Free is not unlimited. Verified on 2026-11-15 (details and sources in
 [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md)):
 
 - **Groq** (measured): 1,000 requests/day and 8,000 tokens/minute per model. A
-  run uses ~10–12K tokens, so rate-limit pauses during a run are normal and
+  run uses ~10–16K tokens, so rate-limit pauses during a run are normal and
   handled automatically.
 - **Serper**: 2,500 free searches at signup (each run uses 2–6).
 - **Render Free**: sleeps after 15 minutes idle (first request takes ~1 minute),
