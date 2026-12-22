@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["groq", "gemini", "openrouter", "openai_compatible", "ollama"],
         help="LLM provider (default from LLM_PROVIDER or groq).",
     )
-    tuning.add_argument("--model", help="Model id for the provider, e.g. 'llama-3.1-8b-instant'.")
+    tuning.add_argument("--model", help="Model id for the provider, e.g. 'openai/gpt-oss-20b'.")
     tuning.add_argument("--temperature", type=float, help="Sampling temperature (0.0-2.0).")
     tuning.add_argument("--max-tokens", type=int, help="Maximum tokens per response.")
     tuning.add_argument("--max-rpm", type=int, help="Cap requests-per-minute across the crew.")
