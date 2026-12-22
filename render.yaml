@@ -70,7 +70,9 @@ services:
         value: "5"
       - key: JOBS_PER_IP_PER_DAY
         value: "10"
+      # A run makes about 7 Groq requests, and the free quota is 100 a day for each of
+      # the two models above, so about 28 runs at most.
       - key: GLOBAL_JOBS_PER_DAY
-        value: "60"
+        value: "20"
       - key: LOG_LEVEL
         value: INFO
