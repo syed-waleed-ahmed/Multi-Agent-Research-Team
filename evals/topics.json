@@ -1,0 +1,159 @@
+{
+  "checked": "2026-12-23",
+  "topics": [
+    {
+      "id": "pgvector-indexes",
+      "kind": "comparison",
+      "topic": "Choosing between HNSW and IVFFlat indexes in pgvector: trade-offs, tuning parameters and when to create each index",
+      "points": [
+        {"id": "speed-recall", "text": "HNSW gives a better speed-recall trade-off at query time than IVFFlat.", "source": "https://github.com/pgvector/pgvector", "anchor": "better query performance than IVFFlat"},
+        {"id": "build-cost", "text": "HNSW indexes take longer to build and use more memory than IVFFlat indexes.", "source": "https://github.com/pgvector/pgvector", "anchor": "slower build times and uses more memory"},
+        {"id": "training-data", "text": "An IVFFlat index should be created after the table already holds data, while an HNSW index can be created on an empty table because it has no training step.", "source": "https://github.com/pgvector/pgvector", "anchor": "created without any data in the table"},
+        {"id": "hnsw-parameters", "text": "HNSW is tuned with m and ef_construction at build time and with ef_search at query time.", "source": "https://github.com/pgvector/pgvector", "anchor": "size of the dynamic candidate list for search"},
+        {"id": "lists-rule", "text": "A starting point for the number of IVFFlat lists is rows / 1000 for up to one million rows and the square root of the row count above that.", "source": "https://github.com/pgvector/pgvector", "anchor": "rows / 1000 for up to 1M rows"},
+        {"id": "probes", "text": "More IVFFlat probes give better recall and slower queries.", "source": "https://github.com/pgvector/pgvector", "anchor": "higher is better for recall, lower is better for speed"}
+      ]
+    },
+    {
+      "id": "hybrid-search-rrf",
+      "kind": "how-to",
+      "topic": "Combining keyword (BM25) and vector search results with Reciprocal Rank Fusion: how it works, its parameters and its trade-offs",
+      "points": [
+        {"id": "formula", "text": "RRF scores a document by summing 1 / (k + rank) over the result lists it appears in.", "source": "https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion", "anchor": "score += 1.0 / ( k + rank( result(q), d ) )"},
+        {"id": "k-default", "text": "The constant k is commonly set to 60.", "source": "https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking", "anchor": "set k to a small value, such as 60"},
+        {"id": "k-effect", "text": "A higher rank constant gives lower-ranked documents more influence on the final ranking.", "source": "https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion", "anchor": "lower ranked documents have more influence"},
+        {"id": "ranks-only", "text": "RRF works on positions in the lists, so the relevance scores of the different searches do not have to be comparable or normalised.", "source": "https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking", "anchor": "based on its position in the list"},
+        {"id": "both-lists", "text": "Documents that rank high in several lists end up above documents that rank high in only one.", "source": "https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking", "anchor": "ranked higher in multiple lists"}
+      ]
+    },
+    {
+      "id": "free-threaded-python",
+      "kind": "current-state",
+      "topic": "Free-threaded (no-GIL) Python in production: current support status, performance cost and compatibility with extension modules",
+      "points": [
+        {"id": "since-313", "text": "CPython has offered a free-threaded build since version 3.13.", "source": "https://docs.python.org/3/howto/free-threading-python.html", "anchor": "Starting with the 3.13 release"},
+        {"id": "supported-314", "text": "Since Python 3.14 the free-threaded build is officially supported and no longer experimental, but it is still optional.", "source": "https://docs.python.org/3/whatsnew/3.14.html", "anchor": "now supported and no longer experimental"},
+        {"id": "overhead", "text": "Single-threaded code runs slower on the free-threaded build, by roughly 1 to 10 percent on average.", "source": "https://docs.python.org/3/howto/free-threading-python.html", "anchor": "average overhead ranges from about 1%"},
+        {"id": "extensions", "text": "Importing a C extension that is not marked as supporting free threading turns the GIL back on.", "source": "https://docs.python.org/3/howto/free-threading-python.html", "anchor": "not explicitly marked as supporting free threading"},
+        {"id": "runtime-switch", "text": "On a free-threaded build the GIL can be controlled at run time with the PYTHON_GIL environment variable or the -X gil option.", "source": "https://docs.python.org/3/howto/free-threading-python.html", "anchor": "environment variable PYTHON_GIL"},
+        {"id": "locks", "text": "Programs should use explicit locks such as threading.Lock instead of relying on the internal locks of built-in types.", "source": "https://docs.python.org/3/howto/free-threading-python.html", "anchor": "instead of relying on the internal locks of built-in types"}
+      ]
+    },
+    {
+      "id": "stripe-idempotency",
+      "kind": "how-to",
+      "topic": "Using idempotency keys to retry payment requests safely with the Stripe API",
+      "points": [
+        {"id": "purpose", "text": "An idempotency key lets a client repeat a request after a connection error without creating a second object or charge.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "without risk of creating a second object"},
+        {"id": "unique-key", "text": "The client generates the key, for example as a V4 UUID or another random string with enough entropy.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "we suggest using V4 UUIDs"},
+        {"id": "saved-response", "text": "In API v1 a retry with the same key returns the saved first response, including 500 errors.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "return the saved response, including 500 errors"},
+        {"id": "expiry", "text": "In API v1 keys can be removed once they are at least 24 hours old, and a reused key then counts as a new request.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "at least 24 hours old"},
+        {"id": "same-parameters", "text": "Reusing a key with different parameters returns an error.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "errors if they’re not the same"},
+        {"id": "post-only", "text": "In API v1 keys belong on POST requests; on GET and DELETE requests they have no effect.", "source": "https://docs.stripe.com/api/idempotent_requests", "anchor": "GET and DELETE requests because it has no effect"}
+      ]
+    },
+    {
+      "id": "postgres-isolation",
+      "kind": "comparison",
+      "topic": "PostgreSQL transaction isolation levels: differences between them, their guarantees and what the application has to handle",
+      "points": [
+        {"id": "default", "text": "Read Committed is the default isolation level.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "Read Committed is the default isolation level in PostgreSQL"},
+        {"id": "read-uncommitted", "text": "Read Uncommitted behaves like Read Committed, so PostgreSQL never allows dirty reads.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "Read Uncommitted mode behaves like Read Committed"},
+        {"id": "snapshots", "text": "Read Committed takes a new snapshot for each statement, while Repeatable Read keeps one snapshot for the whole transaction.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "sees a snapshot as of the start of the first non-transaction-control statement"},
+        {"id": "no-phantoms", "text": "PostgreSQL's Repeatable Read also prevents phantom reads, which the SQL standard does not require.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "Repeatable Read implementation does not allow phantom reads"},
+        {"id": "retries", "text": "Applications using Repeatable Read or Serializable must be ready to retry transactions that fail with a serialization error.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "must be prepared to retry transactions due to serialization failures"},
+        {"id": "ssi", "text": "Serializable is implemented with Serializable Snapshot Isolation, which adds checks for serialization anomalies to snapshot isolation.", "source": "https://www.postgresql.org/docs/current/transaction-iso.html", "anchor": "Serializable Snapshot Isolation"}
+      ]
+    },
+    {
+      "id": "oauth-spa",
+      "kind": "security",
+      "topic": "Current OAuth 2.0 security best practice for single-page and mobile applications (public clients)",
+      "points": [
+        {"id": "pkce", "text": "Public clients must use the authorization code flow with PKCE.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "Public clients MUST use PKCE"},
+        {"id": "s256", "text": "The PKCE challenge method should be S256, not plain.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "Currently, S256 is the only such method"},
+        {"id": "no-implicit", "text": "The implicit grant should no longer be used, because access tokens can leak from the authorization response.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "clients SHOULD NOT use the implicit grant"},
+        {"id": "no-password-grant", "text": "The resource owner password credentials grant must not be used.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "The resource owner password credentials grant [RFC6749] MUST NOT be used"},
+        {"id": "redirect-uri", "text": "Authorization servers must compare redirect URIs by exact string matching.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "MUST utilize exact string matching"},
+        {"id": "refresh-tokens", "text": "Refresh tokens for public clients must be sender-constrained or rotated.", "source": "https://datatracker.ietf.org/doc/html/rfc9700", "anchor": "MUST be sender-constrained or use refresh token rotation"}
+      ]
+    },
+    {
+      "id": "http3",
+      "kind": "comparison",
+      "topic": "HTTP/3 compared with HTTP/2: what changes at the transport layer and when it helps",
+      "points": [
+        {"id": "quic-udp", "text": "HTTP/3 runs over QUIC, which is carried in UDP datagrams, instead of TCP.", "source": "https://datatracker.ietf.org/doc/html/rfc9000", "anchor": "QUIC packets are carried in UDP datagrams"},
+        {"id": "http2-stall", "text": "In HTTP/2 a lost TCP packet stalls all active streams (head-of-line blocking).", "source": "https://datatracker.ietf.org/doc/html/rfc9114", "anchor": "causes all active transactions to experience a stall"},
+        {"id": "independent-streams", "text": "QUIC streams are independent, so packet loss on one does not block the others.", "source": "https://datatracker.ietf.org/doc/html/rfc9114", "anchor": "does not prevent progress on other streams"},
+        {"id": "tls13", "text": "TLS 1.3 encryption is built into QUIC.", "source": "https://datatracker.ietf.org/doc/html/rfc9114", "anchor": "QUIC also incorporates TLS 1.3"},
+        {"id": "zero-rtt", "text": "QUIC shortens connection setup and lets a returning client send data immediately (0-RTT).", "source": "https://datatracker.ietf.org/doc/html/rfc9000", "anchor": "send data immediately (0-RTT)"},
+        {"id": "migration", "text": "Connection identifiers let a QUIC connection survive a change of network, for example from Wi-Fi to mobile data.", "source": "https://datatracker.ietf.org/doc/html/rfc9000", "anchor": "allow connections to transfer to a new network path"}
+      ]
+    },
+    {
+      "id": "lora",
+      "kind": "concept",
+      "topic": "Fine-tuning large language models with LoRA: how it works, its main parameters and how adapters are deployed",
+      "points": [
+        {"id": "low-rank", "text": "LoRA represents the weight update as two smaller low-rank matrices.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "represent the weight updates with two smaller matrices"},
+        {"id": "frozen", "text": "The original model weights stay frozen during training.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "The original weight matrix remains frozen"},
+        {"id": "fewer-parameters", "text": "This greatly reduces the number of trainable parameters.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "drastically reducing the number of trainable parameters"},
+        {"id": "rank", "text": "The rank r sets the size of the update matrices and so the number of trainable parameters.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "determined mainly by the rank r"},
+        {"id": "merge", "text": "The adapter can be merged into the base model, so it adds no latency at inference.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "adapter weights can be merged with the base model"},
+        {"id": "many-adapters", "text": "Several small adapters for different tasks can share one base model.", "source": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora", "anchor": "multiple lightweight and portable LoRA models"}
+      ]
+    },
+    {
+      "id": "kubernetes-probes",
+      "kind": "how-to",
+      "topic": "Configuring liveness, readiness and startup probes in Kubernetes: what each one does and common mistakes",
+      "points": [
+        {"id": "liveness", "text": "When a liveness probe keeps failing, the kubelet restarts the container.", "source": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/", "anchor": "the kubelet restarts that container"},
+        {"id": "readiness", "text": "When a readiness probe fails, the Pod is taken out of Service endpoints and gets no traffic, without a restart.", "source": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/", "anchor": "removes the Pod's IP address from the EndpointSlices"},
+        {"id": "startup", "text": "While a startup probe is configured and has not succeeded, liveness and readiness probes do not run.", "source": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/", "anchor": "does not execute liveness or readiness probes until the startup probe succeeds"},
+        {"id": "slow-start", "text": "A slow-starting container needs a startup probe or an initial delay, so that the liveness probe does not kill it too early.", "source": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/", "anchor": "initialDelaySeconds or use a startup probe"},
+        {"id": "cascading", "text": "A badly designed liveness probe can cause cascading failures by restarting containers under high load.", "source": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/", "anchor": "can lead to cascading failures"}
+      ]
+    },
+    {
+      "id": "eu-ai-act",
+      "kind": "current-state",
+      "topic": "EU AI Act: which obligations already apply and which dates companies still have to prepare for",
+      "points": [
+        {"id": "in-force", "text": "The AI Act entered into force on 1 August 2024.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "entered into force on 1 August 2024"},
+        {"id": "prohibitions", "text": "The bans on prohibited AI practices and the AI literacy obligations have applied since 2 February 2025.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "entered into application from 2 February 2025"},
+        {"id": "gpai", "text": "Obligations for general-purpose AI models have applied since 2 August 2025.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "became applicable on 2 August 2025"},
+        {"id": "general-date", "text": "The Act became generally applicable on 2 August 2026, with exceptions.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "became applicable on 2 August 2026, with some exceptions"},
+        {"id": "high-risk", "text": "After the AI Omnibus, the rules for high-risk uses listed in Annex III apply from 2 December 2027.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "have been extended to 2 December 2027"},
+        {"id": "high-risk-products", "text": "After the AI Omnibus, the rules for high-risk AI built into regulated products apply from 2 August 2028.", "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai", "anchor": "extended transition period until 2 August 2028"}
+      ]
+    },
+    {
+      "id": "trace-sampling",
+      "kind": "comparison",
+      "topic": "Head sampling versus tail sampling for distributed traces with OpenTelemetry",
+      "points": [
+        {"id": "head", "text": "Head sampling decides as early as possible, without looking at the whole trace.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "make a sampling decision as early as possible"},
+        {"id": "tail", "text": "Tail sampling decides after considering all or most of the spans in the trace.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "all or most of the spans within the trace"},
+        {"id": "head-limit", "text": "Head sampling alone cannot guarantee that every trace with an error is kept.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "ensure that all traces with an error within them are sampled"},
+        {"id": "tail-criteria", "text": "Tail sampling can keep traces by errors, latency or attributes.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "Sampling traces based on overall latency"},
+        {"id": "tail-cost", "text": "Tail sampling is harder to operate, because its components must be stateful and store a lot of data.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "must be stateful systems"},
+        {"id": "combine", "text": "The two can be combined: head sampling first to cut the volume, then tail sampling.", "source": "https://opentelemetry.io/docs/concepts/sampling/", "anchor": "might be used in conjunction with Head Sampling"}
+      ]
+    },
+    {
+      "id": "sickle-cell-gene-therapy",
+      "kind": "non-technical",
+      "topic": "Casgevy and Lyfgenia, the first gene therapies the FDA approved for sickle cell disease: how they work, who can get them and their known risks",
+      "points": [
+        {"id": "approval", "text": "The FDA approved both therapies on 8 December 2023.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "approved two milestone treatments, Casgevy and Lyfgenia"},
+        {"id": "age", "text": "They are approved for patients aged 12 and older.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "in patients 12 years and older"},
+        {"id": "crispr", "text": "Casgevy was the first FDA-approved therapy to use CRISPR/Cas9 genome editing.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "first FDA-approved therapy utilizing CRISPR/Cas9"},
+        {"id": "fetal-hemoglobin", "text": "Casgevy works by raising the production of fetal hemoglobin, which prevents red cells from sickling.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "increase the production of fetal hemoglobin"},
+        {"id": "conditioning", "text": "Patients' own stem cells are collected and modified, and patients need high-dose chemotherapy before the infusion.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "myeloablative conditioning (high-dose chemotherapy)"},
+        {"id": "boxed-warning", "text": "Lyfgenia carries a boxed warning about blood cancer.", "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease", "anchor": "A black box warning is included in the label for Lyfgenia"}
+      ]
+    }
+  ]
+}

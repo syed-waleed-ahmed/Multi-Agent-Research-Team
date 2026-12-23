@@ -94,7 +94,7 @@ include = ["research_team*"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-src = ["src", "tests"]
+src = ["src", "tests", "."]
 extend-exclude = ["frontend", "graphify-out"]
 
 [tool.ruff.lint]
@@ -107,12 +107,13 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 
 [tool.mypy]
 python_version = "3.10"
-files = ["src"]
+files = ["src", "evals"]
+mypy_path = "src"
 ignore_missing_imports = true
 warn_unused_ignores = false
 warn_redundant_casts = true
 no_implicit_optional = true
-# We type-check our own package only (files = ["src"]). Some heavy third-party
+# We type-check our own code only (see files above). Some heavy third-party
 # dependencies (and their transitive deps, e.g. numpy) ship stubs using the
 # PEP 695 `type` statement, which mypy only parses under a 3.12+ target and which
 # otherwise breaks the 3.10 target in CI. We do not depend on their static types,
@@ -135,7 +136,7 @@ follow_imports = "skip"
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 filterwarnings = [
   # Third-party deprecation noise (CrewAI/LiteLLM/pydantic) we cannot fix here.
   "ignore::DeprecationWarning",
