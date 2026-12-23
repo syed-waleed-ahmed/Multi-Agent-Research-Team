@@ -145,6 +145,19 @@ def test_full_pipeline_runs_three_real_agents(monkeypatch, fake_search, config):
     assert any(e.type is EventType.SEARCH for e in events)
 
 
+def test_sources_cited_by_number_keep_their_links(monkeypatch, fake_search, config):
+    """gpt-oss cites search results as 【1†url】; that used to be deleted from the report."""
+    monkeypatch.setattr(
+        "tests.test_crew.REPORT", "# Title\n\n## Key Findings\n- A sourced fact【1†url】.\n"
+    )
+    ScriptedLLM(monkeypatch)
+
+    result = run_research_workflow("Vector databases", config, ResearchOptions(depth="quick"))
+
+    assert "- A sourced fact [[1]](https://docs.example.org/guide)." in result.report
+    assert result.citation_check.matched == ["https://docs.example.org/guide"]
+
+
 def test_rate_limit_falls_back_for_current_stage_only(monkeypatch, fake_search):
     config = AppConfig(
         groq_api_key="gk",

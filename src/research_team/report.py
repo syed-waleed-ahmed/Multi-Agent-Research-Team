@@ -28,14 +28,27 @@ _MARKDOWN_LINK = re.compile(r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]\((https?://[^)\s]+)\
 _BARE_URL = re.compile(r"(?<![(\[<])\bhttps?://[^\s<>()\[\]\"'`【】]+")
 # OpenAI-style citation markers emitted by gpt-oss models, e.g. 【4†https://x.y/z】.
 _CITATION_MARKER = re.compile(r"【(\d+)†\s*(https?://[^\s】]+)\s*】")
-# Markers without a URL (e.g. 【3†L10-L20】) carry no usable information.
+# The same marker without the address, e.g. 【3†url】 or 【3†L1-L4】: the number is the one
+# the search result had in the list the model was given.
+_NUMBERED_MARKER = re.compile(r"\s?【(\d{1,3})(?:†[^【】\n]{0,40})?】")
 _EMPTY_CITATION_MARKER = re.compile(r"【[^【】\n]{0,40}】")
 
 
-def normalize_citation_markers(markdown: str) -> str:
-    """Convert ``【n†URL】`` markers into Markdown links and drop URL-less markers."""
+def normalize_citation_markers(markdown: str, sources: Sequence[SearchResult] = ()) -> str:
+    """Turn citation markers into Markdown links to the source they name.
+
+    ``sources`` are the run's sources in the order of their numbers. Markers that
+    name none of them are dropped.
+    """
+
+    def link(match: re.Match[str]) -> str:
+        number = int(match.group(1))
+        if not 1 <= number <= len(sources):
+            return ""
+        return f" [[{number}]]({sources[number - 1].url})"
+
     converted = _CITATION_MARKER.sub(lambda m: f" [[{m.group(1)}]]({m.group(2)})", markdown)
-    return _EMPTY_CITATION_MARKER.sub("", converted)
+    return _EMPTY_CITATION_MARKER.sub("", _NUMBERED_MARKER.sub(link, converted))
 
 
 _TRAILING_PUNCTUATION = ".,;:!?*_"
