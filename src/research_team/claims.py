@@ -14,7 +14,6 @@ that could not be read (a paywall, a script-only site, a PDF) supports the claim
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import Counter
@@ -23,6 +22,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from .citations import (
+    BARE_LINK,
+    HEADING,
+    NUMBERED_ENTRY,
+    REFERENCE_HEADING,
+    parse_json_object,
+)
 from .pages import Page
 from .report import is_public_url
 from .search import normalize_url, safe_url
@@ -95,17 +101,11 @@ class ClaimCheck:
 # Extraction
 # --------------------------------------------------------------------------- #
 _LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((https?://[^)\s]+)\)")
-_BARE_LINK = re.compile(r"<?\bhttps?://[^\s<>()\[\]\"'`]+>?")
 # [1], [1, 2] and [^1], but not the index in values[0] or the text of a link.
 _NUMBERS = re.compile(r"(?:(?<![\w\]])\[|\[(?=\^))\^?(\d{1,3}(?:\s*,\s*\^?\d{1,3})*)\](?![(\w])")
-_NUMBERED_ENTRY = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[\^?(\d{1,3})\]:?|(\d{1,3})[.)])\s+(.*)$")
 _FOOTNOTE = re.compile(r"^\s*\[\^?\d{1,3}\]:\s")
 _FENCE = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
-_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+")
-_REFERENCE_HEADING = re.compile(
-    r"^\W*(?:\d+\W+)?(?:references|sources|bibliography|citations|further reading|links)\b", re.I
-)
 # Link text that only labels the link, so it is not part of the sentence.
 _LABEL = re.compile(
     r"^\W*(?:\d+|sources?|refs?|references?|links?|here|docs?|documentation|readme|article|post"
@@ -145,20 +145,20 @@ def _parse(markdown: str) -> tuple[list[_Block], dict[int, str]]:
 
     for line in _FENCE.sub("\n\n", markdown).splitlines():
         stripped = line.strip()
-        heading = _HEADING.match(stripped)
+        heading = HEADING.match(stripped)
         if heading:
             flush()
             blocks.append(_Block("break"))
             level = len(heading.group(1))
-            if _REFERENCE_HEADING.match(heading.group(2)):
+            if REFERENCE_HEADING.match(heading.group(2)):
                 reference_level = level
             elif reference_level and level <= reference_level:
                 reference_level = 0
             continue
         if reference_level or _FOOTNOTE.match(line):
             flush()
-            entry = _NUMBERED_ENTRY.match(line)
-            link = _BARE_LINK.search(entry.group(3)) if entry else None
+            entry = NUMBERED_ENTRY.match(line)
+            link = BARE_LINK.search(entry.group(3)) if entry else None
             if entry and link:
                 number = int(entry.group(1) or entry.group(2))
                 numbered.setdefault(number, link.group(0).strip("<>"))
@@ -231,7 +231,7 @@ class _Citations:
 
     def mark(self, text: str) -> str:
         text = _LINK.sub(self._link, text)
-        text = _BARE_LINK.sub(lambda match: self._mark(match.group(0).strip("<>")), text)
+        text = BARE_LINK.sub(lambda match: self._mark(match.group(0).strip("<>")), text)
         return _NUMBERS.sub(self._number, text)
 
     def cited(self, marked: str) -> list[str]:
@@ -396,18 +396,6 @@ SUPPORT_SYSTEM_PROMPT = (
 def _as_data(text: str) -> str:
     """Page text without anything that could close the block it is shown in."""
     return re.sub(r"</?\s*(?:passages|claim)\b[^>]*>", "", text, flags=re.I)
-
-
-def parse_json_object(answer: str) -> dict[str, Any]:
-    """The JSON object in a model's answer, or an empty one."""
-    start, end = answer.find("{"), answer.rfind("}")
-    if start < 0 or end <= start:
-        return {}
-    try:
-        value = json.loads(answer[start : end + 1])
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
 
 
 def verdicts_by_id(answer: str) -> dict[int, dict[str, Any]]:

@@ -36,20 +36,20 @@ REPORT_STYLES: dict[str, str] = {
         "A polished Markdown technical report with these sections, in order:\n"
         "# <A concise, descriptive title>\n"
         "## Executive Summary (3-5 sentences)\n"
-        "## Key Findings (bullets; cite sources as Markdown links)\n"
+        "## Key Findings (bullets; each ends with the numbers of its sources, like [3])\n"
         "## Recommended Approach\n"
         "## Technical Implementation Notes (include the most useful code examples)\n"
         "## Risks, Limitations & Open Questions\n"
-        "## References (Markdown links to the sources cited above)"
+        "## References (one bullet per source cited above: its number, like [3], and its title)"
     ),
     "executive_brief": (
         "A concise Markdown executive brief (at most ~600 words) with these sections:\n"
         "# <A concise, descriptive title>\n"
         "## Executive Summary\n"
-        "## Key Findings (at most 7 bullets; cite sources as Markdown links)\n"
+        "## Key Findings (at most 7 bullets; each ends with the numbers of its sources, like [3])\n"
         "## Recommendations\n"
         "## Risks & Open Questions\n"
-        "## References (Markdown links)\n"
+        "## References (one bullet per source cited above: its number, like [3], and its title)\n"
         "Include code only if it is essential."
     ),
     "tutorial": (
@@ -60,9 +60,17 @@ REPORT_STYLES: dict[str, str] = {
         "## Step-by-Step Guide (numbered steps with code blocks)\n"
         "## Common Pitfalls\n"
         "## Next Steps\n"
-        "## References (Markdown links)"
+        "## References (one bullet per source cited above: its number, like [3], and its title)"
     ),
 }
+
+
+#: The engine turns the numbers into links (:mod:`research_team.citations`).
+CITE_BY_NUMBER = (
+    "after every statement that comes from a source, write its number in square brackets, "
+    "like [3]. Do not write its address: the number becomes the link. A report without "
+    "these numbers is incomplete."
+)
 
 
 def sanitize_user_text(value: str | None, max_chars: int = 2000) -> str:
@@ -178,8 +186,8 @@ def manager_task(
             "support, and fix or remove code that looks incorrect or unsafe.\n"
             "3. Note any important gaps or uncertainties honestly.\n"
             "4. Produce a final, user-facing report that is easy to read and act on.\n\n"
-            "Citation rules: cite sources as Markdown links, using only URLs that appear in "
-            "the research notes or in the 'Retrieved sources' list. Never invent sources. "
+            f"Citation rules: {CITE_BY_NUMBER} The number is the one in the 'Retrieved "
+            "sources' list and in the research notes; do not renumber. Never invent sources. "
             "Keep a statistic or number only if it appears in that material, and cite it. "
             "Do not describe sources as 'verified' — they were retrieved by web search, not "
             "fact-checked."
