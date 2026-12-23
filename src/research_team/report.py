@@ -198,6 +198,11 @@ def build_methodology(
             f"- **Citation check:** {len(citation_check.matched)} of {total_cited} links in the "
             "report appear in the retrieved search results."
         )
+    elif sources:
+        lines.append(
+            "- **Citation check:** the report links to none of the retrieved sources, so its "
+            "statements cannot be traced to them."
+        )
     passed, total = python_blocks
     if total:
         lines.append(

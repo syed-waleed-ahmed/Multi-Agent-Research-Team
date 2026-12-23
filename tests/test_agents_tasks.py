@@ -74,6 +74,16 @@ def test_manager_task_wires_context_and_style():
     assert "Never invent sources" in manager.description
 
 
+@pytest.mark.parametrize("style", sorted(REPORT_STYLES))
+def test_the_manager_cites_by_number_in_every_style(style):
+    """The engine turns the numbers into links, so the model never copies an address."""
+    manager = tasks.manager_task("x", _bare_agent(), report_style=style)
+
+    assert "its number in square brackets, like [3]" in manager.description
+    assert "[3]" in manager.expected_output
+    assert "Markdown link" not in manager.description + manager.expected_output
+
+
 def test_unknown_style_falls_back_to_technical_report():
     manager = tasks.manager_task("x", _bare_agent(), report_style="haiku")
     assert manager.expected_output == REPORT_STYLES["technical_report"]

@@ -64,3 +64,32 @@ def test_one_agent_searches_and_writes_the_report_itself(monkeypatch):
     prompt = json.dumps(calls[0]["messages"])
     assert "at most 2 searches" in prompt
     assert "## Key Findings" in prompt
+
+
+def test_the_baseline_gets_the_same_help_with_missing_links(monkeypatch):
+    monkeypatch.setattr(single_agent, "build_search_provider", lambda **_: FakeSearch())
+    real = litellm.completion
+    replies = iter(
+        [
+            "# T\n\nA fact from the official guide, without a link.",
+            '{"citations": [{"id": 1, "sources": [1]}]}',
+        ]
+    )
+    calls: list[dict[str, Any]] = []
+
+    def scripted(**params: Any) -> Any:
+        calls.append(params)
+        if len(calls) == 1:
+            function = {"name": "web_search", "arguments": '{"query": "vector databases"}'}
+            call = {"id": "call_1", "type": "function", "function": function}
+            return real(**params, mock_tool_calls=[call])
+        return real(**params, mock_response=next(replies))
+
+    monkeypatch.setattr(litellm, "completion", scripted)
+    config = AppConfig(groq_api_key="gk", serper_api_key="sk")
+
+    result = run_single_agent("Vector databases", config, ResearchOptions(depth="quick"))
+
+    assert len(calls) == 3
+    assert result.report.endswith(f"without a link. [[1]]({SOURCE.url})")
+    assert result.citation_check.matched == [SOURCE.url]

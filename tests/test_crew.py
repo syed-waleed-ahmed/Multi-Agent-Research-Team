@@ -158,6 +158,74 @@ def test_sources_cited_by_number_keep_their_links(monkeypatch, fake_search, conf
     assert result.citation_check.matched == ["https://docs.example.org/guide"]
 
 
+def test_a_plain_source_number_becomes_a_link(monkeypatch, fake_search, config):
+    monkeypatch.setattr(
+        "tests.test_crew.REPORT", "# Title\n\n## Key Findings\n- A sourced fact [1].\n"
+    )
+    ScriptedLLM(monkeypatch)
+
+    result = run_research_workflow("Vector databases", config)
+
+    assert "- A sourced fact [[1]](https://docs.example.org/guide)." in result.report
+
+
+UNLINKED = "# Title\n\n## Key Findings\n- A fact from the official guide, without a link.\n"
+
+
+def _script_a_report_without_links(monkeypatch, citations: str) -> list[dict[str, Any]]:
+    """The manager forgets its sources; the request that asks for them gets ``citations``."""
+    monkeypatch.setattr("tests.test_crew.REPORT", UNLINKED)
+    llm = ScriptedLLM(monkeypatch)
+    extra: list[dict[str, Any]] = []
+
+    def scripted(**params: Any) -> Any:
+        if "You are the" in json.dumps(params["messages"]):
+            return llm(**params)
+        extra.append(params)
+        return llm.real(**params, mock_response=citations)
+
+    monkeypatch.setattr(litellm, "completion", scripted)
+    return extra
+
+
+def test_a_report_without_links_gets_them_from_one_more_request(monkeypatch, fake_search, config):
+    """Seen live on 2026-12-23: 15 links in the notes, 10 sources, none in the report."""
+    extra = _script_a_report_without_links(
+        monkeypatch, '{"citations": [{"id": 1, "sources": [1]}]}'
+    )
+    events = []
+
+    result = run_research_workflow("Vector databases", config, on_progress=events.append)
+
+    assert len(extra) == 1
+    request = json.dumps(extra[0]["messages"])
+    assert "Notes https://docs.example.org/guide" in request
+    assert "A fact from the official guide" in request
+    assert "without a link. [[1]](https://docs.example.org/guide)" in result.report
+    assert result.citation_check.matched == ["https://docs.example.org/guide"]
+    # The request belongs to the synthesis stage and is counted there.
+    done = [e for e in events if e.type is EventType.STAGE_COMPLETED][-1]
+    assert done.stage.value == "synthesis"
+    assert done.data["llm_calls"] == 2
+    assert events[-1].type is EventType.RUN_COMPLETED
+
+
+def test_a_report_that_stays_without_links_says_so(monkeypatch, fake_search, config):
+    extra = _script_a_report_without_links(monkeypatch, '{"citations": []}')
+
+    result = run_research_workflow("Vector databases", config)
+
+    assert len(extra) == 1  # never asked twice
+    assert result.report == UNLINKED.strip()
+    assert "links to none of the retrieved sources" in result.methodology
+
+
+def test_a_report_with_links_costs_no_extra_request(monkeypatch, fake_search, config):
+    llm = ScriptedLLM(monkeypatch)
+    run_research_workflow("Vector databases", config)
+    assert len(llm.calls) == 4  # two for the research, one each for code and report
+
+
 def test_rate_limit_falls_back_for_current_stage_only(monkeypatch, fake_search):
     config = AppConfig(
         groq_api_key="gk",

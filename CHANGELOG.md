@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agents cite a source by its number, such as `[3]`, and the app turns the number into the link. Before, the
+  model had to copy every address itself.
 - A search result keeps one number for the whole run, so that a citation such as `【3】` always means the same
   source.
 
@@ -27,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deleted these marks, which left statements without a source. They now become links to that result; only marks
   that match no result are removed. A link that an agent puts inside such a mark, as in `【[3](url)】`, stays a
   link and loses the brackets.
+- A report no longer comes back without any links when sources were found. If its text cites none of them, the app
+  asks the model once more which source each statement came from and adds those links; the text itself does not
+  change. If that does not help either, the methodology says that the report links to no source.
 - A request to a hosted model ends after 90 seconds, or after `REQUEST_TIMEOUT` if it is set. Before, a request
   without an answer could hold up a run past its time limit.
 

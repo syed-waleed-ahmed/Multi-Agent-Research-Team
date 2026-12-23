@@ -115,8 +115,9 @@ flowchart LR
 2. **Code.** The Coding Agent turns the notes into short code examples with
    setup instructions; the engine syntax-checks them and never runs them.
 3. **Synthesis.** The Manager Agent reviews both, drops unsupported claims, and
-   writes the final report. It is told to cite only URLs that were actually
-   retrieved.
+   writes the final report. It cites a retrieved source by its number, and the
+   engine turns the number into the link. If the report cites nothing, the engine
+   asks once more which source each statement came from.
 4. **Checks.** The engine compares the report's links with the retrieved
    sources and flags any that were not retrieved, syntax-checks Python code,
    and appends the sources and a factual methodology. This shows where a link
@@ -310,6 +311,7 @@ These tests do not measure how good the reports are. That is what the
 │   ├── providers.py        # LLM providers, per-call retries (CallGuard)
 │   ├── search.py           # Serper/Tavily, source collection, search tool
 │   ├── report.py           # citation and code checks, methodology
+│   ├── citations.py        # source numbers to links, missing citations
 │   ├── claims.py, pages.py # claim check of the CLI: reads the cited pages
 │   ├── progress.py         # progress events, cancellation, deadlines
 │   ├── config.py, exceptions.py, logging_config.py, compat.py

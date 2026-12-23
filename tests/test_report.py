@@ -137,6 +137,20 @@ def test_methodology_is_factual_and_honest():
     )
 
 
+@pytest.mark.parametrize(("sources", "said"), [(SOURCES, True), ([], False)])
+def test_methodology_says_when_no_source_is_linked(sources, said):
+    text = build_methodology(
+        model="m",
+        provider="Groq",
+        queries=["q"],
+        sources=sources,
+        stage_durations={},
+        citation_check=CitationCheck(),
+        search_provider="serper",
+    )
+    assert ("the report links to none of the retrieved sources" in text) is said
+
+
 def test_sources_section_and_document():
     section = build_sources_section(SOURCES)
     assert "[Docs](https://docs.example.org/guide) — 2026-01-01" in section

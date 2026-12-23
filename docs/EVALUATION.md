@@ -34,6 +34,7 @@ The points were fixed before the reports they score were written.
 | Model, temperature, reasoning effort | same | same |
 | Search tool and largest number of searches | same | same |
 | Report format, rules on sources and code | same | same |
+| One more request if a report cites no source | same | same |
 | Largest output of the final report | same | same |
 | Model conversations | research, then code, then synthesis | one |
 

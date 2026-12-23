@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from research_team.agents import _common_kwargs
+from research_team.citations import add_missing_citations
 from research_team.compat import configure_crewai_console
 from research_team.config import AppConfig
 from research_team.crew import (
@@ -21,18 +22,16 @@ from research_team.crew import (
     ResearchOptions,
     ResearchResult,
     _apply_runtime_defaults,
+    _linked,
+    _sources_context,
     _task_text,
 )
 from research_team.exceptions import ResearchTeamError, WorkflowError
 from research_team.progress import ProgressCallback, RunControl
 from research_team.providers import CallGuard, build_llm, resolve_providers, token_usage
-from research_team.report import (
-    check_citations,
-    enforce_max_length,
-    normalize_citation_markers,
-)
+from research_team.report import check_citations, enforce_max_length
 from research_team.search import SourceCollector, build_search_provider, build_search_tool
-from research_team.tasks import REPORT_STYLES, _user_block
+from research_team.tasks import CITE_BY_NUMBER, REPORT_STYLES, _user_block
 
 
 def _description(topic: str, max_searches: int) -> str:
@@ -53,8 +52,8 @@ def _description(topic: str, max_searches: int) -> str:
         "not technical, leave code out.\n"
         "5. Note any important gaps or uncertainties honestly.\n"
         "6. Produce a final, user-facing report that is easy to read and act on.\n\n"
-        "Citation rules: cite sources as Markdown links, using only URLs that the search "
-        "returned. Never invent sources. Keep a statistic or number only if it appears in the "
+        f"Citation rules: {CITE_BY_NUMBER} The number is the one in the search results; do not "
+        "renumber. Never invent sources. Keep a statistic or number only if it appears in the "
         "search results, and cite it. Do not describe sources as 'verified': they were "
         "retrieved by web search, not fact-checked."
     )
@@ -127,9 +126,12 @@ def run_single_agent(
         raise
     except Exception as exc:
         raise WorkflowError(f"The single agent failed: {exc}") from exc
-    text = normalize_citation_markers(_task_text(output), collector.sources)
+    text = _linked(_task_text(output), collector.sources)
     if not text:
         raise WorkflowError("The single agent produced an empty response.")
+    text = add_missing_citations(
+        text, collector.sources, _sources_context(collector.sources), llm.call
+    )
     report, truncated = enforce_max_length(text, DEFAULT_MAX_REPORT_CHARS)
     return ResearchResult(
         topic=topic,
