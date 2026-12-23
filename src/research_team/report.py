@@ -30,7 +30,11 @@ _BARE_URL = re.compile(r"(?<![(\[<])\bhttps?://[^\s<>()\[\]\"'`【】]+")
 _CITATION_MARKER = re.compile(r"【(\d+)†\s*(https?://[^\s】]+)\s*】")
 # The same marker without the address, e.g. 【3†url】 or 【3†L1-L4】: the number is the one
 # the search result had in the list the model was given.
-_NUMBERED_MARKER = re.compile(r"\s?【(\d{1,3})(?:†[^【】\n]{0,40})?】")
+_NUMBERED_MARKER = re.compile(r"[ \t]?【(\d{1,3})(?:†[^【】\n]{0,40})?】")
+# Links inside a marker, e.g. 【[1](https://x.y/z)】: how a later agent repeats a citation
+# that is a link already.
+_LINKS_IN_MARKER = re.compile(r"[ \t]?【([^【】\n]*\]\(https?://[^【】\n]*)】")
+_NUMBER_AS_LINK_TEXT = re.compile(r"(?<!\[)\[(\d{1,3})\](?=\()")
 _EMPTY_CITATION_MARKER = re.compile(r"【[^【】\n]{0,40}】")
 
 
@@ -47,7 +51,11 @@ def normalize_citation_markers(markdown: str, sources: Sequence[SearchResult] = 
             return ""
         return f" [[{number}]]({sources[number - 1].url})"
 
+    def unwrap(match: re.Match[str]) -> str:
+        return " " + _NUMBER_AS_LINK_TEXT.sub(r"[[\1]]", match.group(1).strip())
+
     converted = _CITATION_MARKER.sub(lambda m: f" [[{m.group(1)}]]({m.group(2)})", markdown)
+    converted = _LINKS_IN_MARKER.sub(unwrap, converted)
     return _EMPTY_CITATION_MARKER.sub("", _NUMBERED_MARKER.sub(link, converted))
 
 

@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reports no longer lose citations. The default model often cites a search result as `【3†url】`, and the app
   deleted these marks, which left statements without a source. They now become links to that result; only marks
-  that match no result are removed.
+  that match no result are removed. A link that an agent puts inside such a mark, as in `【[3](url)】`, stays a
+  link and loses the brackets.
 - A request to a hosted model ends after 90 seconds, or after `REQUEST_TIMEOUT` if it is set. Before, a request
   without an answer could hold up a run past its time limit.
 
