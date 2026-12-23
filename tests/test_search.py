@@ -207,3 +207,27 @@ def test_search_tool_degrades_gracefully_on_provider_failure():
     tool = build_search_tool(Broken(), SourceCollector(), on_search=lambda q, n: seen.append(n))
     assert "temporarily unavailable" in tool.run(query="q")
     assert seen == [-1]
+
+
+def test_a_source_keeps_one_number_for_the_whole_run():
+    """The model cites results by number, so a number must not mean two sources."""
+    pytest.importorskip("crewai")
+    from research_team.search import build_search_tool
+
+    first = SearchResult("A", "https://a.example.org/1", "s")
+    second = SearchResult("B", "https://b.example.org/2", "s")
+    third = SearchResult("C", "https://c.example.org/3", "s")
+    answers = iter([[first, second], [third, first]])
+
+    class Provider:
+        name = "fake"
+
+        def search(self, query, *, num_results):
+            return next(answers)
+
+    collector = SourceCollector()
+    tool = build_search_tool(Provider(), collector)
+
+    assert "[1] A" in (text := tool._run("one")) and "[2] B" in text
+    assert "[3] C" in (text := tool._run("two")) and "[1] A" in text
+    assert [source.title for source in collector.sources] == ["A", "B", "C"]

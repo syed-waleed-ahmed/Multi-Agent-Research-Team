@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from research_team.report import (
     TRUNCATION_NOTICE,
     CitationCheck,
@@ -27,6 +29,17 @@ def test_normalize_citation_markers():
     assert (
         normalize_citation_markers(text) == "Fact [[4]](https://docs.example.org/guide) and noise."
     )
+
+
+@pytest.mark.parametrize("marker", ["【2†url】", "【2†L1-L4】", "【2†source】", "【2】"])
+def test_a_marker_that_names_a_retrieved_source_becomes_its_link(marker):
+    text = normalize_citation_markers(f"A fact{marker}.", SOURCES)
+
+    assert text == "A fact [[2]](https://blog.example.com/post)."
+
+
+def test_a_marker_that_names_no_retrieved_source_is_dropped():
+    assert normalize_citation_markers("A fact【9†url】【0†url】【note】.", SOURCES) == "A fact."
 
 
 def test_extract_urls_handles_links_bare_urls_and_ignores_code():

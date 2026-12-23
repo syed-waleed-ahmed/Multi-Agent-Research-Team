@@ -138,3 +138,68 @@ def test_log_level_env_is_applied(monkeypatch, valid_env):
     _patch_workflow(monkeypatch, lambda topic, config, options, on_progress: _fake_result())
     cli.main(["--topic", "x"])
     assert seen["level"] == "WARNING"
+
+
+# --------------------------------------------------------------------------- #
+# --check-claims
+# --------------------------------------------------------------------------- #
+CITED = "- The default is 40. [docs](https://docs.example.org/guide)"
+
+
+@pytest.fixture
+def cited_run(monkeypatch, valid_env):
+    """A finished run whose one cited page says what the report says."""
+    from research_team.pages import Page, PageReader
+
+    _patch_workflow(
+        monkeypatch,
+        lambda *a, **k: ResearchResult(
+            topic="t", report=CITED, model="m", duration_seconds=1.0, document=CITED
+        ),
+    )
+    monkeypatch.setattr(
+        PageReader, "read", lambda self, url: Page(url, text="So the default is 40 here.")
+    )
+    asked = []
+
+    def complete(spec, config, system, user, **kwargs):
+        asked.append(spec.model)
+        return '{"verdicts": [{"id": 1, "verdict": "supported", "quote": "the default is 40"}]}'
+
+    monkeypatch.setattr("research_team.providers.complete", complete)
+    return asked
+
+
+def test_claims_are_not_checked_unless_asked(cited_run, tmp_path):
+    target = tmp_path / "r.md"
+
+    assert cli.main(["--topic", "t", "-q", "-o", str(target)]) == cli.EXIT_OK
+
+    assert cited_run == []
+    assert "Claim Check" not in target.read_text(encoding="utf-8")
+
+
+def test_check_claims_adds_the_result_to_the_saved_document(cited_run, tmp_path, capsys):
+    target = tmp_path / "r.md"
+    argv = ["--topic", "t", "--check-claims", "--check-model", "judge-m", "-o", str(target)]
+
+    assert cli.main(argv) == cli.EXIT_OK
+
+    assert cited_run == ["judge-m"]
+    assert "1 of 1 cited claims" in target.read_text(encoding="utf-8")
+    captured = capsys.readouterr()
+    assert "Claim Check" not in captured.out
+    assert "Claim Check" in captured.err
+
+
+def test_a_failed_check_does_not_cost_the_report(cited_run, monkeypatch, capsys):
+    def limited(*args, **kwargs):
+        raise RateLimitExceededError("no quota left")
+
+    monkeypatch.setattr("research_team.providers.complete", limited)
+
+    assert cli.main(["--topic", "t", "--check-claims"]) == cli.EXIT_OK
+
+    captured = capsys.readouterr()
+    assert "The default is 40" in captured.out
+    assert "no quota left" in captured.err

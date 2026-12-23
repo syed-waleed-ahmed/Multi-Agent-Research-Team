@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -293,13 +293,28 @@ class SourceCollector:
         with self._lock:
             return list(self._queries)
 
+    def numbers(self) -> dict[str, int]:
+        """The 1-based position of every source, by its normalised URL.
+
+        A source keeps its number for the whole run, so a model that cites results
+        by number (gpt-oss writes 【3†url】) means one source, not one per search.
+        """
+        with self._lock:
+            return {key: number for number, key in enumerate(self._sources, start=1)}
+
     def contains(self, url: str) -> bool:
         with self._lock:
             return normalize_url(url) in self._sources
 
 
-def format_results_for_agent(query: str, results: Sequence[SearchResult]) -> str:
-    """Render results inside an explicit untrusted-data envelope for the LLM."""
+def format_results_for_agent(
+    query: str, results: Sequence[SearchResult], numbers: Mapping[str, int] | None = None
+) -> str:
+    """Render results inside an explicit untrusted-data envelope for the LLM.
+
+    ``numbers`` are the run-wide source numbers (:meth:`SourceCollector.numbers`);
+    without them the results are counted from 1.
+    """
     if not results:
         return f"No web results were found for the query: {query!r}."
     lines = [
@@ -309,7 +324,8 @@ def format_results_for_agent(query: str, results: Sequence[SearchResult]) -> str
         "",
     ]
     for index, result in enumerate(results, start=1):
-        lines.append(f"[{index}] {result.title}")
+        number = index if numbers is None else numbers.get(normalize_url(result.url), "-")
+        lines.append(f"[{number}] {result.title}")
         lines.append(f"URL: {result.url}")
         if result.published:
             lines.append(f"Published: {result.published}")
@@ -379,6 +395,6 @@ def build_search_tool(
             collector.add(results)
             if on_search is not None:
                 on_search(query, len(results))
-            return format_results_for_agent(query, results)
+            return format_results_for_agent(query, results, collector.numbers())
 
     return WebSearchTool()

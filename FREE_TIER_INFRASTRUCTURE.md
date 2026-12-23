@@ -98,6 +98,9 @@ On 2026-11-15 the `x-ratelimit-*` response headers still gave 1,000 requests/day
 for each model. Groq can change these numbers again, so check them before relying
 on them.
 
+* `qwen/qwen3.8-27b` also allows only **1,000 output tokens per minute** (read from
+  the API's error message on 2026-12-23). That is too little for the reports, but
+  enough for the short verdicts of the [evaluation](docs/EVALUATION.md).
 * Limits are **per model**; your organisation's exact values are at
   <https://console.groq.com/settings/limits>.
 * Groq **retired its Llama 3.x chat models** in 2026 (`llama-3.3-70b-versatile`

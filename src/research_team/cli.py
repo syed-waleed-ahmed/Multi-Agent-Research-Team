@@ -35,6 +35,7 @@ from .logging_config import configure_logging, get_logger
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from rich.console import Console
 
+    from .config import AppConfig
     from .crew import ResearchResult
     from .progress import ProgressEvent
 
@@ -81,6 +82,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Shape of the final report (default: technical_report).",
     )
     research.add_argument("--instructions", help="Extra guidance, e.g. audience or focus areas.")
+    research.add_argument(
+        "--check-claims",
+        action="store_true",
+        help=(
+            "Afterwards read the cited pages and check whether they support the report's cited "
+            "claims (opens those pages from this computer and makes a few more model requests)."
+        ),
+    )
+    research.add_argument(
+        "--check-model",
+        help="Model for --check-claims on the same provider (default: the run's own model).",
+    )
 
     tuning = parser.add_argument_group("model tuning (overrides .env)")
     tuning.add_argument(
@@ -206,13 +219,44 @@ def run(argv: list[str] | None = None) -> int:
         _print_error(str(exc))
         return EXIT_WORKFLOW_ERROR
 
+    claim_section = ""
+    if args.check_claims:
+        claim_section = _check_claims(result, config, args.check_model or args.model)
+
     if args.output:
-        saved_to = _save_report(result.document or result.report, args.output)
+        document = result.document or result.report
+        if claim_section:
+            document = f"{document.rstrip()}\n\n{claim_section}\n"
+        saved_to = _save_report(document, args.output)
         if not args.quiet and console is not None:
             console.print(f"[bold green]Saved report to:[/bold green] {saved_to}\n")
 
     _render_report(result, quiet=args.quiet)
+    if claim_section and not args.quiet:
+        _print_status(claim_section)
     return EXIT_OK
+
+
+def _check_claims(result: ResearchResult, config: AppConfig, model: str | None) -> str:
+    """The claim-check section, or "" if it failed: the finished report matters more."""
+    from .claims import MAX_ANSWER_TOKENS, build_claim_section, check_claims
+    from .pages import PageReader
+    from .providers import complete, provider_spec
+
+    spec = provider_spec(config.llm_provider, config, model)
+    log.info("Checking the cited claims against their pages with %s", spec.model)
+    try:
+        check = check_claims(
+            result.report,
+            fetch=PageReader().read,
+            ask=lambda system, user: complete(
+                spec, config, system, user, max_tokens=MAX_ANSWER_TOKENS, json_mode=True
+            ),
+        )
+    except WorkflowError as exc:
+        _print_error(f"The claim check did not finish: {exc}")
+        return ""
+    return build_claim_section(check, model=spec.model)
 
 
 def _ensure_utf8_streams() -> None:
@@ -259,6 +303,17 @@ def _print_error(message: str) -> None:
         console.print(f"[bold red]Error:[/bold red] {message}", markup=True, highlight=False)
     else:  # pragma: no cover - fallback path
         print(f"Error: {message}", file=sys.stderr)
+
+
+def _print_status(markdown: str) -> None:
+    """Extra output next to the report goes to stderr, like the progress messages."""
+    console = _get_console(stderr=True)
+    if console is None:  # pragma: no cover - rich should be installed
+        print(markdown, file=sys.stderr)
+        return
+    from rich.markdown import Markdown
+
+    console.print(Markdown(markdown))
 
 
 def _log_progress(event: ProgressEvent) -> None:

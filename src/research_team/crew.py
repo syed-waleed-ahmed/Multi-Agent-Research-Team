@@ -338,7 +338,7 @@ class ResearchPipeline:
                 self._emit_stage_failed(stage, exc, started)
                 raise WorkflowError(f"{stage.agent_name} failed: {exc}") from exc
 
-            text = normalize_citation_markers(_task_text(output))
+            text = normalize_citation_markers(_task_text(output), self.collector.sources)
             if not text:
                 error = WorkflowError(f"{stage.agent_name} produced an empty response.")
                 self._emit_stage_failed(stage, error, started)

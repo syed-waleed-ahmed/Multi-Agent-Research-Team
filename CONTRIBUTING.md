@@ -90,6 +90,10 @@ under `tests/` and never ship in the package. If you add a code path that calls
 an external service, isolate it behind a factory or an injectable dependency so
 it can be stubbed.
 
+A change to the prompts, the agents or the checks can pass every test and still
+make the reports worse. [docs/EVALUATION.md](docs/EVALUATION.md) explains how to
+measure that; it needs API keys and spends free quota, so it does not run in CI.
+
 ## Database changes
 
 Schema changes need an Alembic migration:

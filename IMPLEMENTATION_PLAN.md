@@ -48,6 +48,8 @@ against live services):
 | D10 | **Citation check + factual methodology** generated from engine data | Trust model output | The system must not claim verification it did not do. |
 | D11 | **Capability URLs + owner token** for jobs; no user accounts | OAuth / email login | No paid auth service; anonymous use with quotas; sharing a result is sharing a link. |
 | D12 | **Default model `openai/gpt-oss-120b`**, `reasoning_effort=low`, larger output budget for synthesis | Smaller model | Strongest model Groq serves; budgets tuned to the measured 8K TPM free limit. |
+| D13 | **Claim check in the CLI and the evaluation only** (2026-12-23) | Run it in the web app after every report | It opens pages found in search results, which the server promises never to do, and its model requests would come out of the demo's 100 per day. |
+| D14 | **Evaluation outside the package** (`evals/`), with a single agent as the baseline (2026-12-23) | Score only the pipeline; use a hosted evaluation service | Three agents cost more tokens than one, so they have to show that they are worth it. Results are files in the repository that anyone can produce again. |
 
 ## Phase 3–5 — Implementation summary
 

@@ -32,7 +32,13 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from .config import AppConfig
-from .exceptions import ConfigError, ProviderUnavailableError, RateLimitExceededError
+from .exceptions import (
+    ConfigError,
+    ProviderUnavailableError,
+    RateLimitExceededError,
+    ResearchTeamError,
+    WorkflowError,
+)
 from .logging_config import get_logger
 from .progress import EventType, ProgressCallback, ProgressEvent, RunControl, Stage, emit
 
@@ -43,6 +49,9 @@ log = get_logger("providers")
 
 _BASE_RETRY_DELAY = 2.0
 _MAX_RETRY_DELAY = 60.0
+#: A hosted model answers within seconds; a self-hosted one may need minutes.
+HOSTED_TIMEOUT_SECONDS = 90.0
+_SELF_HOSTED = {"ollama", "openai_compatible"}
 _REASONING_MODEL_MARKERS = ("gpt-oss", "qwen3", "deepseek-r1", "o3", "o4")
 
 
@@ -374,6 +383,17 @@ def _guarded_llm_class() -> type[LLM]:
     return GuardedLLM
 
 
+def request_timeout(spec: ProviderSpec, config: AppConfig) -> float | None:
+    """Seconds before a single request counts as failed and is retried.
+
+    The run's own time limit is only checked between requests, so without this a
+    stalled connection would hold a job for as long as LiteLLM's default allows.
+    """
+    if config.request_timeout is not None:
+        return float(config.request_timeout)
+    return None if spec.name in _SELF_HOSTED else HOSTED_TIMEOUT_SECONDS
+
+
 def build_llm(
     spec: ProviderSpec,
     config: AppConfig,
@@ -398,12 +418,75 @@ def build_llm(
         kwargs["api_key"] = spec.api_key
     if spec.base_url:
         kwargs["base_url"] = spec.base_url
+    if (timeout := request_timeout(spec, config)) is not None:
+        kwargs["timeout"] = timeout
     if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):
         kwargs["reasoning_effort"] = config.reasoning_effort
 
     llm = _guarded_llm_class()(**kwargs)
     llm._guard = guard
     return llm
+
+
+_THINKING = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def complete(
+    spec: ProviderSpec,
+    config: AppConfig,
+    system: str,
+    user: str,
+    *,
+    max_tokens: int,
+    guard: CallGuard | None = None,
+    json_mode: bool = False,
+) -> str:
+    """One plain model request outside CrewAI, with the same retries as an agent's.
+
+    Used to check a finished report. Temperature is 0, so that repeating a check
+    gives the same answer as far as the provider allows. An answer that the provider
+    threw away because it was not valid JSON comes back as an empty string.
+    """
+    import litellm
+
+    # LiteLLM prints a help text to stdout for models it has no price for; stdout is the
+    # CLI's report.
+    litellm.suppress_debug_info = True
+    guard = guard or CallGuard(
+        max_retries=config.max_retries,
+        provider=spec.label,
+        rate_limit_budget=float(config.rate_limit_max_wait),
+    )
+    kwargs: dict[str, Any] = {
+        "model": spec.litellm_model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+        "drop_params": True,
+    }
+    if spec.api_key:
+        kwargs["api_key"] = spec.api_key
+    if spec.base_url:
+        kwargs["base_url"] = spec.base_url
+    if (timeout := request_timeout(spec, config)) is not None:
+        kwargs["timeout"] = timeout
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):
+        # Qwen can answer without reasoning, and on Groq's free tier it has to: its limit
+        # of 1,000 output tokens a minute (seen 2026-12-23) is gone after a few thoughts.
+        effort = "none" if "qwen3" in spec.model.lower() else config.reasoning_effort
+        kwargs["reasoning_effort"] = effort
+    try:
+        response = guard.run(lambda: litellm.completion(**kwargs))
+    except ResearchTeamError:
+        raise
+    except Exception as exc:
+        if json_mode and re.search(r"validate[ _]json|json_validate_failed", str(exc), re.I):
+            log.warning("%s did not answer in valid JSON", spec.model)
+            return ""
+        raise WorkflowError(f"{spec.label} refused the request: {exc}") from exc
+    return _THINKING.sub("", response.choices[0].message.content or "").strip()
 
 
 def token_usage(llm: Any) -> dict[str, int]:

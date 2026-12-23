@@ -1,0 +1,151 @@
+"""Tests for the guarded page reader (no network: DNS and HTTP are injected)."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from research_team.pages import MAX_PAGE_BYTES, PageReader, html_to_text
+
+PUBLIC = "93.184.216.34"
+
+
+def reader(handler, addresses=None) -> PageReader:
+    table = addresses or {}
+    return PageReader(
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        resolve=lambda host: table.get(host, [PUBLIC]),
+    )
+
+
+def html(body: str, **headers: str) -> httpx.Response:
+    return httpx.Response(200, headers={"content-type": "text/html", **headers}, text=body)
+
+
+def test_a_page_is_read_as_text():
+    page = reader(lambda request: html("<h1>Guide</h1><p>The default is 40.</p>")).read(
+        "https://docs.example.org/guide"
+    )
+
+    assert page.ok
+    assert page.text == "Guide\nThe default is 40."
+
+
+def test_the_connection_goes_to_the_address_that_was_checked():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return html("ok")
+
+    reader(handler).read("https://docs.example.org/guide?x=1")
+
+    assert seen[0].url.host == PUBLIC
+    assert seen[0].headers["host"] == "docs.example.org"
+    assert seen[0].extensions["sni_hostname"] == "docs.example.org"
+    assert seen[0].url.raw_path == b"/guide?x=1"
+
+
+@pytest.mark.parametrize(
+    "address", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "192.168.1.1", "::1", "::ffff:10.0.0.5"]
+)
+def test_private_addresses_are_never_contacted(address):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not connect")
+
+    page = reader(handler, {"evil.example.org": [address]}).read("https://evil.example.org/")
+
+    assert not page.ok
+    assert page.error == "address is not public"
+
+
+def test_one_private_address_among_public_ones_is_enough_to_refuse():
+    page = reader(lambda r: html("x"), {"mixed.example.org": [PUBLIC, "10.0.0.1"]}).read(
+        "https://mixed.example.org/"
+    )
+
+    assert page.error == "address is not public"
+
+
+def test_a_redirect_to_a_private_address_is_refused():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "http://inside.example.org/admin"})
+
+    page = reader(handler, {"inside.example.org": ["10.0.0.1"]}).read("https://ok.example.org/")
+
+    assert page.error == "address is not public"
+
+
+def test_redirects_are_followed_a_limited_number_of_times():
+    def once(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/old":
+            return httpx.Response(301, headers={"location": "/new"})
+        return html("moved here")
+
+    assert reader(once).read("https://a.example.org/old").text == "moved here"
+
+    loop = reader(lambda r: httpx.Response(302, headers={"location": "/again"}))
+    assert loop.read("https://a.example.org/").error == "too many redirects"
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["ftp://a.example.org/x", "file:///etc/passwd", "https://a.example.org:8080/", "nonsense"],
+)
+def test_only_web_addresses_on_the_usual_ports_are_read(url):
+    page = reader(lambda r: html("x")).read(url)
+
+    assert page.error == "not a public web address"
+
+
+def test_failures_are_reported_not_raised():
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("slow")
+
+    def unknown(host: str) -> list[str]:
+        raise OSError("no such host")
+
+    assert reader(lambda r: httpx.Response(403)).read("https://a.example.org/").error == "HTTP 403"
+    assert reader(broken).read("https://a.example.org/").error == "ConnectTimeout"
+    no_dns = PageReader(client=httpx.Client(), resolve=unknown)
+    assert no_dns.read("https://a.example.org/").error == "host not found"
+
+
+def test_other_file_types_are_not_read():
+    pdf = httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")
+
+    assert (
+        reader(lambda r: pdf).read("https://a.example.org/x").error == "not text (application/pdf)"
+    )
+
+
+def test_a_page_without_text_is_not_treated_as_an_empty_source():
+    page = reader(lambda r: html("<script>app()</script><div id='root'></div>")).read(
+        "https://a.example.org/"
+    )
+
+    assert page.error == "no readable text"
+
+
+def test_only_the_first_part_of_a_huge_page_is_read():
+    body = "word " * MAX_PAGE_BYTES
+
+    page = reader(lambda r: html(body)).read("https://a.example.org/")
+
+    assert page.ok
+    assert len(page.text) <= MAX_PAGE_BYTES
+
+
+def test_html_to_text_drops_what_a_reader_does_not_see():
+    source = (
+        "<html><head><title>T</title><style>p{}</style></head><body>"
+        "<nav>Menu</nav><script>x()</script><p>One&nbsp;two &amp; <b>three</b></p>"
+        "<ul><li>First</li><li>Second</li></ul><pre>SET x = 1;\nSET y = 2;</pre>"
+        "<footer>Legal</footer></body></html>"
+    )
+
+    assert html_to_text(source) == "One two & three\nFirst\nSecond\nSET x = 1;\nSET y = 2;"
+
+
+def test_unclosed_skipped_tags_do_not_swallow_the_page():
+    assert "Body text" in html_to_text("<nav><a>Menu</a></div></nav><p>Body text</p>")
