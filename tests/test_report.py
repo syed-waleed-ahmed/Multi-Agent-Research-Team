@@ -42,6 +42,30 @@ def test_a_marker_that_names_no_retrieved_source_is_dropped():
     assert normalize_citation_markers("A fact【9†url】【0†url】【note】.", SOURCES) == "A fact."
 
 
+DOCS, BLOG = (source.url for source in SOURCES)
+
+
+@pytest.mark.parametrize(
+    ("marker", "expected"),
+    [
+        # The Manager Agent repeats a link from the research notes inside a marker.
+        (f"【[1]({DOCS})】", f" [[1]]({DOCS})"),
+        (f" 【[[1]]({DOCS})】", f" [[1]]({DOCS})"),
+        (f"【[1]({DOCS}), [2]({BLOG})】", f" [[1]]({DOCS}), [[2]]({BLOG})"),
+        (f"【[The guide]({DOCS})】", f" [The guide]({DOCS})"),
+    ],
+)
+def test_links_inside_a_marker_lose_its_brackets(marker, expected):
+    assert normalize_citation_markers(f"A fact{marker}.", SOURCES) == f"A fact{expected}."
+
+
+@pytest.mark.parametrize("marker", ["【1】", "【1†url】", f"【[1]({DOCS})】"])
+def test_a_marker_at_the_start_of_a_line_stays_on_its_line(marker):
+    text = normalize_citation_markers(f"First.\n\n{marker} Second.", SOURCES)
+
+    assert text.split("\n") == ["First.", "", f" [[1]]({DOCS}) Second."]
+
+
 def test_extract_urls_handles_links_bare_urls_and_ignores_code():
     markdown = (
         "See [docs](https://docs.example.org/guide), [[2]](https://blog.example.com/post) "
