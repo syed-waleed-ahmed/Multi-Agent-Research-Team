@@ -50,6 +50,26 @@ describe("Markdown", () => {
     expect(marks).toEqual([" (source 1)", " (source 2)"]);
   });
 
+  it("does not repeat the source number when it is the link's text already", () => {
+    const { container } = render(
+      <Markdown sourceUrls={["https://docs.example.org/guide", "https://blog.example.com/post"]}>
+        {"A fact [[1]](https://docs.example.org/guide), another [2](https://blog.example.com/post)."}
+      </Markdown>,
+    );
+    expect(container.querySelector("sup.cite-mark")).toBeNull();
+    expect(container).toHaveTextContent("A fact [1], another 2.");
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute("title", "Source 1 in the list of retrieved sources");
+  });
+
+  it("keeps the source number when the report counts its references differently", () => {
+    const { container } = render(
+      <Markdown sourceUrls={["https://docs.example.org/guide", "https://blog.example.com/post"]}>
+        {"A fact [[1]](https://blog.example.com/post)."}
+      </Markdown>,
+    );
+    expect(container.querySelector("sup.cite-mark")).toHaveTextContent("(source 2)");
+  });
+
   it("flags links that the citation check could not match", () => {
     render(
       <Markdown unverifiedUrls={["https://unverified.example.net/page"]}>

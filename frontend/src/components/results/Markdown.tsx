@@ -67,20 +67,30 @@ function heading(level: Level) {
   return Heading;
 }
 
-function SafeLink({ node: _node, href, children, ...props }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
+function SafeLink({ node, href, children, ...props }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
   const unverified = useContext(UnverifiedContext);
   const sourceNumbers = useContext(SourceNumberContext);
   const safe = safeHttpUrl(href);
   if (!safe) return <span>{children}</span>;
   const flagged = unverified.has(normalizeUrl(safe));
   const source = sourceNumbers.get(normalizeUrl(safe));
+  const sourceTitle = source === undefined ? undefined : `Source ${source} in the list of retrieved sources`;
+  // A citation such as [[2]](...) shows the number already.
+  const isNumber = source !== undefined && hastText(node as HastNode | undefined).replace(/[[\]\s]/g, "") === String(source);
   return (
     <>
-      <a {...props} href={safe} target="_blank" rel="noopener noreferrer nofollow" className="print-url">
+      <a
+        title={isNumber ? sourceTitle : undefined}
+        {...props}
+        href={safe}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className="print-url"
+      >
         {children}
       </a>
-      {source !== undefined && (
-        <sup className="cite-mark" title={`Source ${source} in the list of retrieved sources`}>
+      {source !== undefined && !isNumber && (
+        <sup className="cite-mark" title={sourceTitle}>
           <span className="sr-only"> (source </span>
           {source}
           <span className="sr-only">)</span>
