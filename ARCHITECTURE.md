@@ -48,6 +48,7 @@ flowchart TD
         providers[providers.py<br/><i>LLM registry · CallGuard</i>]
         search[search.py<br/><i>Serper/Tavily · sources</i>]
         report[report.py<br/><i>citation & code checks</i>]
+        claims[claims.py · pages.py<br/><i>claim check, CLI only</i>]
     end
     subgraph Platform
         config[config.py]
@@ -57,6 +58,8 @@ flowchart TD
         logging[logging_config.py]
     end
     cli --> crew
+    cli --> claims
+    claims --> providers
     app --> jobs --> crew
     jobs --> dbm
     crew --> agents & tasks & providers & search & report
@@ -73,6 +76,8 @@ never imports the web layer.
 | `providers.py` | Provider registry (all via LiteLLM, explicit credentials); `CallGuard` retries one request with backoff + jitter, honours `Retry-After`, checks cancellation. |
 | `search.py` | Search providers with fallback; untrusted-data framing; search budget; `SourceCollector` of every retrieved result. |
 | `report.py` | Citation-marker normalisation, link-vs-source check, Python syntax check, size limit, methodology and sources sections. |
+| `claims.py` | Collects a report's cited statements, picks the closest passages of the cited pages, asks a model for a verdict and looks its quotes up on the page. Used by `--check-claims` and by the evaluation. |
+| `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit. Never used by the web server. |
 | `progress.py` | `ProgressEvent` types and `RunControl` (cancellation + deadline). |
 | `tasks.py` / `agents.py` | Prompts with delimited user data; agents without delegation, code execution, or task-level retries. |
 | `web/jobs.py` | Persist-then-execute job runner, bounded thread pool, restart recovery, cancellation, janitor. |
@@ -152,6 +157,9 @@ dataclasses built from environment variables.
   on the event loop; the SSE endpoint is async and polls the database once per
   second; finished jobs expire.
 * **Privacy** — salted IP hashes only; telemetry disabled.
+
+* **Report quality** — measured outside the app, in `evals/`; see
+  [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## 6. Extensibility
 

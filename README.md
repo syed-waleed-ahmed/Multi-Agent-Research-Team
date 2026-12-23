@@ -55,6 +55,8 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 - **Honest sourcing** — every link in a report is checked against the URLs the
   search tool actually retrieved; links that were not retrieved are flagged.
   Sources are labelled as search results, never as "verified".
+- **Claim check (CLI)** — `--check-claims` opens the cited pages after a run and
+  names the statements they do not support.
 - **Practical output** — technical report, executive brief or tutorial styles;
   research notes and code examples shown separately; Python blocks are
   syntax-checked (never executed); a factual methodology section.
@@ -66,6 +68,9 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
   cancellation, migrations (SQLite or Postgres), readiness probes, CSP and
   security headers, rate limiting, typed code, and a CI pipeline with unit,
   integration and end-to-end tests.
+- **An evaluation you can run** — 12 topics with 70 sourced points, scored for
+  coverage and citation support, with a single agent as the baseline. See
+  [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Screenshots
 
@@ -114,7 +119,9 @@ flowchart LR
    retrieved.
 4. **Checks.** The engine compares the report's links with the retrieved
    sources and flags any that were not retrieved, syntax-checks Python code,
-   and appends the sources and a factual methodology.
+   and appends the sources and a factual methodology. This shows where a link
+   came from, not that the page supports the sentence; in the CLI,
+   `--check-claims` looks at that too.
 
 ## Architecture
 
@@ -213,11 +220,19 @@ document (report, retrieved sources, methodology).
 | `--style` | `technical_report`, `executive_brief`, `tutorial`. |
 | `--instructions` | Extra guidance, e.g. audience or focus. |
 | `-o, --output` | Save the full Markdown document to a file. |
+| `--check-claims` | After the run, open the cited pages and check whether they support the cited statements. |
+| `--check-model` | Model for `--check-claims` (default: the run's own model). |
 | `--provider`, `--model` | LLM provider and model. |
 | `--temperature`, `--max-tokens`, `--max-rpm`, `--max-retries` | Model tuning. |
 | `--timeout`, `--workflow-timeout` | Per-agent and whole-run time limits (seconds). |
 | `-v`, `-q`, `--log-level` | Verbosity. |
 | `--version` | Print the version. |
+
+`--check-claims` opens the cited pages from your computer and makes a few more
+model requests. The result is printed to stderr and added to the `-o` document. A
+second model decides from the passages closest to each statement, and its quotes
+are looked up on the page, so treat the result as a list of places to check, not
+as proof. If the check fails, the report is still delivered.
 
 Exit codes: `0` success · `1` workflow failure (rate limit, cancellation,
 timeout) · `2` configuration error · `3` missing dependency · `130` interrupted.
@@ -282,6 +297,9 @@ cancellation, quotas, restart recovery and security headers. End-to-end tests
 run the real API with a deterministic test engine. CI also runs Ruff, mypy,
 ESLint, TypeScript checks, dependency audits, and a Docker build smoke test.
 
+These tests do not measure how good the reports are. That is what the
+[evaluation](docs/EVALUATION.md) is for; it needs API keys and is not part of CI.
+
 ## Project structure
 
 ```text
@@ -292,12 +310,14 @@ ESLint, TypeScript checks, dependency audits, and a Docker build smoke test.
 │   ├── providers.py        # LLM providers, per-call retries (CallGuard)
 │   ├── search.py           # Serper/Tavily, source collection, search tool
 │   ├── report.py           # citation and code checks, methodology
+│   ├── claims.py, pages.py # claim check of the CLI: reads the cited pages
 │   ├── progress.py         # progress events, cancellation, deadlines
 │   ├── config.py, exceptions.py, logging_config.py, compat.py
 │   └── web/                # FastAPI app, routes, jobs, DB, migrations, security
 ├── frontend/               # React + TypeScript website
 ├── tests/                  # backend tests; tests/e2e/server.py (E2E test server)
-├── docs/                   # API reference, screenshots
+├── evals/                  # report quality: topics, single-agent baseline, scoring
+├── docs/                   # API reference, evaluation, screenshots
 ├── Dockerfile, render.yaml # deployment
 ├── constraints/security.txt
 └── ARCHITECTURE.md, DEPLOYMENT.md, FREE_TIER_INFRASTRUCTURE.md, IMPLEMENTATION_PLAN.md, …

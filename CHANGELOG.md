@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--check-claims` in the CLI reads the pages a report cites and names the statements they do not support.
+  `--check-model` picks the model that judges them. The web app does not do this: its server still never opens
+  addresses found in search results.
+- An evaluation of the reports in `evals/`: 12 topics with 70 points taken from primary sources, scores for
+  coverage and citation support, and a single agent with the same model and search budget as the baseline.
+  `docs/EVALUATION.md` describes the method and its limits.
+
+### Changed
+
+- A search result keeps one number for the whole run, so that a citation such as `【3】` always means the same
+  source.
+
+### Fixed
+
+- Reports no longer lose citations. The default model often cites a search result as `【3†url】`, and the app
+  deleted these marks, which left statements without a source. They now become links to that result; only marks
+  that match no result are removed.
+- A request to a hosted model ends after 90 seconds, or after `REQUEST_TIMEOUT` if it is set. Before, a request
+  without an answer could hold up a run past its time limit.
+
 ## [2.1.3] - 2026-12-22
 
 ### Changed
