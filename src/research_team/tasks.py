@@ -24,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 # The tags that delimit the data here and in search.py, and the roles of a chat. Any other
 # tag belongs to the text: a topic may be about <dialog> or Vec<T>.
 _DELIMITER = re.compile(
-    r"<\s*/?\s*(?:topic|user_instructions|untrusted_search_results|instructions?|system|developer"
+    r"< ?/? ?(?:topic|user_instructions|untrusted_search_results|instructions?|system|developer"
     r"|assistant|user)(?![\w-])[^<>]*>",
     re.I,
 )
@@ -81,10 +81,10 @@ CITE_BY_NUMBER = (
 
 def sanitize_user_text(value: str | None, max_chars: int = 2000) -> str:
     """Neutralise user input before it is embedded in a prompt."""
-    text = _CONTROL_CHARS.sub("", value or "")
-    found = 1
-    while found:  # taking one out can put another together: </to</topic>pic>
-        text, found = _DELIMITER.subn("", text)
+    text = " ".join(_CONTROL_CHARS.sub("", value or "").split())
+    text = _DELIMITER.sub("", text)
+    if _DELIMITER.search(text):  # put together by the removal: </to</topic>pic>
+        text = re.sub("[<>]", "", text)
     text = " ".join(text.split())
     return text[:max_chars]
 
