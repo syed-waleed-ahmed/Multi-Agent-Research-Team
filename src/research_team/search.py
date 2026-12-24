@@ -349,8 +349,9 @@ def build_search_tool(
 ) -> BaseTool:
     """Return a CrewAI tool bound to ``provider`` that records into ``collector``.
 
-    ``max_searches`` caps how many provider requests a single run may make,
-    which protects the (limited, free) search quota from runaway agent loops.
+    ``max_searches`` caps how many provider requests the tool may make, which
+    protects the (limited, free) search quota from runaway agent loops. A research
+    stage that starts again on a fallback model gets a new tool, and so a new budget.
     """
     from crewai.tools import BaseTool
     from pydantic import BaseModel, Field, PrivateAttr

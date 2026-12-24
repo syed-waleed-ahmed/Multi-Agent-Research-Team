@@ -30,7 +30,7 @@ from .citations import (
     parse_json_object,
 )
 from .pages import Page
-from .report import is_public_url
+from .report import LINK_TARGET, is_public_url
 from .search import normalize_url, safe_url
 
 #: Sends a system and a user message to a model and returns its answer.
@@ -100,7 +100,7 @@ class ClaimCheck:
 # --------------------------------------------------------------------------- #
 # Extraction
 # --------------------------------------------------------------------------- #
-_LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((https?://[^)\s]+)\)")
+_LINK = re.compile(rf"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(({LINK_TARGET})\)")
 # [1], [1, 2] and [^1], but not the index in values[0] or the text of a link.
 _NUMBERS = re.compile(r"(?:(?<![\w\]])\[|\[(?=\^))\^?(\d{1,3}(?:\s*,\s*\^?\d{1,3})*)\](?![(\w])")
 _FOOTNOTE = re.compile(r"^\s*\[\^?\d{1,3}\]:\s")
@@ -117,6 +117,10 @@ _CITATION_WORDS = re.compile(r"\b(?:sources?|references?|refs?|citations?|see|al
 _SENTENCE_END = re.compile(r"(?<=[.!?])[\"'”’)*_]*\s+(?=[\"'“‘(*_`\[]*[A-Z0-9\x00])")
 _ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|vs|etc|cf|approx|no|fig|dr|mr|ms|inc|u\.s)\.\W*$", re.I)
 _MARK = re.compile(r"\x00(\d+)\x00")
+# Citations between two sentences: "A is faster. [1] B is smaller."
+_MARKS_AFTER_SENTENCE = re.compile(
+    r"([.!?][\"'”’)*_]*)((?:\s*[(\[]?\x00\d+\x00[)\]]?[,;]?)+)(?=\s+[\"'“‘(*_`\[]*[A-Z0-9])"
+)
 
 
 @dataclass(frozen=True)
@@ -229,10 +233,20 @@ class _Citations:
         known = [self.numbered[number] for number in numbers if number in self.numbered]
         return "".join(self._mark(url) for url in known) or match.group(0)
 
+    def _into_sentence(self, match: re.Match[str]) -> str:
+        """Citations after a sentence, moved before its full stop so that they stay with it."""
+        end, marks = match.groups()
+        if any(self.labels[int(index)] for index in _MARK.findall(marks)):
+            return match.group(0)  # a link whose text starts the next sentence
+        if _ABBREVIATION.search(match.string[: match.end(1)]):
+            return match.group(0)
+        return f" {marks.strip()}{end}"
+
     def mark(self, text: str) -> str:
         text = _LINK.sub(self._link, text)
         text = BARE_LINK.sub(lambda match: self._mark(match.group(0).strip("<>")), text)
-        return _NUMBERS.sub(self._number, text)
+        text = _NUMBERS.sub(self._number, text)
+        return _MARKS_AFTER_SENTENCE.sub(self._into_sentence, text)
 
     def cited(self, marked: str) -> list[str]:
         return [self.urls[int(index)] for index in _MARK.findall(marked)]
@@ -319,7 +333,11 @@ def _unique(urls: Sequence[str]) -> tuple[str, ...]:
 # --------------------------------------------------------------------------- #
 # Passages and quotes
 # --------------------------------------------------------------------------- #
-_WORD = re.compile(r"[a-z0-9]+(?:[._][a-z0-9]+)*")
+# Chinese and Japanese put no spaces between words, so each of their characters is a word.
+_CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+# A superscript is a footnote mark, not a part of the word before it.
+_OUTSIDE_WORDS = rf"\W_{_CJK}\u00aa\u00b2\u00b3\u00b9\u00ba\u2070-\u209f"
+_WORD = re.compile(rf"[{_CJK}]|[^{_OUTSIDE_WORDS}]+(?:[._][^{_OUTSIDE_WORDS}]+)*")
 _STOPWORDS = frozenset(
     "a an and are as at be by can for from has have in into is it its may more most not of on or "
     "that the their then there these this to was were when which while will with you your".split()

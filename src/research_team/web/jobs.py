@@ -284,19 +284,24 @@ class JobManager:
         if self._stopping.is_set():
             self._forget(job_id)  # leave it queued for the next instance
             return
-        with self.db.session() as session:
-            if not repo.mark_running(session, job_id):
-                self._forget(job_id)
-                return  # cancelled, or already taken by another instance
-            job = repo.get_job(session, job_id)
-            assert job is not None
-            topic = job.topic
-            options = ResearchOptions(
-                depth=job.depth,
-                report_style=job.report_style,
-                instructions=job.instructions,
-                model=job.model,
-            )
+        try:
+            with self.db.session() as session:
+                if not repo.mark_running(session, job_id):
+                    self._forget(job_id)
+                    return  # cancelled, or already taken by another instance
+                job = repo.get_job(session, job_id)
+                assert job is not None
+                topic = job.topic
+                options = ResearchOptions(
+                    depth=job.depth,
+                    report_style=job.report_style,
+                    instructions=job.instructions,
+                    model=job.model,
+                )
+        except Exception:
+            log.exception("Job %s could not be claimed; the next sweep tries again", job_id)
+            self._forget(job_id)
+            return
 
         control = RunControl(self.settings.job_timeout_seconds)
         with self._lock:

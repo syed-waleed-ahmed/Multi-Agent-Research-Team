@@ -66,6 +66,14 @@ def test_a_marker_at_the_start_of_a_line_stays_on_its_line(marker):
     assert text.split("\n") == ["First.", "", f" [[1]]({DOCS}) Second."]
 
 
+def test_words_in_east_asian_brackets_are_not_citation_markers():
+    text = "\u4f7f\u7528\u3010\u5206\u5e03\u5f0f\u9501\u3011\u3010turn0search1\u3011\u3002"
+
+    assert normalize_citation_markers(text) == (
+        "\u4f7f\u7528\u3010\u5206\u5e03\u5f0f\u9501\u3011\u3002"
+    )
+
+
 def test_extract_urls_handles_links_bare_urls_and_ignores_code():
     markdown = (
         "See [docs](https://docs.example.org/guide), [[2]](https://blog.example.com/post) "
@@ -75,6 +83,16 @@ def test_extract_urls_handles_links_bare_urls_and_ignores_code():
         "https://docs.example.org/guide",
         "https://blog.example.com/post",
         "https://other.example/page",
+    ]
+
+
+def test_extract_urls_keeps_the_parentheses_that_belong_to_an_address():
+    wiki = "https://en.wikipedia.org/wiki"
+    markdown = f"See [Raft]({wiki}/Raft_(algorithm)) (and {wiki}/Paxos_(computer_science))."
+
+    assert extract_urls(markdown) == [
+        f"{wiki}/Raft_(algorithm)",
+        f"{wiki}/Paxos_(computer_science)",
     ]
 
 
@@ -115,6 +133,16 @@ def test_check_python_blocks_parses_without_executing():
         "```bash\nrm -rf /\n```"
     )
     assert check_python_blocks(markdown) == (1, 2)
+
+
+def test_the_indentation_of_a_list_is_not_part_of_its_code():
+    markdown = (
+        "1. Install it:\n\n   ```python\n   import os\n   if os.name:\n       pass\n   ```\n"
+        "2. ```python\n   print(1)\n   ```\n"
+        "\n```python\n   x = 1\n y = 2\n```\n"
+    )
+
+    assert check_python_blocks(markdown) == (2, 3)
 
 
 def test_methodology_is_factual_and_honest():

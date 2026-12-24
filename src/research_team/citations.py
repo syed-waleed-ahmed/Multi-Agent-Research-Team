@@ -19,7 +19,7 @@ from typing import Any
 
 from .exceptions import WorkflowCancelledError
 from .logging_config import get_logger
-from .report import check_citations
+from .report import BARE_ADDRESS, check_citations
 from .search import SearchResult
 
 log = get_logger("citations")
@@ -35,7 +35,7 @@ MAX_SOURCES_PER_STATEMENT = 3
 _MIN_STATEMENT_CHARS = 20
 
 # Shared with the claim check (claims.py), which the server does not load.
-BARE_LINK = re.compile(r"<?\bhttps?://[^\s<>()\[\]\"'`]+>?")
+BARE_LINK = re.compile(rf"<?{BARE_ADDRESS}>?")
 NUMBERED_ENTRY = re.compile(r"^\s*(?:[-*+]\s+)?(?:\[\^?(\d{1,3})\]:?|(\d{1,3})[.)])\s+(.*)$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 REFERENCE_HEADING = re.compile(

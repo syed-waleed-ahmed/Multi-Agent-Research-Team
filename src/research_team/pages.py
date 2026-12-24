@@ -91,13 +91,11 @@ class PageReader:
 
     def read(self, url: str) -> Page:
         """The page behind ``url``; never raises for a page that cannot be read."""
-        import httpx
-
         try:
             text = self._read(url)
         except _Refused as exc:
             return Page(url, error=str(exc))
-        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        except Exception as exc:  # whatever an untrusted server managed to break
             return Page(url, error=type(exc).__name__)
         return Page(url, text=text) if text else Page(url, error="no readable text")
 
@@ -117,11 +115,14 @@ class PageReader:
         raise _Refused("too many redirects")
 
     def _request(self, url: str) -> httpx.Request:
+        import httpx
+
         safe = safe_url(url)
         if safe is None:
             raise _Refused("not a public web address")
         parts = urlsplit(safe)
-        host = parts.hostname or ""
+        # DNS, TLS and the Host header take the ASCII form of a name such as bücher.example.
+        host = httpx.URL(safe).raw_host.decode("ascii")
         try:
             port = parts.port
         except ValueError:

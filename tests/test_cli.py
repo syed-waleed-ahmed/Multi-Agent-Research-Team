@@ -55,6 +55,40 @@ def test_happy_path_prints_only_report_to_stdout(monkeypatch, valid_env, capsys)
     assert captured.out.strip() == "# Report"
 
 
+def test_quiet_prints_the_report_as_it_is(monkeypatch, valid_env, capsys):
+    report = "Ports `:100:` and :smile:\n\n```make\nall:\n\techo [bold]\n```"
+    _patch_workflow(monkeypatch, lambda *a, **k: _fake_result(report))
+
+    assert cli.main(["--topic", "x", "--quiet"]) == cli.EXIT_OK
+
+    assert capsys.readouterr().out == report + "\n"
+
+
+def test_square_brackets_in_the_topic_or_an_error_are_plain_text(monkeypatch, valid_env, capsys):
+    def boom(topic, config, options, on_progress):
+        raise WorkflowError("no access to [/etc/hosts]")
+
+    _patch_workflow(monkeypatch, boom)
+
+    assert cli.main(["--topic", "What is [/etc/hosts]?"]) == cli.EXIT_WORKFLOW_ERROR
+
+    captured = capsys.readouterr()
+    assert "What is [/etc/hosts]?" in captured.err
+    assert "no access to [/etc/hosts]" in captured.err
+
+
+def test_a_report_that_cannot_be_saved_is_still_printed(monkeypatch, valid_env, tmp_path, capsys):
+    _patch_workflow(monkeypatch, lambda *a, **k: _fake_result("# Not lost"))
+    (tmp_path / "file").write_text("", encoding="utf-8")
+
+    rc = cli.main(["--topic", "x", "--quiet", "-o", str(tmp_path / "file" / "report.md")])
+
+    assert rc == cli.EXIT_WORKFLOW_ERROR
+    captured = capsys.readouterr()
+    assert captured.out == "# Not lost\n"
+    assert "could not be saved" in captured.err
+
+
 def test_output_file_contains_full_document(monkeypatch, valid_env, tmp_path):
     _patch_workflow(
         monkeypatch, lambda topic, config, options, on_progress: _fake_result("# Saved Report")
@@ -192,9 +226,10 @@ def test_check_claims_adds_the_result_to_the_saved_document(cited_run, tmp_path,
     assert "Claim Check" in captured.err
 
 
-def test_a_failed_check_does_not_cost_the_report(cited_run, monkeypatch, capsys):
+@pytest.mark.parametrize("error", [RateLimitExceededError, ValueError])
+def test_a_failed_check_does_not_cost_the_report(cited_run, monkeypatch, capsys, error):
     def limited(*args, **kwargs):
-        raise RateLimitExceededError("no quota left")
+        raise error("no quota left")
 
     monkeypatch.setattr("research_team.providers.complete", limited)
 
@@ -203,3 +238,19 @@ def test_a_failed_check_does_not_cost_the_report(cited_run, monkeypatch, capsys)
     captured = capsys.readouterr()
     assert "The default is 40" in captured.out
     assert "no quota left" in captured.err
+
+
+def test_a_check_that_is_interrupted_does_not_cost_the_report(
+    cited_run, monkeypatch, tmp_path, capsys
+):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("research_team.providers.complete", interrupted)
+    target = tmp_path / "r.md"
+
+    rc = cli.main(["--topic", "t", "-q", "--check-claims", "-o", str(target)])
+
+    assert rc == cli.EXIT_INTERRUPTED
+    assert "The default is 40" in capsys.readouterr().out
+    assert "The default is 40" in target.read_text(encoding="utf-8")

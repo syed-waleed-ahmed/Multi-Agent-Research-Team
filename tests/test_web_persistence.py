@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ssl
+import time
 from datetime import timedelta
 
 import pytest
@@ -318,6 +319,30 @@ def test_sweep_picks_up_queued_job_left_by_another_instance(tmp_path):
         wait_for_status(client, "c" * 32, {"succeeded"})
         assert client.app.state.web.jobs.sweep() == 0  # nothing left to pick up
     assert len(runner.calls) == 1
+
+
+def test_a_job_that_could_not_be_claimed_is_picked_up_later(tmp_path, monkeypatch):
+    claims: list[str] = []
+    mark_running = repo.mark_running
+
+    def unreachable_once(session, job_id):
+        claims.append(job_id)
+        if len(claims) == 1:
+            raise ConnectionError("database unreachable")
+        return mark_running(session, job_id)
+
+    monkeypatch.setattr(repo, "mark_running", unreachable_once)
+    runner = FakeRunner()
+    url = f"sqlite:///{tmp_path / 'claim.db'}"
+    with TestClient(make_app(runner, database_url=url)) as client:
+        job = client.post("/api/v1/research", json={"topic": "claim topic"}).json()
+        deadline = time.monotonic() + 5
+        while not claims and time.monotonic() < deadline:
+            time.sleep(0.01)
+        while not client.app.state.web.jobs.sweep() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        wait_for_status(client, job["id"], {"succeeded"})
+    assert claims == [job["id"], job["id"]]
 
 
 def test_shutdown_drains_running_job_to_completion(tmp_path):
