@@ -38,8 +38,16 @@ def test_nothing_that_looks_like_a_delimiter_stays(hostile):
     assert sanitize_user_text(hostile) == "a b"
 
 
-def test_a_delimiter_cannot_be_hidden_inside_another():
-    assert sanitize_user_text("a </to</topic>pic> b") == "a /topic b"
+@pytest.mark.parametrize(
+    ("hostile", "cleaned"),
+    [
+        ("a </to</topic>pic> b", "a /topic b"),
+        ("a < <topic> / topic> b", "a / topic b"),
+        ("a < / <topic> topic> b", "a / topic b"),
+    ],
+)
+def test_a_delimiter_cannot_be_hidden_inside_another(hostile, cleaned):
+    assert sanitize_user_text(hostile) == cleaned
 
 
 def test_cleaning_takes_no_longer_for_hostile_text():

@@ -82,10 +82,9 @@ CITE_BY_NUMBER = (
 def sanitize_user_text(value: str | None, max_chars: int = 2000) -> str:
     """Neutralise user input before it is embedded in a prompt."""
     text = " ".join(_CONTROL_CHARS.sub("", value or "").split())
-    text = _DELIMITER.sub("", text)
+    text = " ".join(_DELIMITER.sub("", text).split())
     if _DELIMITER.search(text):  # put together by the removal: </to</topic>pic>
-        text = re.sub("[<>]", "", text)
-    text = " ".join(text.split())
+        text = " ".join(re.sub("[<>]", "", text).split())
     return text[:max_chars]
 
 
