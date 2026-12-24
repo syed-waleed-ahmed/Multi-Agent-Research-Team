@@ -23,9 +23,13 @@ from typing import Any
 
 from .search import SearchResult, normalize_url, safe_url
 
+# Parentheses belong to an address in pairs: https://en.wikipedia.org/wiki/Raft_(algorithm).
+LINK_TARGET = r"https?://(?:[^()\s]|\([^()\s]*\))+"
+_IN_TEXT = r"[^\s<>()\[\]\"'`【】]"
+BARE_ADDRESS = rf"\bhttps?://(?:{_IN_TEXT}|\({_IN_TEXT}*\))+"
 # Link text may contain one level of balanced brackets, e.g. [[4]](https://...).
-_MARKDOWN_LINK = re.compile(r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]\((https?://[^)\s]+)\)")
-_BARE_URL = re.compile(r"(?<![(\[<])\bhttps?://[^\s<>()\[\]\"'`【】]+")
+_MARKDOWN_LINK = re.compile(rf"\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(({LINK_TARGET})\)")
+_BARE_URL = re.compile(rf"(?<![(\[<]){BARE_ADDRESS}")
 # OpenAI-style citation markers emitted by gpt-oss models, e.g. 【4†https://x.y/z】.
 _CITATION_MARKER = re.compile(r"【(\d+)†\s*(https?://[^\s】]+)\s*】")
 # The same marker without the address, e.g. 【3†url】 or 【3†L1-L4】: the number is the one
@@ -35,7 +39,9 @@ _NUMBERED_MARKER = re.compile(r"[ \t]?【(\d{1,3})(?:†[^【】\n]{0,40})?】")
 # that is a link already.
 _LINKS_IN_MARKER = re.compile(r"[ \t]?【([^【】\n]*\]\(https?://[^【】\n]*)】")
 _NUMBER_AS_LINK_TEXT = re.compile(r"(?<!\[)\[(\d{1,3})\](?=\()")
-_EMPTY_CITATION_MARKER = re.compile(r"【[^【】\n]{0,40}】")
+# What is left names no source, e.g. 【turn0search1】. Chinese and Japanese text uses the same
+# brackets around words, so a marker holds only Latin letters, digits and punctuation.
+_EMPTY_CITATION_MARKER = re.compile(r"【[\t\x20-\x7e\u00a0-\u024f\u2000-\u206f]{0,40}】")
 
 
 def normalize_citation_markers(markdown: str, sources: Sequence[SearchResult] = ()) -> str:
@@ -141,7 +147,12 @@ def enforce_max_length(markdown: str, max_chars: int) -> tuple[str, bool]:
     return cut + TRUNCATION_NOTICE, True
 
 
-_FENCED_BLOCK = re.compile(r"```([\w+-]*)[^\n]*\n(.*?)```", re.DOTALL)
+# The first group is the indentation of a block in a list, with the list's mark if the
+# block starts on the same line.
+_FENCED_BLOCK = re.compile(
+    r"(?:^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*))?```([\w+-]*)[^\n]*\n(.*?)```",
+    re.DOTALL | re.MULTILINE,
+)
 
 
 def check_python_blocks(markdown: str) -> tuple[int, int]:
@@ -153,12 +164,12 @@ def check_python_blocks(markdown: str) -> tuple[int, int]:
     import ast
 
     passed = total = 0
-    for language, body in _FENCED_BLOCK.findall(markdown):
+    for indent, language, body in _FENCED_BLOCK.findall(markdown):
         if language.lower() not in {"python", "py", "python3"}:
             continue
         total += 1
         try:
-            ast.parse(body)
+            ast.parse(re.sub(rf"^[ \t]{{0,{len(indent)}}}", "", body, flags=re.MULTILINE))
         except (SyntaxError, ValueError):
             continue
         passed += 1

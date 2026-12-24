@@ -236,7 +236,8 @@ are looked up on the page, so treat the result as a list of places to check, not
 as proof. If the check fails, the report is still delivered.
 
 Exit codes: `0` success · `1` workflow failure (rate limit, cancellation,
-timeout) · `2` configuration error · `3` missing dependency · `130` interrupted.
+timeout), or the report could not be saved · `2` configuration error ·
+`3` missing dependency · `130` interrupted.
 
 ## Using the API
 

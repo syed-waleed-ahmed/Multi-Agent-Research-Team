@@ -14,7 +14,8 @@ captures only the report.
 Exit codes
 ----------
 * ``0``  success
-* ``1``  workflow failure (including rate limiting, cancellation and timeouts)
+* ``1``  workflow failure (including rate limiting, cancellation and timeouts), or the report
+  could not be saved
 * ``2``  configuration error (missing/invalid settings)
 * ``3``  missing dependency
 * ``130`` interrupted (Ctrl-C)
@@ -206,7 +207,7 @@ def run(argv: list[str] | None = None) -> int:
     console = _get_console(stderr=True)
     if console is not None and not args.quiet:
         console.rule("[bold cyan]Multi-Agent Research Team[/bold cyan]")
-        console.print(f"[bold]Topic:[/bold] {topic}\n")
+        console.print(f"[bold]Topic:[/bold] {_plain(topic)}\n")
 
     try:
         result = run_research_workflow(
@@ -219,26 +220,24 @@ def run(argv: list[str] | None = None) -> int:
         _print_error(str(exc))
         return EXIT_WORKFLOW_ERROR
 
-    claim_section = ""
+    document = result.document or result.report
+    saved_to = _save_report(document, args.output) if args.output else None
+    if saved_to is not None and not args.quiet and console is not None:
+        console.print(f"[bold green]Saved report to:[/bold green] {_plain(str(saved_to))}\n")
+    _render_report(result, quiet=args.quiet)
+
+    # The report is out by now, so nothing that goes wrong from here on can cost it.
     if args.check_claims:
         claim_section = _check_claims(result, config, args.check_model or args.model)
-
-    if args.output:
-        document = result.document or result.report
-        if claim_section:
-            document = f"{document.rstrip()}\n\n{claim_section}\n"
-        saved_to = _save_report(document, args.output)
-        if not args.quiet and console is not None:
-            console.print(f"[bold green]Saved report to:[/bold green] {saved_to}\n")
-
-    _render_report(result, quiet=args.quiet)
-    if claim_section and not args.quiet:
-        _print_status(claim_section)
-    return EXIT_OK
+        if claim_section and saved_to is not None:
+            saved_to = _save_report(f"{document.rstrip()}\n\n{claim_section}\n", args.output)
+        if claim_section and not args.quiet:
+            _print_status(claim_section)
+    return EXIT_WORKFLOW_ERROR if args.output and saved_to is None else EXIT_OK
 
 
 def _check_claims(result: ResearchResult, config: AppConfig, model: str | None) -> str:
-    """The claim-check section, or "" if it failed: the finished report matters more."""
+    """The claim-check section, or "" if the check failed."""
     from .claims import MAX_ANSWER_TOKENS, build_claim_section, check_claims
     from .pages import PageReader
     from .providers import complete, provider_spec
@@ -253,8 +252,9 @@ def _check_claims(result: ResearchResult, config: AppConfig, model: str | None) 
                 spec, config, system, user, max_tokens=MAX_ANSWER_TOKENS, json_mode=True
             ),
         )
-    except WorkflowError as exc:
-        _print_error(f"The claim check did not finish: {exc}")
+    except Exception as exc:
+        log.debug("The claim check failed", exc_info=True)
+        _print_error(f"The claim check did not finish: {exc or type(exc).__name__}")
         return ""
     return build_claim_section(check, model=spec.model)
 
@@ -296,11 +296,18 @@ def _get_console(*, stderr: bool = False) -> Console | None:
         return None
 
 
+def _plain(text: str) -> str:
+    """``text`` for a Rich console, which would read "[/etc/hosts]" as markup."""
+    from rich.markup import escape
+
+    return escape(text)
+
+
 def _print_error(message: str) -> None:
     """Errors always go to stderr so stdout stays reserved for the report."""
     console = _get_console(stderr=True)
     if console is not None:
-        console.print(f"[bold red]Error:[/bold red] {message}", markup=True, highlight=False)
+        console.print(f"[bold red]Error:[/bold red] {_plain(message)}", highlight=False)
     else:  # pragma: no cover - fallback path
         print(f"Error: {message}", file=sys.stderr)
 
@@ -321,21 +328,23 @@ def _log_progress(event: ProgressEvent) -> None:
     log.info("%s%s", stage, event.message)
 
 
-def _save_report(report: str, output: str) -> Path:
-    output_path = Path(output).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8")
+def _save_report(report: str, output: str) -> Path | None:
+    """Write the report and return its path, or None (and say why) if that fails."""
+    try:
+        output_path = Path(output).expanduser().resolve()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(report, encoding="utf-8")
+    except (OSError, RuntimeError) as exc:  # RuntimeError: no home directory for "~"
+        _print_error(f"The report could not be saved: {exc}")
+        return None
     return output_path
 
 
 def _render_report(result: ResearchResult, *, quiet: bool) -> None:
-    console = _get_console()
-    if console is None:  # pragma: no cover - rich should be installed
+    console = None if quiet else _get_console()
+    if console is None:
+        # Not through Rich: it expands tabs and turns ":100:" into an emoji.
         print(result.report)
-        return
-    if quiet:
-        # Machine-friendly: plain report only, no decoration.
-        console.print(result.report, markup=False, highlight=False, soft_wrap=True)
         return
     from rich.markdown import Markdown
 

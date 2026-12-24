@@ -35,6 +35,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The report view no longer shows a source number twice, as in `[2]²`, when the link's text is that number.
 - A request to a hosted model ends after 90 seconds, or after `REQUEST_TIMEOUT` if it is set. Before, a request
   without an answer could hold up a run past its time limit.
+- The claim check gives a citation that follows a full stop, as in `A is faster. [1] B is smaller.`, to the
+  sentence before it. It counted for the next sentence.
+- Links with parentheses, such as `https://en.wikipedia.org/wiki/Raft_(algorithm)`, are read to their end. The
+  citation check reported them as missing from the search results, and the claim check opened the wrong page.
+- The claim check finds quotes in Cyrillic, Chinese, Japanese and other scripts, and reads pages whose host name
+  has letters such as `ü`. A malformed answer from a cited page no longer stops the check.
+- The CLI prints and saves the report before it checks the claims, so a check that fails or is interrupted cannot
+  cost the report. A report that cannot be saved is still printed, and the exit code is `1`.
+- `--quiet` prints the report exactly as it is. Tabs became spaces, and text such as `:100:` became an emoji.
+- A topic or an error message with square brackets, such as `[/etc/hosts]`, no longer stops the CLI.
+- HTML and type names in a topic, such as `<dialog>` or `Vec<T>`, reach the agents. Only text that looks like a
+  delimiter of the prompt is removed, now also when it is nested or has attributes.
+- The syntax check no longer counts a Python block in a list as broken because of the list's indentation.
+- Chinese and Japanese words in `【…】` stay in the report. They were deleted like an empty citation mark.
+- A research job that could not start because the database was unreachable for a moment is picked up again within
+  about 30 seconds. It stayed in the queue until the server restarted.
 
 ## [2.1.3] - 2026-12-22
 

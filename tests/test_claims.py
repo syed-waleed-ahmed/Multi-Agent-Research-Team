@@ -19,6 +19,7 @@ from research_team.pages import Page
 
 DOCS = "https://docs.example.org/guide"
 OTHER = "https://other.example.org/post"
+RAFT = "https://en.wikipedia.org/wiki/Raft_(algorithm)"
 
 
 def texts(markdown: str) -> list[str]:
@@ -73,6 +74,48 @@ def test_a_second_citation_after_the_sentence_joins_the_same_claim():
     markdown = f"QUIC runs over UDP [1]({DOCS}). [2]({OTHER})"
 
     assert extract_cited_claims(markdown) == [CitedClaim("QUIC runs over UDP.", (DOCS, OTHER))]
+
+
+def test_a_citation_after_the_full_stop_belongs_to_the_sentence_before_it():
+    markdown = (
+        f"Alpha runs first. [[1]]({DOCS}) Beta runs second. [[2]]({OTHER}) [[1]]({DOCS}) "
+        f"Nobody checked gamma. Delta runs last. ([[2]]({OTHER}))"
+    )
+
+    assert extract_cited_claims(markdown) == [
+        CitedClaim("Alpha runs first.", (DOCS,)),
+        CitedClaim("Beta runs second.", (OTHER, DOCS)),
+        CitedClaim("Nobody checked gamma. Delta runs last.", (OTHER,)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("markdown", "claim"),
+    [
+        (
+            f"Speed matters. [The manual]({DOCS}) gives 40 as the default.",
+            "The manual gives 40 as the default.",
+        ),
+        (
+            f"Some engines, e.g. [[1]]({DOCS}) Postgres, lock single rows.",
+            "Some engines, e.g. Postgres, lock single rows.",
+        ),
+    ],
+)
+def test_a_citation_inside_a_sentence_stays_there(markdown, claim):
+    assert extract_cited_claims(markdown) == [CitedClaim(claim, (DOCS,))]
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        f"- Raft elects a leader. [[1]]({RAFT})",
+        f"Raft elects a leader (see {RAFT}).",
+        f"Raft elects a leader [1].\n\n## References\n\n1. Raft, {RAFT}",
+    ],
+)
+def test_an_address_with_parentheses_is_read_to_its_end(markdown):
+    assert [claim.urls for claim in extract_cited_claims(markdown)] == [(RAFT,)]
 
 
 def test_code_headings_and_the_reference_list_are_not_claims():
@@ -251,6 +294,36 @@ def judge(*verdicts: dict) -> tuple[list[str], object]:
         return json.dumps({"verdicts": list(verdicts)})
 
     return prompts, ask
+
+
+@pytest.mark.parametrize(
+    ("quote", "text", "found"),
+    [
+        (
+            "\u0441\u0435\u0440\u0432\u0435\u0440 \u0445\u0440\u0430\u043d\u0438\u0442 \u0436\u0443\u0440\u043d\u0430\u043b",
+            "\u041a\u0430\u0436\u0434\u044b\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0445\u0440\u0430\u043d\u0438\u0442 \u0436\u0443\u0440\u043d\u0430\u043b.",
+            True,
+        ),
+        (
+            "\u0441\u0435\u0440\u0432\u0435\u0440 \u0442\u0435\u0440\u044f\u0435\u0442 \u0436\u0443\u0440\u043d\u0430\u043b",
+            "\u041a\u0430\u0436\u0434\u044b\u0439 \u0441\u0435\u0440\u0432\u0435\u0440 \u0445\u0440\u0430\u043d\u0438\u0442 \u0436\u0443\u0440\u043d\u0430\u043b.",
+            False,
+        ),
+        (
+            "\u9886\u5bfc\u8005\u7531\u9009\u4e3e\u4ea7\u751f",
+            "\u5728 Raft \u4e2d\u9886\u5bfc\u8005\u7531\u9009\u4e3e\u4ea7\u751f\u5e76\u590d\u5236\u65e5\u5fd7\u3002",
+            True,
+        ),
+        (
+            "\u9886\u5bfc\u8005\u6c38\u4e0d\u6539\u53d8",
+            "\u5728 Raft \u4e2d\u9886\u5bfc\u8005\u7531\u9009\u4e3e\u4ea7\u751f\u5e76\u590d\u5236\u65e5\u5fd7\u3002",
+            False,
+        ),
+        ("the latency is 40 ms", "On this disk the latency\u00b9 is 40 ms.", True),
+    ],
+)
+def test_quotes_are_found_in_every_script(quote, text, found):
+    assert quote_in_text(quote, text) is found
 
 
 def test_each_claim_gets_the_judges_verdict_with_its_evidence():

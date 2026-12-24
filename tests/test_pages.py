@@ -111,6 +111,33 @@ def test_failures_are_reported_not_raised():
     assert no_dns.read("https://a.example.org/").error == "host not found"
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(302, headers={"location": "http://[::1"}),
+        httpx.Response(200, headers={"content-type": "text/html; charset=hex"}, text="x"),
+    ],
+)
+def test_a_malformed_answer_is_a_failure_not_a_crash(response):
+    page = reader(lambda request: response).read("https://docs.example.org/guide")
+
+    assert not page.ok
+
+
+def test_a_host_name_outside_ascii_is_read():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return html("Das Buch kostet 40 Euro.")
+
+    page = reader(handler).read("https://b\u00fccher.example.org/preise")
+
+    assert page.text == "Das Buch kostet 40 Euro."
+    assert seen[0].headers["host"] == "xn--bcher-kva.example.org"
+    assert seen[0].extensions["sni_hostname"] == "xn--bcher-kva.example.org"
+
+
 def test_other_file_types_are_not_read():
     pdf = httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")
 

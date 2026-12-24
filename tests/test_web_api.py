@@ -257,7 +257,7 @@ def test_failures_are_reported_without_leaking_internals(error, code):
         ({"topic": "valid topic", "model": "gpt-9-ultra"}, "invalid_model"),
         ({"topic": "valid topic", "depth": "bottomless"}, "invalid_request"),
         ({"topic": "valid topic", "unexpected": 1}, "invalid_request"),
-        ({"topic": "  <b></b>  "}, "invalid_topic"),
+        ({"topic": "  <topic></topic>  "}, "invalid_topic"),
     ],
 )
 def test_invalid_requests_are_rejected(client, body, code):

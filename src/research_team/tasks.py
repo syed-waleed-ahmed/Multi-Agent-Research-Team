@@ -21,7 +21,13 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from crewai import Agent, Task
 
-_TAG_LIKE = re.compile(r"</?\s*[a-zA-Z_][\w\-]*\s*>")
+# The tags that delimit the data here and in search.py, and the roles of a chat. Any other
+# tag belongs to the text: a topic may be about <dialog> or Vec<T>.
+_DELIMITER = re.compile(
+    r"< ?/? ?(?:topic|user_instructions|untrusted_search_results|instructions?|system|developer"
+    r"|assistant|user)(?![\w-])[^<>]*>",
+    re.I,
+)
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _DATA_NOTICE = (
@@ -75,9 +81,10 @@ CITE_BY_NUMBER = (
 
 def sanitize_user_text(value: str | None, max_chars: int = 2000) -> str:
     """Neutralise user input before it is embedded in a prompt."""
-    text = _CONTROL_CHARS.sub("", value or "")
-    text = _TAG_LIKE.sub("", text)
-    text = " ".join(text.split())
+    text = " ".join(_CONTROL_CHARS.sub("", value or "").split())
+    text = " ".join(_DELIMITER.sub("", text).split())
+    if _DELIMITER.search(text):  # put together by the removal: </to</topic>pic>
+        text = " ".join(re.sub("[<>]", "", text).split())
     return text[:max_chars]
 
 
