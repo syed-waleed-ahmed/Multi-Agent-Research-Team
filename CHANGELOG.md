@@ -45,9 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cost the report. A report that cannot be saved is still printed, and the exit code is `1`.
 - `--quiet` prints the report exactly as it is. Tabs became spaces, and text such as `:100:` became an emoji.
 - A topic or an error message with square brackets, such as `[/etc/hosts]`, no longer stops the CLI.
-- HTML and type names in a topic, such as `<dialog>` or `Vec<T>`, reach the agents. Only text that looks like a
+- HTML and type names in a topic, such as `<dialog>` or `List<User>`, reach the agents. Only text that looks like a
   delimiter of the prompt is removed, now also when it is nested or has attributes.
 - The syntax check no longer counts a Python block in a list as broken because of the list's indentation.
+- A search result that is one of Google's redirect links (`https://www.google.com/goto?url=…`) is replaced by the
+  address of its page. Reports cited these long links, which carry a session number and do not name the source.
 - Chinese and Japanese words in `【…】` stay in the report. They were deleted like an empty citation mark.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.

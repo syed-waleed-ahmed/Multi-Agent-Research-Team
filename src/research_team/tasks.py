@@ -22,11 +22,10 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from crewai import Agent, Task
 
 # The tags that delimit the data here and in search.py, and the roles of a chat. Any other
-# tag belongs to the text: a topic may be about <dialog> or Vec<T>.
+# tag belongs to the text: a topic may be about <dialog>, Vec<T> or List<User>.
 _DELIMITER = re.compile(
-    r"< ?/? ?(?:topic|user_instructions|untrusted_search_results|instructions?|system|developer"
-    r"|assistant|user)(?![\w-])[^<>]*>",
-    re.I,
+    r"< ?/? ?(?:(?i:topic|user_instructions|untrusted_search_results)"
+    r"|instructions?|system|developer|assistant|user)(?![\w-])[^<>]*>"
 )
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 

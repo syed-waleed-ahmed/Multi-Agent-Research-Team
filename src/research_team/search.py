@@ -7,7 +7,8 @@ Design notes
   order, so the research agent keeps working when one provider's free quota is
   exhausted.
 * **No arbitrary outbound requests (SSRF).** The engine only ever calls the
-  fixed, hard-coded provider endpoints below. It never fetches URLs that come
+  fixed, hard-coded provider endpoints below, and ``www.google.com`` to ask where
+  one of Google's own redirect links leads. It never opens the pages that come
   from user input or from search results, so a malicious topic or web page
   cannot make the server request internal addresses.
 * **Untrusted content handling.** Search results are third-party text. They
@@ -42,6 +43,7 @@ log = get_logger("search")
 
 SERPER_ENDPOINT = "https://google.serper.dev/search"
 TAVILY_ENDPOINT = "https://api.tavily.com/search"
+_GOOGLE_REDIRECT = "https://www.google.com/goto?"
 
 _MAX_QUERY_CHARS = 300
 _MAX_SNIPPET_CHARS = 400
@@ -175,7 +177,7 @@ class SerperSearch(_HttpProvider):
             results.append(
                 SearchResult(
                     title=clean_text(item.get("title"), _MAX_TITLE_CHARS),
-                    url=url,
+                    url=self._page_address(url),
                     snippet=clean_text(item.get("snippet"), _MAX_SNIPPET_CHARS),
                     published=clean_text(item.get("date"), 40) or None,
                     provider=self.name,
@@ -183,6 +185,29 @@ class SerperSearch(_HttpProvider):
                 )
             )
         return results
+
+    def _page_address(self, url: str) -> str:
+        """The address behind one of Google's redirect links, or ``url`` itself.
+
+        Some results are such a link: long, bound to a session, and useless as a
+        source to a reader. Google is asked for the address; the page is not opened.
+        """
+        if not url.startswith(_GOOGLE_REDIRECT):
+            return url
+        import httpx
+
+        try:
+            if self._client is not None:
+                response = self._client.get(url, timeout=5.0, follow_redirects=False)
+            else:
+                response = httpx.get(url, timeout=5.0, follow_redirects=False)
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            log.warning("A Google redirect link could not be resolved: %s", exc)
+            return url
+        target = safe_url(response.headers.get("location"))
+        if target is None or urlsplit(target).hostname == "www.google.com":
+            return url
+        return target
 
 
 class TavilySearch(_HttpProvider):
