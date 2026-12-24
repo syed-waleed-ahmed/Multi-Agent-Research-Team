@@ -60,7 +60,7 @@ def test_cleaning_takes_no_longer_for_hostile_text():
 
 
 def test_html_and_type_names_stay_in_the_topic():
-    topic = "When to use <dialog> instead of <div>, and Vec<T> in Rust"
+    topic = "When to use <dialog> instead of <div>, Vec<T> in Rust and List<User> in Java"
 
     assert sanitize_user_text(topic) == topic
 

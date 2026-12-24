@@ -90,6 +90,38 @@ def test_serper_parses_and_filters_results():
     assert results[0].provider == "serper"
 
 
+@pytest.mark.parametrize(
+    ("answer", "url"),
+    [
+        (
+            httpx.Response(302, headers={"location": "https://docs.example.org/guide#top"}),
+            "https://docs.example.org/guide",
+        ),
+        (httpx.Response(302, headers={"location": "javascript:evil()"}), None),
+        (httpx.Response(302, headers={"location": "https://www.google.com/sorry/index"}), None),
+        (httpx.Response(200, text="a page"), None),
+        (httpx.ConnectError("no connection"), None),
+    ],
+)
+def test_a_google_redirect_becomes_the_address_of_its_page(answer, url):
+    redirect = "https://www.google.com/goto?url=CAESaQ&gsessionid=x"
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "google.serper.dev":
+            links = [redirect, "https://plain.example/a"]
+            return httpx.Response(200, json={"organic": [{"title": "T", "link": u} for u in links]})
+        asked.append(str(request.url))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    results = SerperSearch("k", client=_client(handler)).search("q", num_results=5)
+
+    assert [result.url for result in results] == [url or redirect, "https://plain.example/a"]
+    assert asked == [redirect]  # neither the page behind it nor the other result
+
+
 def test_tavily_parses_results():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"] == "Bearer tk"
