@@ -86,6 +86,107 @@ def test_a_plain_numbered_reference_list_does_not_redefine_source_numbers():
 
 
 # --------------------------------------------------------------------------- #
+# Intervals and other brackets that are no citation
+# --------------------------------------------------------------------------- #
+OWN_LIST = (
+    "GitHub fact [1]. Stack fact [2].\n\n## References\n"
+    "- [1] Migrate chat storage\n- [2] PostgreSQL vs SQLite | Better Stack\n"
+)
+OWN_LIST_LINKED = (
+    "GitHub fact [[1]](https://github.example/issues/55). "
+    "Stack fact [[2]](https://betterstack.example/pg).\n\n## References\n"
+    "- [[1]](https://github.example/issues/55) Migrate chat storage\n"
+    "- [[2]](https://betterstack.example/pg) PostgreSQL vs SQLite | Better Stack\n"
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Scores are rescaled to [0, 1].",
+        "Scores lie in [0,1].",
+        "Percentages lie in [0, 100].",
+        "The tensor [[0, 1]] has one row.",
+        "Ranks run on a scale of [1, 5].",  # more than the three sources
+        "Ranks run on a scale of [1, 3].",
+        "Ranks use the Scale from [1, 3].",
+        "It holds for x ∈ [1, 3].",
+        "Latency stays in the range [1, 3] ms.",
+        "Values within the interval [1,3] are valid.",
+        "No such source [9].",
+        "Written in [2024].",
+        "Chapters [1-3] and [1–3].",
+        "`[0, 1]`",
+        "```\n[0, 1]\n```",
+        "The [interval [0, 1]](https://math.example/interval).",
+    ],
+)
+def test_an_interval_changes_neither_itself_nor_the_numbering(text):
+    assert link_source_numbers(text, SOURCES) == text
+    assert link_source_numbers(f"{text}\n\n{OWN_LIST}", SOURCES) == f"{text}\n\n{OWN_LIST_LINKED}"
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        ("Scores lie in [0, 1] [2].", f"Scores lie in [0, 1] {TWO}."),
+        ("Scores lie in [0, 1][2].", f"Scores lie in [0, 1] {TWO}."),
+        ("Scores lie in [0, 1] [2][3].", f"Scores lie in [0, 1] {TWO} {THREE}."),
+        ("A scale of [1, 3] [2].", f"A scale of [1, 3] {TWO}."),
+        ("A fact [2][9].", f"A fact {TWO}[9]."),
+        # Only the words that need an interval make one.
+        ("The confidence interval [1, 3].", f"The confidence interval {ONE} {THREE}."),
+        ("Tested at scale [1, 3].", f"Tested at scale {ONE} {THREE}."),
+        ("In the range of 5 to 9 ms [1, 3].", f"In the range of 5 to 9 ms {ONE} {THREE}."),
+        ("One of the scales [1].", f"One of the scales {ONE}."),
+    ],
+)
+def test_a_citation_next_to_an_interval_is_still_linked(written, expected):
+    assert link_source_numbers(written, SOURCES) == expected
+
+
+def test_a_reference_list_longer_than_the_sources_keeps_its_numbers():
+    entries = [f"- [{n}] Page {n} https://own.example/{n}" for n in range(1, 6)]
+    report = "\n".join(["A fact [5]. Values in [0, 1] [4].", "", "## References", *entries])
+
+    linked = link_source_numbers(report, SOURCES)
+
+    assert linked.startswith(
+        "A fact [[5]](https://own.example/5). Values in [0, 1] [[4]](https://own.example/4)."
+    )
+
+
+def test_a_reference_list_that_starts_at_zero_keeps_its_numbers():
+    report = (
+        "Fact [0]. Both [0, 1].\n\n## References\n"
+        "- [0] Migrate chat storage\n- [1] SQLite for side projects\n"
+    )
+
+    linked = link_source_numbers(report, SOURCES)
+
+    issue, blog = (
+        "[[0]](https://github.example/issues/55)",
+        "[[1]](https://substack.example/sqlite)",
+    )
+    assert linked.startswith(f"Fact {issue}. Both {issue} {blog}.")
+
+
+def test_an_unexplained_number_of_a_source_still_means_the_order_of_the_run():
+    # [3] is a source of the run, so the list of two entries only counts its own lines.
+    linked = link_source_numbers(f"Side fact [3]. In [0, 1].\n\n{OWN_LIST}", SOURCES)
+
+    assert linked.startswith(
+        f"Side fact {THREE}. In [0, 1].\n\nGitHub fact {ONE}. Stack fact {TWO}."
+    )
+
+
+def test_a_number_that_only_the_ignored_list_explains_stays_as_it_is():
+    report = f"Side fact [3]. Other [4].\n\n{OWN_LIST}- [4] More https://own.example/4\n"
+
+    assert link_source_numbers(report, SOURCES).startswith(f"Side fact {THREE}. Other [4].")
+
+
+# --------------------------------------------------------------------------- #
 # Missing citations
 # --------------------------------------------------------------------------- #
 REPORT = """# When to leave SQLite

@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A run no longer waits a full minute when the model provider asks for a longer wait than
   `RATE_LIMIT_MAX_WAIT_SECONDS`, as after a used-up daily quota. It moves to the next fallback provider at once, or
   fails with a message that names the provider's wait. The app no longer says that a minute is enough.
+- An interval in a report, such as `[0, 1]`, no longer sends the citations to the wrong sources. It counted as a
+  citation of source 0, so the report's own reference list was ignored. `on a scale of [1, 5]` does not become two
+  source links either, and a citation right after an interval keeps its link.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.
 
