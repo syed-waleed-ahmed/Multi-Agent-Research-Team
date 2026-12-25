@@ -30,16 +30,17 @@ flowchart LR
 | Neon *(optional, recommended)* | Persistent Postgres | <https://neon.tech> |
 | Tavily *(optional)* | Fallback search | <https://tavily.com> |
 
-## 1. Deploy to Render (Blueprint)
+## Deploy to Render
 
-The repository contains [`render.yaml`](render.yaml), which defines one Free
-Docker web service with conservative limits.
+The repository contains a Render Blueprint, [`render.yaml`](../render.yaml), which
+defines one Free Docker web service with conservative limits.
 
 1. Push this repository to GitHub (the `main` branch).
 2. In Render: **New → Blueprint**, select the repository, confirm `render.yaml`.
 3. When prompted, enter the secret values:
    * `GROQ_API_KEY`, `SERPER_API_KEY` (required)
-   * `DATABASE_URL` (optional — see step 2 below; leave empty to use ephemeral SQLite)
+   * `DATABASE_URL` (optional, see [the next section](#add-persistent-storage-with-neon);
+     leave empty to use ephemeral SQLite)
    * `TAVILY_API_KEY` (optional)
 4. Apply. Render builds the image (several minutes on the first build: the
    frontend is compiled and CrewAI's dependencies are installed) and starts the
@@ -47,13 +48,14 @@ Docker web service with conservative limits.
 5. Your site is live at `https://<service-name>.onrender.com`.
 
 `IP_HASH_SALT` is generated automatically. Change limits later under
-**Environment** in the Render dashboard; see `.env.example` for every option.
+**Environment** in the Render dashboard; [`.env.example`](../.env.example) lists
+every option.
 
-## 2. Add persistent storage with Neon (recommended)
+## Add persistent storage with Neon
 
-Without it, results live in SQLite on Render's ephemeral disk and disappear
-whenever the instance restarts or spins down (the website warns users about
-this and encourages downloads).
+Recommended: without it, results live in SQLite on Render's ephemeral disk and
+disappear whenever the instance restarts or spins down (the website warns users
+about this and encourages downloads).
 
 1. Create a free Neon project; copy the **connection string** (it looks like
    `postgresql://user:password@ep-xxx.region.aws.neon.tech/neondb?sslmode=require`).
@@ -61,7 +63,7 @@ this and encourages downloads).
 3. Tables are created automatically at startup (Alembic migrations).
    `GET /api/health/ready` then reports `database: postgresql (persistent)`.
 
-## 3. Verify the deployment
+## Verify the deployment
 
 Run these against your URL (replace `$APP`):
 
@@ -99,7 +101,7 @@ times; `jobs_today` must stay at 1. Sending a forged `CF-Connecting-IP` header
 must not change the count (Cloudflare replaces it). On other hosts, configure
 only headers your own edge proxy guarantees to overwrite.
 
-## 4. Run the container anywhere (local or another host)
+## Run the container locally or on another host
 
 ```bash
 docker build -t multi-agent-research-team .
@@ -109,7 +111,7 @@ docker run --rm -p 8000:8000 --env-file .env multi-agent-research-team
 
 Mount a volume for durable SQLite: `-v "$PWD/data:/app/data"`.
 
-## 5. Run without Docker (development)
+## Run without Docker
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
@@ -124,9 +126,9 @@ second terminal, `make frontend-dev` (Vite proxies `/api` to port 8000). Without
 `make`, set `API_PROXY_TARGET=http://127.0.0.1:8000` and run `npm run dev` in
 `frontend/`; the default proxy target is the end-to-end test server on port 8765.
 
-## 6. Split hosting (optional)
+## Split hosting
 
-To serve the static site from a CDN (e.g. Cloudflare Pages) while the API stays
+Optional. To serve the static site from a CDN (e.g. Cloudflare Pages) while the API stays
 on Render:
 
 1. Build the frontend with `VITE_API_BASE_URL=https://your-service.onrender.com`.
@@ -138,7 +140,7 @@ on Render:
 This removes the cold-start delay for the landing page, but the first research
 request still waits for the API to wake up.
 
-## 7. Operating notes
+## Operating notes
 
 * **Zero-downtime deploys.** Render keeps the old instance for 60 s after
   switching traffic, then sends SIGTERM and kills it 30 s later (this delay
@@ -159,8 +161,8 @@ request still waits for the API to wake up.
   after a used-up daily quota, the stage moves on at once; without a fallback the
   run fails and the message names the wait.
 * **Retention.** Finished jobs are deleted after `JOB_RETENTION_DAYS` (default 7).
-* **Logs.** Structured application logs go to stderr (visible in Render's
-  log stream). Client IPs are never logged or stored — only salted hashes.
+* **Logs.** The application log goes to stderr and the access log to stdout; Render
+  shows both. Client IPs are never logged or stored, only salted hashes.
 * **Model retirement.** If Groq retires the configured model, readiness turns
   `degraded` and runs fail with `provider_unavailable`; set `GROQ_MODEL` to a
   current model (see `GET /api/v1/meta` and the Groq console).

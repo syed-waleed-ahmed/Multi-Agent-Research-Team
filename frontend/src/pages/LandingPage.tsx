@@ -7,6 +7,7 @@ import { buttonClasses, sheetClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cn } from "../lib/cn";
+import { MIN_TOPIC_CHARS } from "../lib/types";
 
 const SUGGESTIONS = [
   "How do vector databases support retrieval-augmented generation?",
@@ -85,8 +86,8 @@ function HeroForm() {
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = topic.trim();
-    if (trimmed.length < 3) {
-      setError("Enter a topic of at least 3 characters.");
+    if (trimmed.length < MIN_TOPIC_CHARS) {
+      setError(`Enter a topic of at least ${MIN_TOPIC_CHARS} characters.`);
       return;
     }
     void navigate("/research", { state: { topic: trimmed, autoStart: true } });

@@ -51,6 +51,17 @@ def test_from_env_reads_overrides(monkeypatch, clean_env):
     assert cfg.normalized_log_level == "WARNING"
 
 
+def test_a_fallback_model_keeps_the_case_of_its_name(monkeypatch, clean_env):
+    """A provider finds a model such as Qwen/Qwen3-8B only by its exact name."""
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    monkeypatch.setenv("SERPER_API_KEY", "sk")
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDERS", "OpenAI_Compatible:Qwen/Qwen3-8B, Groq")
+
+    cfg = AppConfig.from_env(load_dotenv_file=False)
+
+    assert cfg.fallback_providers == ("openai_compatible:Qwen/Qwen3-8B", "groq")
+
+
 def test_missing_api_keys_raise_config_error(monkeypatch, clean_env):
     with pytest.raises(ConfigError) as exc:
         AppConfig.from_env(load_dotenv_file=False)
@@ -104,6 +115,13 @@ def test_non_numeric_temperature_raises(monkeypatch, clean_env):
 def test_invalid_values_raise(kwargs):
     with pytest.raises(ConfigError):
         AppConfig(groq_api_key="gk", serper_api_key="sk", **kwargs)
+
+
+def test_the_order_of_search_providers_needs_one_with_a_key():
+    config = AppConfig(groq_api_key="gk", tavily_api_key="tk")
+    assert config.configured_search_providers == ("tavily",)
+    with pytest.raises(ConfigError, match="SEARCH_PROVIDERS names no provider"):
+        config.with_overrides(search_providers=("serper",))
 
 
 def test_with_overrides_ignores_none_and_applies_values(base_config):

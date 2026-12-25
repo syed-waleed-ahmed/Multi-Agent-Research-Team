@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model had to copy every address itself.
 - A search result keeps one number for the whole run, so that a citation such as `【3】` always means the same
   source.
+- `ARCHITECTURE.md`, `DEPLOYMENT.md` and `FREE_TIER_INFRASTRUCTURE.md` are in `docs/`. `IMPLEMENTATION_PLAN.md`
+  is now `docs/DESIGN_DECISIONS.md` and holds only the decisions and their reasons.
 
 ### Fixed
 
@@ -62,6 +64,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cancelled, not as interrupted.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.
+- `LLM_FALLBACK_PROVIDERS` keeps the case of a model name, as in `openai_compatible:Qwen/Qwen3-8B`. It turned the
+  name into lower case, and a provider that distinguishes the two did not find the model.
+- A topic or a search query with square brackets, such as `[/etc/hosts]`, no longer ends a run with an error. The
+  log took the brackets for formatting.
+- After a crash of the server, the activity log of a run that it interrupted ends with `run_failed`, like that of
+  any other failed run. Only the run's status said so.
+- A progress stream with an impossible `Last-Event-ID` or `after` value starts normally. A very long number ended
+  the request with an error, and each one took a place of that visitor's open streams until the server restarted.
+- A request body over the size limit that is sent without a `Content-Length` is answered with `413`
+  (`payload_too_large`). It got a `400` about a body that could not be parsed.
+- Every answer of the web app carries the request ID and the security headers, as documented. They were missing
+  when a request was refused (`413`, `429`) and after an unexpected error (`500`), whose message then named no
+  request ID to look up in the log.
+- The web app no longer answers every page with an error when `FRONTEND_DIST` names a folder without a built
+  frontend. It looks at the usual places next, and without a build it says so at `/`.
+- `research-team-web` reads `HOST`, `PORT`, `FORWARDED_ALLOW_IPS`, `GRACEFUL_SHUTDOWN_SECONDS` and `ACCESS_LOG` from
+  `.env` too, as `.env.example` says. An empty value counts as not set, instead of ending the start with an error or
+  switching the access log off, and `ACCESS_LOG=on` works like `true`.
+- `SEARCH_PROVIDERS` without a provider that has an API key is reported at the start. Every run failed instead, and
+  the CLI ended with a traceback.
+- A cancel request that arrives in the moment a run starts is no longer lost. The run went on to its end while the
+  page said that it was being cancelled.
+- The OpenAPI document describes error answers with the envelope they really have. It gave FastAPI's own schema for
+  422 and none for the others.
+- The page title says "Research not found" only when the job is gone, not when the server could not be reached.
+- The web server's access log leaves out the address of the client. `SECURITY.md` says that addresses are never
+  logged, but every line began with one.
 
 ## [2.1.3] - 2026-12-22
 

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ssl
+import threading
 import time
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from research_team.exceptions import ConfigError
 from research_team.web import repository as repo
 from research_team.web.db import Database, normalize_database_url
 from research_team.web.ratelimit import (
@@ -107,6 +109,13 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
             "pending",
             "pending",
         ]
+        # The activity log says how the run ended, like that of any other run.
+        db = Database(url)
+        with db.session() as session:
+            last = repo.list_events(session, "1" * 32)[-1]
+            assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
+            assert last.message == interrupted["error"]["message"]
+        db.dispose()
         resumed = wait_for_status(client, "2" * 32, {"succeeded"})
         assert resumed["result_available"] is True
     assert [call["topic"] for call in runner.calls] == ["recovery topic"]
@@ -238,8 +247,6 @@ def test_client_hash_is_salted_and_not_reversible():
     ],
 )
 def test_invalid_web_settings_raise(overrides):
-    from research_team.exceptions import ConfigError
-
     with pytest.raises(ConfigError):
         WebSettings(**overrides)
 
@@ -255,11 +262,19 @@ def test_web_settings_from_env(monkeypatch):
     assert settings.allowed_models == ("openai/gpt-oss-20b",)
     assert settings.client_ip_headers == ("true-client-ip", "cf-connecting-ip")
     assert "salt" not in repr(settings)
+    # A variable that is not set keeps the default of its field.
+    assert settings.job_timeout_seconds == WebSettings().job_timeout_seconds
+
+
+def test_a_frontend_folder_without_a_build_is_not_served(monkeypatch, tmp_path):
+    monkeypatch.setenv("FRONTEND_DIST", str(tmp_path))
+    assert WebSettings.from_env().static_dir != tmp_path
+
+    (tmp_path / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    assert WebSettings.from_env().static_dir == tmp_path
 
 
 def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
-    import threading
-
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'shutdown.db'}"
     client = TestClient(make_app(FakeRunner(gate=gate), database_url=url))
@@ -279,8 +294,6 @@ def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
 
 
 def test_a_run_cancelled_just_before_a_shutdown_stays_cancelled(tmp_path):
-    import threading
-
     def until_shutdown():  # an agent step that ends after the server began to stop
         deadline = time.monotonic() + 5
         while client.app.state.web.jobs.healthy and time.monotonic() < deadline:
@@ -373,8 +386,6 @@ def test_a_job_that_could_not_be_claimed_is_picked_up_later(tmp_path, monkeypatc
 
 
 def test_shutdown_drains_running_job_to_completion(tmp_path):
-    import threading
-
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'drain.db'}"
     client = TestClient(

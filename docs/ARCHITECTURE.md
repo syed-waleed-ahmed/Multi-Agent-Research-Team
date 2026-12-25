@@ -1,11 +1,10 @@
-# Architecture (High-Level Design)
+# Architecture
 
-This document describes the high-level design of the Multi-Agent Research Team
-platform: its components, runtime flow, key design decisions, and extension
-points. Decision rationale is recorded in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+The components of the Multi-Agent Research Team, what happens during a run, and
+where to extend it. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) gives the reasons
+behind the design.
 
-## 1. System context
+## System context
 
 ```mermaid
 flowchart LR
@@ -29,7 +28,7 @@ app** are two thin interfaces over the same entry point,
 `run_research_workflow(topic, config, options, on_progress=..., control=...)`,
 which returns a structured `ResearchResult`.
 
-## 2. Component view
+## Component view
 
 ```mermaid
 flowchart TD
@@ -48,6 +47,7 @@ flowchart TD
         providers[providers.py<br/><i>LLM registry · CallGuard</i>]
         search[search.py<br/><i>Serper/Tavily · sources</i>]
         report[report.py<br/><i>citation & code checks</i>]
+        citations[citations.py<br/><i>numbers to links</i>]
         claims[claims.py · pages.py<br/><i>claim check, CLI only</i>]
     end
     subgraph Platform
@@ -62,7 +62,7 @@ flowchart TD
     claims --> providers
     app --> jobs --> crew
     jobs --> dbm
-    crew --> agents & tasks & providers & search & report
+    crew --> agents & tasks & providers & search & report & citations
     providers --> config & compat & progress
     crew --> progress
 ```
@@ -76,6 +76,7 @@ never imports the web layer.
 | `providers.py` | Provider registry (all via LiteLLM, explicit credentials); `CallGuard` retries one request with backoff + jitter, honours `Retry-After`, checks cancellation. |
 | `search.py` | Search providers with fallback; untrusted-data framing; search budget; `SourceCollector` of every retrieved result. |
 | `report.py` | Citation-marker normalisation, link-vs-source check, Python syntax check, size limit, methodology and sources sections. |
+| `citations.py` | Turns the source numbers that agents write (`[3]`) into links, and asks once more for the sources of a report that cites none. |
 | `claims.py` | Collects a report's cited statements, picks the closest passages of the cited pages, asks a model for a verdict and looks its quotes up on the page. Used by `--check-claims` and by the evaluation. |
 | `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit. Never used by the web server. |
 | `progress.py` | `ProgressEvent` types and `RunControl` (cancellation + deadline). |
@@ -84,7 +85,7 @@ never imports the web layer.
 | `web/routes.py` | REST + SSE endpoints, validation, quotas, caching, idempotency. |
 | `web/middleware.py` | Request IDs, security headers/CSP, body limit, per-IP rate limit (pure ASGI). |
 
-## 3. Runtime flow of one research job
+## Runtime flow of one research job
 
 ```mermaid
 sequenceDiagram
@@ -119,7 +120,7 @@ rate-limited or unavailable, the current stage restarts on the next configured
 fallback provider; completed stages are never repeated. Cancellation and the
 time budget are checked before every model request and search.
 
-## 4. Key data structures
+## Key data structures
 
 ```mermaid
 classDiagram
@@ -144,28 +145,28 @@ classDiagram
 `AppConfig` (engine) and `WebSettings` (server) are frozen, validated
 dataclasses built from environment variables.
 
-## 5. Cross-cutting concerns
+## Cross-cutting concerns
 
 * **Resilience** — per-call retries, per-stage provider fallback, bounded
   queues, timeouts, restart recovery, graceful shutdown (running jobs recorded
   as `interrupted`).
-* **Security & abuse protection** — see [SECURITY.md](SECURITY.md).
-* **Observability** — structured logs under the `research_team` logger
+* **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
+* **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider
   cheaply (model list) and confirm the configured model is still served.
 * **Performance** — heavy imports are lazy; CrewAI runs in worker threads, never
   on the event loop; the SSE endpoint is async and polls the database once per
   second; finished jobs expire.
 * **Privacy** — salted IP hashes only; telemetry disabled.
-
 * **Report quality** — measured outside the app, in `evals/`; see
-  [docs/EVALUATION.md](docs/EVALUATION.md).
+  [EVALUATION.md](EVALUATION.md).
 
-## 6. Extensibility
+## Extensibility
 
 * **Another LLM provider** — add it to `providers.provider_spec` (anything
   LiteLLM supports).
-* **Another search provider** — implement `SearchProvider.search()` in `search.py`.
+* **Another search provider** — implement `SearchProvider.search()` in `search.py`,
+  build it in `build_search_provider`, and add its key and name to `config.py`.
 * **Another agent/stage** — add a factory in `agents.py`/`tasks.py`, a `Stage`
   member in `progress.py`, and a call in `ResearchPipeline.run`; the UI picks up
   stages from the API.
@@ -174,7 +175,7 @@ dataclasses built from environment variables.
   API instances behind a load balancer (move the in-memory API rate limiter to a
   shared store at that point).
 
-## 7. Known constraints
+## Known constraints
 
 * **Free-tier quotas** bound throughput (Groq: 8K tokens/minute per model);
   see [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md).

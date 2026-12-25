@@ -19,6 +19,9 @@ export const STAGE_ORDER: readonly StageName[] = ["research", "coding", "synthes
 // --------------------------------------------------------------------------
 // Requests
 // --------------------------------------------------------------------------
+/** Shortest topic the API accepts; the longest one is a setting of the server (`LimitsOut`). */
+export const MIN_TOPIC_CHARS = 3;
+
 export interface ResearchCreate {
   topic: string;
   instructions?: string | null;
@@ -35,10 +38,6 @@ export interface ErrorBody {
   message: string;
   request_id: string | null;
   retry_after_seconds: number | null;
-}
-
-export interface ErrorResponse {
-  error: ErrorBody;
 }
 
 export interface StageOut {
@@ -150,16 +149,6 @@ export interface EventOut {
   message: string;
   data: Record<string, unknown>;
   timestamp: string;
-}
-
-/** Payload of the final named SSE event `end`. */
-export interface StreamEnd {
-  status: JobStatus;
-}
-
-export interface HealthOut {
-  status: string;
-  version: string;
 }
 
 export interface LimitsOut {

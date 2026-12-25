@@ -1,4 +1,4 @@
-# Free-Tier Infrastructure
+# Free-tier infrastructure
 
 This project is designed so that **every required component has a genuinely
 free option with no credit card**. Free does not mean unlimited: every hosted
@@ -12,7 +12,7 @@ fallbacks).
 > page that day; "third-party" means not confirmed on an official page.
 > Re-check before relying on any number.
 
-## 1. Summary
+## Summary
 
 | Component | Choice | Category | Card required | Required? |
 | --- | --- | --- | --- | --- |
@@ -28,9 +28,9 @@ fallbacks).
 Nothing in the default configuration can start billing you: there is no paid
 add-on, no metered integration, and no trial presented as permanent.
 
-## 2. Free hosted services
+## Free hosted services
 
-### Render — Free web service (selected host)
+### Render: web hosting
 
 Source: <https://render.com/docs/free> (official docs, read 2026-11-15).
 
@@ -51,10 +51,11 @@ How the app adapts: health checks at `/api/health`; jobs persisted before
 execution and recovered after restarts; the UI shows an honest "waking up the
 server" state during cold starts and warns when storage is ephemeral.
 
-### Neon — Free Postgres (optional, recommended for persistence)
+### Neon: Postgres
 
-Source: Neon FAQ "free plan limits and quotas" (official, last updated
-2026-10-01; read via search results on 2026-11-15).
+Optional, recommended for persistence. Source: Neon FAQ "free plan limits and
+quotas" (official, last updated 2026-10-01; read via search results on
+2026-11-15).
 
 | Item | Free plan |
 | --- | --- |
@@ -66,7 +67,7 @@ Source: Neon FAQ "free plan limits and quotas" (official, last updated
 Connect with `DATABASE_URL=postgresql://…?sslmode=require`; the app routes it to
 the BSD-licensed `pg8000` driver with verified TLS.
 
-### GitHub Actions — CI
+### GitHub Actions: CI
 
 Standard GitHub-hosted runners are free for public repositories. The CI
 pipeline needs **no secrets**: tests use scripted model responses and a
@@ -81,9 +82,11 @@ deterministic fake engine.
 | Cerebras Inference (as a default) | Official rate-limits page: free access is a time-limited **trial**, not an ongoing free tier. |
 | Vercel Hobby / Cloudflare Pages | Not needed: one container serves the static site. They remain an option for split hosting (`VITE_API_BASE_URL` + `CORS_ORIGINS`); note Vercel Hobby is limited to non-commercial use. |
 
-## 3. Free API quotas (user-provided credentials)
+## Free API quotas
 
-### Groq — default LLM
+The operator of the app creates these accounts and provides the keys.
+
+### Groq: default LLM
 
 Read on 2026-12-22 from the console's limits page of a free account and from
 <https://console.groq.com/docs/rate-limits>:
@@ -100,7 +103,7 @@ on them.
 
 * `qwen/qwen3.8-27b` also allows only **1,000 output tokens per minute** (read from
   the API's error message on 2026-12-23). That is too little for the reports, but
-  enough for the short verdicts of the [evaluation](docs/EVALUATION.md).
+  enough for the short verdicts of the [evaluation](EVALUATION.md).
 * Limits are **per model**; your organisation's exact values are at
   <https://console.groq.com/settings/limits>.
 * Groq **retired its Llama 3.x chat models** in 2026 (`llama-3.3-70b-versatile`
@@ -112,7 +115,7 @@ on them.
   engine retries **only the failed request** with backoff + jitter, honouring
   `Retry-After`.
 
-### Serper — default web search
+### Serper: default web search
 
 Third-party sources (several, consistent): **2,500 free queries at signup, no
 credit card**; sources disagree on whether the credit is one-time or expires.
@@ -121,7 +124,7 @@ searches (`quick` 2, `standard` 4, `deep` 6), i.e. roughly 400–1,200 runs per
 free allowance. Readiness checks never probe Serper, because each request
 costs a credit.
 
-### Tavily — optional fallback search
+### Tavily: optional fallback search
 
 Official docs (2026-11-15): **1,000 free API credits per month, no credit
 card**; basic search costs 1 credit; credits reset on the 1st of each month.
@@ -140,7 +143,7 @@ Fallbacks are tried, per stage, only when the current provider stays
 rate-limited or unavailable after retries, or asks for a longer wait than
 `RATE_LIMIT_MAX_WAIT_SECONDS` (`LLM_FALLBACK_PROVIDERS`).
 
-## 4. Free open-source software
+## Free open-source software
 
 | Layer | Packages (license) |
 | --- | --- |
@@ -149,14 +152,14 @@ rate-limited or unavailable after retries, or asks for a longer wait than
 | Persistence | SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3), SQLite (public domain) |
 | HTTP & CLI | httpx (BSD-3), Rich (MIT), python-dotenv (BSD-3) |
 | Frontend (shipped) | React 19, react-router 8, react-markdown 10, remark-gfm, rehype-highlight (MIT; highlight.js BSD-3), lucide-react (ISC), Libre Franklin and Literata fonts via @fontsource (OFL-1.1) |
-| Frontend (build/test only) | Vite 8, Tailwind CSS 4, TypeScript 6 (Apache-2.0), ESLint 10, Vitest 5, Playwright (Apache-2.0) — exact pins in `frontend/package.json` |
-| Tooling | pytest (MIT), Ruff (MIT), mypy (MIT), Playwright (Apache-2.0), Vitest (MIT), ESLint (MIT) |
+| Frontend (build/test only) | Vite 8 (MIT), Tailwind CSS 4 (MIT), TypeScript 6 (Apache-2.0), ESLint 10 (MIT), Vitest 5 (MIT), Playwright (Apache-2.0) — exact pins in `frontend/package.json` |
+| Python tooling | pytest (MIT), Ruff (MIT), mypy (MIT) |
 
 The psycopg drivers (LGPL) were deliberately avoided in favour of `pg8000`.
 CrewAI pulls in further transitive dependencies (for example `lancedb`); see
-`SECURITY.md` for how their advisories are handled.
+[SECURITY.md](../SECURITY.md) for how their advisories are handled.
 
-## 5. Realistic capacity of the free deployment
+## Realistic capacity of the free deployment
 
 Measured on 2026-11-15 (real Groq + Serper, one instance):
 

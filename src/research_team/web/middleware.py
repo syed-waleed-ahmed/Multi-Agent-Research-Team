@@ -7,13 +7,18 @@ Written as raw ASGI (not ``BaseHTTPMiddleware``) so that streaming responses
 from __future__ import annotations
 
 import contextvars
-import json
 import re
 import secrets
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
+
+from ..logging_config import get_logger
 from .ratelimit import SlidingWindowLimiter, client_ip, hash_client
+
+log = get_logger("web")
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -25,6 +30,7 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+_BODY_TOO_LARGE = "The request body is too large."
 
 _APP_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -47,35 +53,22 @@ def _header(scope: Scope, name: bytes) -> str | None:
     return None
 
 
-async def _send_json_error(
-    send: Send,
-    status: int,
-    code: str,
-    message: str,
-    request_id: str,
-    extra_headers: list[tuple[bytes, bytes]] | None = None,
-    retry_after: int | None = None,
-) -> None:
-    body = json.dumps(
+def error_response(
+    status: int, code: str, message: str, retry_after: int | None = None
+) -> JSONResponse:
+    """An error in the envelope that every endpoint shares."""
+    return JSONResponse(
         {
             "error": {
                 "code": code,
                 "message": message,
-                "request_id": request_id,
+                "request_id": request_id_var.get(),
                 "retry_after_seconds": retry_after,
             }
-        }
-    ).encode()
-    headers = [
-        (b"content-type", b"application/json"),
-        (b"content-length", str(len(body)).encode()),
-        (b"x-request-id", request_id.encode()),
-    ]
-    if retry_after is not None:
-        headers.append((b"retry-after", str(retry_after).encode()))
-    headers += extra_headers or []
-    await send({"type": "http.response.start", "status": status, "headers": headers})
-    await send({"type": "http.response.body", "body": body})
+        },
+        status_code=status,
+        headers=None if retry_after is None else {"Retry-After": str(retry_after)},
+    )
 
 
 class SecurityMiddleware:
@@ -108,69 +101,62 @@ class SecurityMiddleware:
             incoming if incoming and _SAFE_REQUEST_ID.match(incoming) else secrets.token_hex(8)
         )
         token = request_id_var.set(request_id)
-        scope.setdefault("state", {})["request_id"] = request_id
         path: str = scope.get("path", "")
         is_https = scope.get("scheme") == "https" or _header(scope, b"x-forwarded-proto") == "https"
+        received = 0
+        response_started = False
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_body_bytes:
+                    raise HTTPException(413, _BODY_TOO_LARGE)
+            return message
+
+        async def send_with_headers(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+                headers = list(message.get("headers") or [])
+                headers += _security_headers(path, request_id, is_https)
+                message["headers"] = headers
+            await send(message)
 
         try:
-            # --- request body size limit ------------------------------------
-            length = _header(scope, b"content-length")
-            if length and length.isdigit() and int(length) > self.max_body_bytes:
-                await _send_json_error(
-                    send, 413, "payload_too_large", "The request body is too large.", request_id
-                )
-                return
-
-            # --- per-IP API rate limit (health checks are exempt) -----------
-            if path.startswith("/api/") and not path.startswith("/api/health"):
-                ip = client_ip(
-                    _peer(scope),
-                    lambda name: _header(scope, name.encode("latin-1")),
-                    trusted_hops=self.trusted_proxy_hops,
-                    ip_headers=self.client_ip_headers,
-                )
-                allowed, retry_after = self.limiter.hit(hash_client(ip, self.ip_salt))
-                if not allowed:
-                    await _send_json_error(
-                        send,
-                        429,
-                        "too_many_requests",
-                        "Too many requests. Please slow down.",
-                        request_id,
-                        retry_after=retry_after,
-                    )
-                    return
-
-            received = 0
-
-            async def limited_receive() -> Message:
-                nonlocal received
-                message = await receive()
-                if message["type"] == "http.request":
-                    received += len(message.get("body", b""))
-                    if received > self.max_body_bytes:
-                        raise _BodyTooLarge()
-                return message
-
-            async def send_with_headers(message: Message) -> None:
-                if message["type"] == "http.response.start":
-                    headers = list(message.get("headers") or [])
-                    headers += _security_headers(path, request_id, is_https)
-                    message["headers"] = headers
-                await send(message)
-
-            try:
-                await self.app(scope, limited_receive, send_with_headers)
-            except _BodyTooLarge:
-                await _send_json_error(
-                    send, 413, "payload_too_large", "The request body is too large.", request_id
-                )
+            app = self._refusal(scope, path) or self.app
+            await app(scope, limited_receive, send_with_headers)
+        except Exception:
+            # Answered here because the app runs a handler for ``Exception`` outside this
+            # middleware, where the request ID and the headers are missing.
+            if response_started:
+                raise
+            log.exception("Unhandled error (request %s)", request_id)
+            response = error_response(500, "internal_error", "An unexpected server error occurred.")
+            await response(scope, receive, send_with_headers)
         finally:
             request_id_var.reset(token)
 
+    def _refusal(self, scope: Scope, path: str) -> JSONResponse | None:
+        """The answer to a request that must not reach the app, if there is one."""
+        length = _header(scope, b"content-length")
+        if length and length.isdecimal() and int(length) > self.max_body_bytes:
+            return error_response(413, "payload_too_large", _BODY_TOO_LARGE)
 
-class _BodyTooLarge(Exception):
-    pass
+        if path.startswith("/api/") and not path.startswith("/api/health"):
+            ip = client_ip(
+                _peer(scope),
+                lambda name: _header(scope, name.encode("latin-1")),
+                trusted_hops=self.trusted_proxy_hops,
+                ip_headers=self.client_ip_headers,
+            )
+            allowed, retry_after = self.limiter.hit(hash_client(ip, self.ip_salt))
+            if not allowed:
+                return error_response(
+                    429, "too_many_requests", "Too many requests. Please slow down.", retry_after
+                )
+        return None
 
 
 def _peer(scope: Scope) -> str | None:

@@ -1,11 +1,11 @@
-import { Check, Copy, TriangleAlert } from "lucide-react";
-import { createContext, useContext, useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { TriangleAlert } from "lucide-react";
+import { createContext, useContext, useMemo, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
-import { copyText } from "../../lib/clipboard";
 import { cn } from "../../lib/cn";
 import { normalizeUrl, safeHttpUrl } from "../../lib/format";
+import { CopyButton } from "../ui/CopyButton";
 
 /** Normalized URLs of report links that were not among the retrieved search results. */
 const UnverifiedContext = createContext<ReadonlySet<string>>(new Set());
@@ -33,27 +33,6 @@ function codeLanguage(pre: HastNode | undefined): string | null {
   const classes = Array.isArray(className) ? className.map(String) : [];
   const language = classes.find((name) => name.startsWith("language-"));
   return language ? language.slice("language-".length) : null;
-}
-
-function CopyCodeButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const onClick = () => {
-    void copyText(text).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    });
-  };
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface hover:text-fg print:hidden"
-    >
-      {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
-      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
-    </button>
-  );
 }
 
 type Level = 1 | 2 | 3 | 4 | 5 | 6;
@@ -128,7 +107,7 @@ function CodeBlock({ node, children }: ComponentPropsWithoutRef<"pre"> & { node?
     <div className="code-block overflow-hidden rounded-[3px] border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-muted px-3 py-1">
         <span className="font-mono text-xs text-fg-subtle">{language ?? "code"}</span>
-        <CopyCodeButton text={hastText(hast).replace(/\n$/, "")} />
+        <CopyButton text={hastText(hast).replace(/\n$/, "")} />
       </div>
       <pre>{children}</pre>
     </div>

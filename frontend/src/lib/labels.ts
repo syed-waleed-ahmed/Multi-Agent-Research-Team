@@ -2,20 +2,17 @@ import { formatRetryAfter } from "./format";
 import type { ApiError } from "./api";
 import type { Depth, JobStatus, ReportStyle, StageName, StageStatus } from "./types";
 
-export const DEPTH_INFO: Record<Depth, { label: string; searches: number; description: string }> = {
+export const DEPTH_INFO: Record<Depth, { label: string; description: string }> = {
   quick: {
     label: "Quick",
-    searches: 2,
     description: "Up to 2 web searches. Fastest, good for a first overview.",
   },
   standard: {
     label: "Standard",
-    searches: 4,
     description: "Up to 4 web searches. A balance of coverage and speed.",
   },
   deep: {
     label: "Deep",
-    searches: 6,
     description: "Up to 6 web searches. Broader coverage, takes longer.",
   },
 };

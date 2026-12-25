@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="multi-agent-research-team",
         description=(
             "Coordinate a team of AI agents (research, coding, manager) to "
-            "research a topic and produce a professional Markdown report."
+            "research a topic and produce a cited Markdown report."
         ),
     )
     parser.add_argument(

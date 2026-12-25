@@ -13,7 +13,10 @@ from research_team.exceptions import (
     ProviderUnavailableError,
     RateLimitExceededError,
 )
-from tests.web_helpers import FakeRunner, make_app, wait_for_status
+from research_team.web import repository as repo
+from research_team.web.app import create_app
+from research_team.web.health import CheckResult, ProviderHealth
+from tests.web_helpers import FakeRunner, make_app, make_settings, wait_for_status
 
 TOPIC = {"topic": "Vector databases for retrieval augmented generation", "depth": "quick"}
 
@@ -58,8 +61,6 @@ def test_request_id_is_propagated_when_safe(client):
 
 
 def test_readiness_reports_checks(client, monkeypatch):
-    from research_team.web.health import CheckResult, ProviderHealth
-
     monkeypatch.setattr(
         ProviderHealth, "check", lambda self, config, model: CheckResult("llm:groq", True, "ok")
     )
@@ -69,9 +70,6 @@ def test_readiness_reports_checks(client, monkeypatch):
 
 
 def test_readiness_unavailable_without_engine_config():
-    from research_team.web.app import create_app
-    from tests.web_helpers import make_settings
-
     app = create_app(make_settings(), runner=FakeRunner())
     app.state.web.config = None
     with TestClient(app) as test_client:
@@ -147,6 +145,27 @@ def test_sse_stream_replays_events_and_ends(client):
         resumed = "".join(stream.iter_text())
     assert "id: " not in resumed
     assert "event: end" in resumed
+
+
+@pytest.mark.parametrize("last_id", ["1.5", "9" * 30, "9" * 5000])
+def test_a_last_event_id_that_is_no_event_does_no_harm(last_id):
+    with TestClient(make_app(max_event_streams_per_ip=1)) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        url = f"/api/v1/research/{job['id']}/events"
+
+        for _ in range(2):  # the second one shows that the first gave its place back
+            response = client.get(url, headers={"Last-Event-ID": last_id})
+            assert response.status_code == 200
+            assert "event: end" in response.text
+
+
+def test_a_stream_after_an_id_beyond_any_event_just_ends(client):
+    job = _create(client).json()
+    wait_for_status(client, job["id"], {"succeeded"})
+    stream = client.get(f"/api/v1/research/{job['id']}/events?after={10**30}")
+    assert "id: " not in stream.text
+    assert "event: end" in stream.text
 
 
 def test_downloads(client):
@@ -229,6 +248,21 @@ def _events(client, job_id: str) -> list[dict]:
     stream = client.get(f"/api/v1/research/{job_id}/events").text
     data = [json.loads(line[5:]) for line in stream.splitlines() if line.startswith("data:")]
     return [event for event in data if "type" in event]
+
+
+def test_a_cancel_request_that_meets_the_start_of_a_job_is_not_lost(monkeypatch):
+    mark_running = repo.mark_running
+
+    with TestClient(make_app(FakeRunner(gate=threading.Event()))) as client:
+
+        def mark_running_and_cancel(session, job_id):
+            started = mark_running(session, job_id)
+            client.app.state.web.jobs.cancel(job_id)
+            return started
+
+        monkeypatch.setattr(repo, "mark_running", mark_running_and_cancel)
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"cancelled"})
 
 
 def test_a_cancelled_run_ends_with_run_cancelled():
@@ -317,6 +351,54 @@ def test_body_size_limit(client):
     assert response.json()["error"]["code"] == "payload_too_large"
 
 
+def test_body_size_limit_without_a_declared_length(client):
+    def chunks():
+        yield b'{"topic": "'
+        for _ in range(20):
+            yield b"x" * 1000
+        yield b'"}'
+
+    response = client.post(
+        "/api/v1/research", content=chunks(), headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "payload_too_large"
+
+
+def _assert_common_headers(response, request_id: str) -> None:
+    assert response.headers.get_list("x-request-id") == [request_id]
+    assert response.json()["error"]["request_id"] == request_id
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+
+
+def test_answers_of_the_middleware_have_the_common_headers():
+    request_id = {"X-Request-ID": "abc12345"}
+    with TestClient(make_app(api_requests_per_ip_per_minute=1)) as client:
+        client.get("/api/v1/meta")
+        limited = client.get("/api/v1/meta", headers=request_id)
+        large = client.post("/api/v1/research", content=b"x" * 20_000, headers=request_id)
+
+    assert (limited.status_code, large.status_code) == (429, 413)
+    assert int(limited.headers["retry-after"]) >= 1
+    _assert_common_headers(limited, "abc12345")
+    _assert_common_headers(large, "abc12345")
+
+
+def test_an_unexpected_error_can_be_traced_by_its_request_id(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("internal detail")
+
+    monkeypatch.setattr("research_team.web.repository.count_created", broken)
+    with TestClient(make_app(), raise_server_exceptions=False) as client:
+        response = client.get("/api/v1/usage", headers={"X-Request-ID": "abc12345"})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "internal detail" not in response.text
+    _assert_common_headers(response, "abc12345")
+
+
 def test_idempotency_key_returns_same_job(client):
     first = _create(client, **{"Idempotency-Key": "key-12345678"})
     second = _create(
@@ -400,3 +482,23 @@ def test_openapi_documents_versioned_routes(client):
     assert "/api/v1/research" in paths
     assert "/api/v1/research/{job_id}/events" in paths
     assert "/api/health/ready" in paths
+
+
+def test_openapi_describes_every_error_with_the_error_envelope(client):
+    paths = client.get("/api/openapi.json").json()["paths"]
+    errors = {
+        f"{method.upper()} {path} {status}": answer
+        for path, operations in paths.items()
+        if path.startswith("/api/v1/")
+        for method, operation in operations.items()
+        for status, answer in operation["responses"].items()
+        if int(status) >= 400
+    }
+    assert "POST /api/v1/research 422" in errors
+    envelope = {"$ref": "#/components/schemas/ErrorResponse"}
+    others = [
+        name
+        for name, answer in errors.items()
+        if answer.get("content", {}).get("application/json", {}).get("schema") != envelope
+    ]
+    assert others == []

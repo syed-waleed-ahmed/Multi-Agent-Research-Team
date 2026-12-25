@@ -87,19 +87,16 @@ def provider_spec(name: str, config: AppConfig, model: str | None = None) -> Pro
     if missing:
         raise ConfigError(missing)
     label = _LABELS[name]
+    chosen = model or config.model_for(name)
     if name == "groq":
-        chosen = model or config.groq_model
         return ProviderSpec(name, label, chosen, f"groq/{chosen}", api_key=config.groq_api_key)
     if name == "gemini":
-        chosen = model or config.gemini_model
         return ProviderSpec(name, label, chosen, f"gemini/{chosen}", api_key=config.gemini_api_key)
     if name == "openrouter":
-        chosen = model or config.openrouter_model
         return ProviderSpec(
             name, label, chosen, f"openrouter/{chosen}", api_key=config.openrouter_api_key
         )
     if name == "openai_compatible":
-        chosen = model or config.openai_compatible_model
         return ProviderSpec(
             name,
             label,
@@ -109,12 +106,7 @@ def provider_spec(name: str, config: AppConfig, model: str | None = None) -> Pro
             api_key=config.openai_compatible_api_key or "not-needed",
             base_url=config.openai_compatible_base_url,
         )
-    if name == "ollama":
-        chosen = model or config.ollama_model
-        return ProviderSpec(
-            name, label, chosen, f"ollama/{chosen}", base_url=config.ollama_base_url
-        )
-    raise ConfigError(f"Unknown LLM provider {name!r}.")  # pragma: no cover - validated earlier
+    return ProviderSpec(name, label, chosen, f"ollama/{chosen}", base_url=config.ollama_base_url)
 
 
 def resolve_providers(config: AppConfig, model: str | None = None) -> list[ProviderSpec]:
@@ -144,38 +136,33 @@ def resolve_providers(config: AppConfig, model: str | None = None) -> list[Provi
 # --------------------------------------------------------------------------- #
 # Transient-error classification (defensive against LiteLLM version drift)
 # --------------------------------------------------------------------------- #
-def transient_error_types() -> tuple[type[BaseException], ...]:
-    """LiteLLM exception classes that are safe to retry."""
+def _litellm_errors(*names: str) -> tuple[type[BaseException], ...]:
+    """Those of LiteLLM's exception classes ``names`` that the installed version has."""
     try:
         import litellm.exceptions as le
     except Exception:  # pragma: no cover - litellm always present at runtime
         return ()
-    names = (
+    return tuple(
+        cls
+        for name in names
+        if isinstance(cls := getattr(le, name, None), type) and issubclass(cls, BaseException)
+    )
+
+
+def transient_error_types() -> tuple[type[BaseException], ...]:
+    """LiteLLM exception classes that are safe to retry."""
+    return _litellm_errors(
         "RateLimitError",
         "Timeout",
         "APIConnectionError",
         "ServiceUnavailableError",
         "InternalServerError",
     )
-    return tuple(
-        cls
-        for name in names
-        if isinstance(cls := getattr(le, name, None), type) and issubclass(cls, BaseException)
-    )
 
 
 def fatal_provider_error_types() -> tuple[type[BaseException], ...]:
     """LiteLLM errors that retrying cannot fix (credentials, model, permissions)."""
-    try:
-        import litellm.exceptions as le
-    except Exception:  # pragma: no cover - litellm always present at runtime
-        return ()
-    names = ("AuthenticationError", "NotFoundError", "PermissionDeniedError")
-    return tuple(
-        cls
-        for name in names
-        if isinstance(cls := getattr(le, name, None), type) and issubclass(cls, BaseException)
-    )
+    return _litellm_errors("AuthenticationError", "NotFoundError", "PermissionDeniedError")
 
 
 def rate_limit_error_type() -> type[BaseException] | None:
@@ -207,9 +194,7 @@ def _retry_after_seconds(exc: BaseException) -> float | None:
             value = headers.get("retry-after")
             if value is not None and math.isfinite(seconds := float(value)):
                 return max(0.0, seconds)
-        except (TypeError, ValueError):
-            pass
-        except Exception:  # pragma: no cover - defensive
+        except Exception:  # not a number, or a response object with other headers
             pass
     match = _TRY_AGAIN_IN.search(str(exc))
     if match is None:
@@ -325,7 +310,7 @@ class CallGuard:
             )
             try:
                 return call()
-            except self._fatal as exc:  # type: ignore[misc]
+            except self._fatal as exc:
                 # Not retryable: bad key, unknown model, or no access. Surface a clear
                 # error; the engine may still switch to a fallback provider.
                 raise ProviderUnavailableError(
@@ -335,7 +320,7 @@ class CallGuard:
                         "model). The server operator needs to update its configuration."
                     ),
                 ) from exc
-            except self._transient as exc:  # type: ignore[misc]
+            except self._transient as exc:
                 attempt += 1
                 is_rate_limit = self._rate_limit is not None and isinstance(exc, self._rate_limit)
                 delay = self.delay_for(attempt, exc)
@@ -395,7 +380,7 @@ def _guarded_llm_class() -> type[LLM]:
     from crewai import LLM
     from pydantic import PrivateAttr
 
-    class GuardedLLM(LLM):  # type: ignore[misc, valid-type]
+    class GuardedLLM(LLM):
         _guard: CallGuard | None = PrivateAttr(default=None)
 
         def call(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
@@ -419,6 +404,16 @@ def request_timeout(spec: ProviderSpec, config: AppConfig) -> float | None:
     return None if spec.name in _SELF_HOSTED else HOSTED_TIMEOUT_SECONDS
 
 
+def _connection_options(spec: ProviderSpec, config: AppConfig) -> dict[str, Any]:
+    """The credentials, address and time limit of a request, without those that are not set."""
+    options = {
+        "api_key": spec.api_key,
+        "base_url": spec.base_url,
+        "timeout": request_timeout(spec, config),
+    }
+    return {name: value for name, value in options.items() if value}
+
+
 def build_llm(
     spec: ProviderSpec,
     config: AppConfig,
@@ -438,13 +433,8 @@ def build_llm(
         "is_litellm": True,
         "temperature": config.temperature,
         "max_tokens": max_tokens or config.max_tokens,
+        **_connection_options(spec, config),
     }
-    if spec.api_key:
-        kwargs["api_key"] = spec.api_key
-    if spec.base_url:
-        kwargs["base_url"] = spec.base_url
-    if (timeout := request_timeout(spec, config)) is not None:
-        kwargs["timeout"] = timeout
     if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):
         kwargs["reasoning_effort"] = config.reasoning_effort
 
@@ -488,13 +478,8 @@ def complete(
         "temperature": 0.0,
         "max_tokens": max_tokens,
         "drop_params": True,
+        **_connection_options(spec, config),
     }
-    if spec.api_key:
-        kwargs["api_key"] = spec.api_key
-    if spec.base_url:
-        kwargs["base_url"] = spec.base_url
-    if (timeout := request_timeout(spec, config)) is not None:
-        kwargs["timeout"] = timeout
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
     if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):

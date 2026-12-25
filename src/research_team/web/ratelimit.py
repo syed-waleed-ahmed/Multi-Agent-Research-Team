@@ -21,7 +21,7 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 
 
 def _valid_ip(value: str | None) -> str | None:
@@ -127,7 +127,3 @@ class ConcurrencyLimiter:
                 self._counts.pop(key, None)
             else:
                 self._counts[key] = current
-
-    def snapshot(self) -> Mapping[str, int]:
-        with self._lock:
-            return dict(self._counts)

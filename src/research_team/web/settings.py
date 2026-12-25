@@ -14,33 +14,23 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..config import _parse_int
+from ..config import parse_bool, parse_csv, parse_int
 from ..exceptions import ConfigError
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
 _HEADER_NAME = re.compile(r"^[a-z0-9-]{1,64}$")
 
 
-def _csv(value: str | None) -> tuple[str, ...]:
-    return tuple(item.strip() for item in (value or "").split(",") if item.strip())
-
-
-def _bool(value: str | None, default: bool) -> bool:
-    if value is None or not value.strip():
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _default_static_dir() -> Path | None:
-    """Locate the built frontend (``frontend/dist``) in a source checkout or image."""
-    for candidate in (
-        Path(os.getenv("FRONTEND_DIST", "")) if os.getenv("FRONTEND_DIST") else None,
+def _find_static_dir() -> Path | None:
+    """The built frontend: ``FRONTEND_DIST``, else ``frontend/dist`` of a source checkout."""
+    configured = os.getenv("FRONTEND_DIST", "").strip()
+    candidates = [
         _PACKAGE_DIR.parents[2] / "frontend" / "dist",
         Path.cwd() / "frontend" / "dist",
-    ):
-        if candidate is not None and (candidate / "index.html").is_file():
-            return candidate
-    return None
+    ]
+    if configured:
+        candidates.insert(0, Path(configured))
+    return next((path for path in candidates if (path / "index.html").is_file()), None)
 
 
 @dataclass(frozen=True)
@@ -125,40 +115,33 @@ class WebSettings:
     @classmethod
     def from_env(cls) -> WebSettings:
         env = os.getenv
-        salt = env("IP_HASH_SALT", "").strip()
-        static = env("FRONTEND_DIST", "").strip()
+
+        def integer(name: str) -> int:
+            """The value of a variable, or the default of the field it is named after."""
+            return parse_int(env(name), getattr(cls, name.lower()), name)
+
         return cls(
             database_url=env("DATABASE_URL", "").strip() or cls.database_url,
-            cors_origins=_csv(env("CORS_ORIGINS")),
-            trusted_proxy_hops=_parse_int(env("TRUSTED_PROXY_HOPS"), 0, "TRUSTED_PROXY_HOPS"),
-            client_ip_headers=tuple(name.lower() for name in _csv(env("CLIENT_IP_HEADERS"))),
-            max_concurrent_jobs=_parse_int(env("MAX_CONCURRENT_JOBS"), 1, "MAX_CONCURRENT_JOBS"),
-            max_queued_jobs=_parse_int(env("MAX_QUEUED_JOBS"), 5, "MAX_QUEUED_JOBS"),
-            job_timeout_seconds=_parse_int(env("JOB_TIMEOUT_SECONDS"), 600, "JOB_TIMEOUT_SECONDS"),
-            result_cache_ttl_hours=_parse_int(
-                env("RESULT_CACHE_TTL_HOURS"), 24, "RESULT_CACHE_TTL_HOURS"
-            ),
-            job_retention_days=_parse_int(env("JOB_RETENTION_DAYS"), 7, "JOB_RETENTION_DAYS"),
-            shutdown_drain_seconds=_parse_int(
-                env("SHUTDOWN_DRAIN_SECONDS"), 25, "SHUTDOWN_DRAIN_SECONDS"
-            ),
-            max_topic_chars=_parse_int(env("MAX_TOPIC_CHARS"), 300, "MAX_TOPIC_CHARS"),
-            max_instructions_chars=_parse_int(
-                env("MAX_INSTRUCTIONS_CHARS"), 1000, "MAX_INSTRUCTIONS_CHARS"
-            ),
-            max_request_bytes=_parse_int(env("MAX_REQUEST_BYTES"), 16_384, "MAX_REQUEST_BYTES"),
-            max_report_chars=_parse_int(env("MAX_REPORT_CHARS"), 60_000, "MAX_REPORT_CHARS"),
-            jobs_per_ip_per_hour=_parse_int(env("JOBS_PER_IP_PER_HOUR"), 5, "JOBS_PER_IP_PER_HOUR"),
-            jobs_per_ip_per_day=_parse_int(env("JOBS_PER_IP_PER_DAY"), 10, "JOBS_PER_IP_PER_DAY"),
-            global_jobs_per_day=_parse_int(env("GLOBAL_JOBS_PER_DAY"), 100, "GLOBAL_JOBS_PER_DAY"),
-            api_requests_per_ip_per_minute=_parse_int(
-                env("API_REQUESTS_PER_IP_PER_MINUTE"), 300, "API_REQUESTS_PER_IP_PER_MINUTE"
-            ),
-            max_event_streams_per_ip=_parse_int(
-                env("MAX_EVENT_STREAMS_PER_IP"), 4, "MAX_EVENT_STREAMS_PER_IP"
-            ),
-            ip_hash_salt=salt or secrets.token_hex(16),
-            allowed_models=_csv(env("ALLOWED_MODELS")),
-            enable_api_docs=_bool(env("ENABLE_API_DOCS"), True),
-            static_dir=Path(static) if static else _default_static_dir(),
+            cors_origins=parse_csv(env("CORS_ORIGINS")),
+            trusted_proxy_hops=integer("TRUSTED_PROXY_HOPS"),
+            client_ip_headers=tuple(name.lower() for name in parse_csv(env("CLIENT_IP_HEADERS"))),
+            max_concurrent_jobs=integer("MAX_CONCURRENT_JOBS"),
+            max_queued_jobs=integer("MAX_QUEUED_JOBS"),
+            job_timeout_seconds=integer("JOB_TIMEOUT_SECONDS"),
+            result_cache_ttl_hours=integer("RESULT_CACHE_TTL_HOURS"),
+            job_retention_days=integer("JOB_RETENTION_DAYS"),
+            shutdown_drain_seconds=integer("SHUTDOWN_DRAIN_SECONDS"),
+            max_topic_chars=integer("MAX_TOPIC_CHARS"),
+            max_instructions_chars=integer("MAX_INSTRUCTIONS_CHARS"),
+            max_request_bytes=integer("MAX_REQUEST_BYTES"),
+            max_report_chars=integer("MAX_REPORT_CHARS"),
+            jobs_per_ip_per_hour=integer("JOBS_PER_IP_PER_HOUR"),
+            jobs_per_ip_per_day=integer("JOBS_PER_IP_PER_DAY"),
+            global_jobs_per_day=integer("GLOBAL_JOBS_PER_DAY"),
+            api_requests_per_ip_per_minute=integer("API_REQUESTS_PER_IP_PER_MINUTE"),
+            max_event_streams_per_ip=integer("MAX_EVENT_STREAMS_PER_IP"),
+            ip_hash_salt=env("IP_HASH_SALT", "").strip() or secrets.token_hex(16),
+            allowed_models=parse_csv(env("ALLOWED_MODELS")),
+            enable_api_docs=parse_bool(env("ENABLE_API_DOCS"), cls.enable_api_docs),
+            static_dir=_find_static_dir(),
         )

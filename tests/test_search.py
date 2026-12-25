@@ -15,6 +15,7 @@ from research_team.search import (
     SourceCollector,
     TavilySearch,
     build_search_provider,
+    build_search_tool,
     clean_text,
     format_results_for_agent,
     normalize_url,
@@ -183,7 +184,7 @@ def test_source_collector_deduplicates():
         [SearchResult("B", "https://b.example", "s"), SearchResult("C", "https://c.example", "s")]
     )
     assert [s.title for s in collector.sources] == ["A", "B"]
-    assert collector.contains("http://a.example/x")
+    assert collector.numbers() == {"a.example/x": 1, "b.example/": 2}
 
 
 def test_results_are_wrapped_as_untrusted_data():
@@ -197,7 +198,6 @@ def test_results_are_wrapped_as_untrusted_data():
 
 def test_search_tool_enforces_budget_and_records_sources():
     pytest.importorskip("crewai")
-    from research_team.search import build_search_tool
 
     class Provider:
         name = "fake"
@@ -227,7 +227,6 @@ def test_search_tool_enforces_budget_and_records_sources():
 
 def test_search_tool_degrades_gracefully_on_provider_failure():
     pytest.importorskip("crewai")
-    from research_team.search import build_search_tool
 
     class Broken:
         name = "broken"
@@ -244,7 +243,6 @@ def test_search_tool_degrades_gracefully_on_provider_failure():
 def test_a_source_keeps_one_number_for_the_whole_run():
     """The model cites results by number, so a number must not mean two sources."""
     pytest.importorskip("crewai")
-    from research_team.search import build_search_tool
 
     first = SearchResult("A", "https://a.example.org/1", "s")
     second = SearchResult("B", "https://b.example.org/2", "s")

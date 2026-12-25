@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
-from .exceptions import RateLimitExceededError, WorkflowError
+from .exceptions import ConfigError, RateLimitExceededError, WorkflowError
 from .logging_config import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -277,8 +277,6 @@ def build_search_provider(
         available["tavily"] = lambda: TavilySearch(tavily_api_key)
     providers = [available[name]() for name in order if name in available]
     if not providers:
-        from .exceptions import ConfigError
-
         raise ConfigError(
             "No web search provider is configured (set SERPER_API_KEY or TAVILY_API_KEY)."
         )
@@ -326,10 +324,6 @@ class SourceCollector:
         """
         with self._lock:
             return {key: number for number, key in enumerate(self._sources, start=1)}
-
-    def contains(self, url: str) -> bool:
-        with self._lock:
-            return normalize_url(url) in self._sources
 
 
 def format_results_for_agent(
@@ -384,7 +378,7 @@ def build_search_tool(
     class _SearchInput(BaseModel):
         query: str = Field(..., description="A concise web search query.")
 
-    class WebSearchTool(BaseTool):  # type: ignore[misc]
+    class WebSearchTool(BaseTool):
         name: str = "web_search"
         description: str = (
             "Search the web for up-to-date information. Input: a short search query. "

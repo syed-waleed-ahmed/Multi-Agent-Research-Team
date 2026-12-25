@@ -15,7 +15,6 @@ htmlcov
 .coverage
 data
 reports
-graphify-out
 docs/screenshots
 frontend/node_modules
 frontend/dist

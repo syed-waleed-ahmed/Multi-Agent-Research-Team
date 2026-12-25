@@ -16,10 +16,13 @@ labelled as search results, not as fact-checked references.
 
 from __future__ import annotations
 
+import ast
+import ipaddress
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from .search import SearchResult, normalize_url, safe_url
 
@@ -42,6 +45,9 @@ _NUMBER_AS_LINK_TEXT = re.compile(r"(?<!\[)\[(\d{1,3})\](?=\()")
 # What is left names no source, e.g. 【turn0search1】. Chinese and Japanese text uses the same
 # brackets around words, so a marker holds only Latin letters, digits and punctuation.
 _EMPTY_CITATION_MARKER = re.compile(r"【[\t\x20-\x7e\u00a0-\u024f\u2000-\u206f]{0,40}】")
+_TRAILING_PUNCTUATION = ".,;:!?*_"
+
+TRUNCATION_NOTICE = "\n\n> _Report truncated: it exceeded the maximum allowed length._\n"
 
 
 def normalize_citation_markers(markdown: str, sources: Sequence[SearchResult] = ()) -> str:
@@ -63,11 +69,6 @@ def normalize_citation_markers(markdown: str, sources: Sequence[SearchResult] = 
     converted = _CITATION_MARKER.sub(lambda m: f" [[{m.group(1)}]]({m.group(2)})", markdown)
     converted = _LINKS_IN_MARKER.sub(unwrap, converted)
     return _EMPTY_CITATION_MARKER.sub("", _NUMBERED_MARKER.sub(link, converted))
-
-
-_TRAILING_PUNCTUATION = ".,;:!?*_"
-
-TRUNCATION_NOTICE = "\n\n> _Report truncated: it exceeded the maximum allowed length._\n"
 
 
 @dataclass(frozen=True)
@@ -108,9 +109,6 @@ def is_public_url(url: str) -> bool:
     Such links appear in setup instructions ("open the dashboard at ...") and
     are never citations, so the citation check ignores them.
     """
-    import ipaddress
-    from urllib.parse import urlsplit
-
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
     if not host or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
         return False
@@ -161,8 +159,6 @@ def check_python_blocks(markdown: str) -> tuple[int, int]:
     Returns ``(passed, total)``. This is a static check only: it catches
     malformed code, not logic errors.
     """
-    import ast
-
     passed = total = 0
     for indent, language, body in _FENCED_BLOCK.findall(markdown):
         if language.lower() not in {"python", "py", "python3"}:

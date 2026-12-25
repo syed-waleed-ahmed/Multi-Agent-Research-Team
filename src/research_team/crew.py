@@ -6,8 +6,8 @@ that returns a structured :class:`ResearchResult`.
 
 Why stages are executed individually
 ------------------------------------
-Version 1.x ran ``crew.kickoff()`` inside a retry loop, so one failed request
-re-ran the *entire* pipeline. Now each stage's task is executed on its own:
+A retry around ``crew.kickoff()`` would repeat the *entire* pipeline after one
+failed request, so each stage's task is executed on its own:
 
 * a transient provider error retries only the failing **LLM call**
   (:class:`~research_team.providers.CallGuard`);
@@ -66,7 +66,13 @@ from .report import (
     normalize_citation_markers,
 )
 from .search import SearchResult, SourceCollector, build_search_provider, build_search_tool
-from .tasks import coding_task, manager_task, research_task, sanitize_user_text
+from .tasks import (
+    REPORT_STYLES,
+    coding_task,
+    manager_task,
+    research_task,
+    sanitize_user_text,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from crewai import Agent
@@ -78,9 +84,6 @@ log = get_logger("crew")
 MAX_CONTEXT_CHARS = 6_000
 #: Default maximum size of the final report.
 DEFAULT_MAX_REPORT_CHARS = 60_000
-
-DEPTHS = ("quick", "standard", "deep")
-REPORT_STYLES = ("technical_report", "executive_brief", "tutorial")
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,7 @@ DEPTH_PROFILES: dict[str, DepthProfile] = {
     "standard": DepthProfile(max_searches=4, results_per_search=5, research_max_iter=6),
     "deep": DepthProfile(max_searches=6, results_per_search=6, research_max_iter=8),
 }
+DEPTHS = tuple(DEPTH_PROFILES)
 
 
 @dataclass(frozen=True)
@@ -110,7 +114,7 @@ class ResearchOptions:
     model: str | None = None
 
     def validate(self) -> None:
-        if self.depth not in DEPTH_PROFILES:
+        if self.depth not in DEPTHS:
             raise ValueError(f"depth must be one of {', '.join(DEPTHS)}.")
         if self.report_style not in REPORT_STYLES:
             raise ValueError(f"report_style must be one of {', '.join(REPORT_STYLES)}.")
@@ -122,7 +126,7 @@ class ResearchResult:
 
     Returning a structured object (rather than a bare string) keeps the workflow
     embeddable: an HTTP layer or job runner can serialize the metadata, while the
-    CLI simply renders :attr:`report`. The first five fields are unchanged from 1.x.
+    CLI simply renders :attr:`report`.
     """
 
     topic: str
@@ -209,11 +213,8 @@ class ResearchPipeline:
         self._notes = ""
 
     # -- provider sessions -------------------------------------------------
-    def _current_stage_getter(self) -> Stage | None:
-        return self._session.guard.stage if self._session else None
-
     def _on_search(self, query: str, count: int) -> None:
-        stage = self._current_stage_getter()
+        stage = self._session.guard.stage if self._session else None
         if count < 0:
             message, data = f"Search failed: {query}", {"query": query, "results": 0, "ok": False}
         else:

@@ -2,7 +2,7 @@
 
 An open-source research engine that coordinates a team of specialized CrewAI
 agents (research, coding/analysis, and a synthesizing manager) to research a
-topic and produce a professional Markdown report. It ships with a CLI and a web
+topic and produce a cited Markdown report. It ships with a CLI and a web
 application (``research_team.web``).
 
 The public surface of the package is intentionally small so that the workflow

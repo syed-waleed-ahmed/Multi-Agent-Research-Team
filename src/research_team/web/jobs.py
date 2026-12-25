@@ -29,8 +29,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from ..config import AppConfig
@@ -118,7 +117,7 @@ def result_payload(result: ResearchResult) -> dict[str, Any]:
         "research_notes": result.research_notes,
         "code_examples": result.code_examples,
         "methodology_markdown": result.methodology,
-        "sources": [asdict(source) for source in result.sources],
+        "sources": [source.to_dict() for source in result.sources],
         "citation_check": result.citation_check.to_dict(),
         "search_queries": list(result.search_queries),
         "model": result.model,
@@ -240,21 +239,18 @@ class JobManager:
             self._submitted.add(job_id)
         self._executor.submit(self._execute, job_id)
 
-    def cancel(self, job_id: str) -> str:
-        """Request cancellation; returns the resulting status string."""
+    def cancel(self, job_id: str) -> None:
+        """Cancel a queued job at once, or ask a running one to stop."""
         with self.db.session() as session:
             if repo.cancel_if_queued(session, job_id):
                 repo.add_event(
                     session, job_id, "run_cancelled", None, "Cancelled before it started", {}
                 )
-                return JobStatus.CANCELLED.value
-            job = repo.get_job(session, job_id)
-            status = job.status if job else JobStatus.FAILED.value
+                return
         with self._lock:
             control = self._controls.get(job_id)
         if control is not None:
             control.cancel()
-        return status
 
     def sweep(self, stale_after_seconds: float = _STALE_AFTER_SECONDS) -> int:
         """Fail orphaned running jobs and pick up queued jobs; returns jobs submitted.
@@ -287,6 +283,10 @@ class JobManager:
         if self._stopping.is_set():
             self._forget(job_id)  # leave it queued for the next instance
             return
+        # Before the job counts as running: a cancel request looks for this control.
+        control = RunControl(self.settings.job_timeout_seconds)
+        with self._lock:
+            self._controls[job_id] = control
         try:
             with self.db.session() as session:
                 if not repo.mark_running(session, job_id):
@@ -306,9 +306,6 @@ class JobManager:
             self._forget(job_id)
             return
 
-        control = RunControl(self.settings.job_timeout_seconds)
-        with self._lock:
-            self._controls[job_id] = control
         observer = JobObserver(self.db, job_id)
         try:
             config = self._config_factory()
@@ -324,11 +321,11 @@ class JobManager:
                 repo.save_result(session, job_id, result_payload(result))
                 repo.finish_job(session, job_id, JobStatus.SUCCEEDED)
             log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
-        except BaseException as exc:  # noqa: BLE001 - every failure must be recorded
+        except BaseException as exc:  # every failure must be recorded
             status, code, message = _error_for(exc)
             if code == "cancelled" and job_id in self._interrupted:
                 status, code = JobStatus.FAILED, "interrupted"
-                message = "The server restarted while this job was running. Please retry."
+                message = repo.INTERRUPTED_MESSAGE
             if code in {"internal_error", "workflow_error", "invalid_request"}:
                 log.exception("Job %s failed (%s)", job_id, code)
             else:
@@ -374,5 +371,5 @@ class JobManager:
             log.exception("Cleanup failed")
             return 0
 
-    def expires_at(self) -> Any:
+    def expires_at(self) -> datetime:
         return repo.utcnow() + timedelta(days=self.settings.job_retention_days)

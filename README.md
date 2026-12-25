@@ -1,5 +1,12 @@
 # Multi-Agent Research Team
 
+Give it a topic, and three AI agents research the web, write code examples and
+deliver a cited Markdown report, while you watch each of them work. It runs as
+a web app (FastAPI and React) and as a CLI, built with
+[CrewAI](https://github.com/crewAIInc/crewAI), [Groq](https://console.groq.com/)
+and [Serper](https://serper.dev/). Every required service has a free tier that
+needs no credit card.
+
 [![CI](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team)
 [![Release](https://img.shields.io/github/v/release/syed-waleed-ahmed/Multi-Agent-Research-Team?sort=semver)](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/releases/latest)
@@ -8,29 +15,24 @@
 [![Style: ruff](https://img.shields.io/badge/style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![Typed: mypy](https://img.shields.io/badge/typed-mypy-2A6DB2.svg)](https://mypy-lang.org/)
 
-An open-source AI research platform. Give it a topic and a team of three AI
-agents researches the web, writes practical code examples, and delivers a
-cited, structured Markdown report — while you watch each agent work in real
-time.
+[Live demo](https://multi-agent-research-team-aasz.onrender.com) ·
+[API reference](docs/API.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Changelog](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md)
 
-It runs as a **web app** (FastAPI + React) and as a **CLI**, built with
-[CrewAI](https://github.com/crewAIInc/crewAI), [Groq](https://console.groq.com/),
-and [Serper](https://serper.dev/). Every required service has a free tier with
-no credit card.
+![A completed research run on the live deployment: the three agents, each with
+its time, web searches and model requests, and the results bar with the model,
+duration and tokens](docs/screenshots/live-run.jpg)
 
-```bash
-multi-agent-research-team --topic "How to choose a vector database for RAG"
-```
-
-> **Live demo: <https://multi-agent-research-team-aasz.onrender.com>**
-> (Render Free + Neon Free, verified 2026-11-16). It runs on free tiers: the
-> first visit after 15 idle minutes takes about a minute to wake the server,
-> and each visitor gets 10 research runs per day. API docs:
-> [`/api/docs`](https://multi-agent-research-team-aasz.onrender.com/api/docs).
+*A run on the live deployment (2026-12-22, Groq `openai/gpt-oss-120b` and Serper):
+the three agents finished in 1 min 16 s, with 2 web searches, 7 model requests
+and 15,642 tokens.*
 
 ## Contents
 
 - [Features](#features)
+- [Live demo](#live-demo)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
@@ -43,7 +45,9 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 - [Free-tier limits](#free-tier-limits)
 - [Testing](#testing)
 - [Project structure](#project-structure)
-- [Contributing](#contributing) · [Security](#security) · [License](#license)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
 ## Features
 
@@ -52,7 +56,7 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 - **Live agent monitoring** — every status change, search query, model request,
   retry and provider fallback is streamed from the backend over Server-Sent
   Events. Nothing is simulated.
-- **Honest sourcing** — every link in a report is checked against the URLs the
+- **Checked links** — every link in a report is checked against the URLs the
   search tool actually retrieved; links that were not retrieved are flagged.
   Sources are labelled as search results, never as "verified".
 - **Claim check (CLI)** — `--check-claims` opens the cited pages after a run and
@@ -64,26 +68,26 @@ multi-agent-research-team --topic "How to choose a vector database for RAG"
 - **Built for free tiers** — per-call retries with backoff and jitter (honouring
   `Retry-After`), per-stage provider fallback, result caching, per-IP and global
   quotas, a bounded queue, and clear messages when a limit is reached.
-- **Production engineering** — persisted jobs with restart recovery,
-  cancellation, migrations (SQLite or Postgres), readiness probes, CSP and
-  security headers, rate limiting, typed code, and a CI pipeline with unit,
-  integration and end-to-end tests.
-- **An evaluation you can run** — 12 topics with 70 sourced points, scored for
-  coverage and citation support, with a single agent as the baseline. See
+- **Operations** — persisted jobs with restart recovery, cancellation,
+  migrations (SQLite or Postgres), readiness probes, CSP and security headers,
+  rate limiting, typed code, and a CI pipeline with unit, integration and
+  end-to-end tests.
+- **An evaluation you can run** — reports scored for coverage and citation
+  support, with a single agent as the baseline. See
   [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Live demo
+
+<https://multi-agent-research-team-aasz.onrender.com> runs on the free tiers of
+Render and Neon. The first visit after 15 idle minutes takes about a minute to
+wake the server, and each visitor gets 10 research runs per day. The interactive
+API documentation is at
+[`/api/docs`](https://multi-agent-research-team-aasz.onrender.com/api/docs).
 
 ## Screenshots
 
-**The live deployment** completing a real run (2026-12-22, Groq
-`openai/gpt-oss-120b` + Serper, Render Free + Neon): all three agents finished
-in 1 min 16 s, with 2 web searches, 7 model requests and 15,642 tokens.
-
-![A completed research run on the live deployment: the three agents, each with
-its time, web searches and model requests, and the results bar with the model,
-duration and tokens](docs/screenshots/live-run.jpg)
-
-The **same run's report**: 10 sources were retrieved, and all 7 links in the
-report were found among them.
+The report of the run shown at the top: 10 sources were retrieved, and all 7
+links in the report were found among them.
 
 ![The report of that run: the citation check matching 7 of 7 links to the
 retrieved sources, the report's opening, and the numbered list of retrieved
@@ -138,9 +142,9 @@ flowchart LR
 
 The research engine is a reusable library with one entry point,
 `run_research_workflow(topic, config, options)`. The CLI and the web app are
-thin interfaces over it. See [ARCHITECTURE.md](ARCHITECTURE.md) for component
-and sequence diagrams, and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for
-the design decisions.
+thin interfaces over it. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
+component and sequence diagrams, and
+[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) the reasons for the design.
 
 ## Technology stack
 
@@ -175,10 +179,6 @@ research-team-web                    # open http://localhost:8000
 ```
 
 CLI only? `pip install -e .` is enough (no Node needed).
-
-> **Upgrading from 1.x?** Groq retired `llama-3.3-70b-versatile`. If your `.env`
-> contains `GROQ_MODEL=llama-3.3-70b-versatile`, change it to
-> `openai/gpt-oss-120b` (or delete the line).
 
 ## Configuration
 
@@ -261,7 +261,7 @@ One Docker image serves the website and the API. The repository includes a
 [Render](https://render.com) Free blueprint ([`render.yaml`](render.yaml)) and
 supports an optional free [Neon](https://neon.tech) Postgres database for
 persistence. Step-by-step instructions, the verification checklist and
-alternatives are in [DEPLOYMENT.md](DEPLOYMENT.md).
+alternatives are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ```bash
 docker build -t multi-agent-research-team .
@@ -271,7 +271,7 @@ docker run --rm -p 8000:8000 --env-file .env multi-agent-research-team
 ## Free-tier limits
 
 Free is not unlimited. Verified on 2026-11-15 (details and sources in
-[FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md)):
+[docs/FREE_TIER_INFRASTRUCTURE.md](docs/FREE_TIER_INFRASTRUCTURE.md)):
 
 - **Groq** (read again on 2026-12-22): 10 requests/minute, 100 requests/day and
   8,000 tokens/minute per model. In November it was 1,000 requests/day. A run
@@ -320,21 +320,17 @@ These tests do not measure how good the reports are. That is what the
 ├── frontend/               # React + TypeScript website
 ├── tests/                  # backend tests; tests/e2e/server.py (E2E test server)
 ├── evals/                  # report quality: topics, single-agent baseline, scoring
-├── docs/                   # API reference, evaluation, screenshots
+├── docs/                   # architecture, deployment, API, evaluation, screenshots
 ├── Dockerfile, render.yaml # deployment
-├── constraints/security.txt
-└── ARCHITECTURE.md, DEPLOYMENT.md, FREE_TIER_INFRASTRUCTURE.md, IMPLEMENTATION_PLAN.md, …
+└── constraints/security.txt # lowest versions with security fixes
 ```
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup,
-quality gates and the pull-request workflow. Questions and ideas belong in
-[Discussions](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/discussions);
-bugs and feature requests in
-[Issues](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/issues). This project follows a
-[Code of Conduct](CODE_OF_CONDUCT.md); changes are recorded in
-[CHANGELOG.md](CHANGELOG.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the quality gates and the
+pull request workflow. Questions, bug reports and feature requests go to the
+[issues](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/issues).
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
@@ -345,6 +341,4 @@ to report a vulnerability.
 
 ## License
 
-Released under the [MIT License](LICENSE).
-
-Created by Syed Waleed Ahmed.
+[MIT](LICENSE)

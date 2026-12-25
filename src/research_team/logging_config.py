@@ -12,7 +12,7 @@ import logging
 
 LOGGER_NAME = "research_team"
 
-_VALID_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
 
 def get_logger(name: str | None = None) -> logging.Logger:
@@ -27,7 +27,7 @@ def normalize_level(level: str | int) -> int:
     if isinstance(level, int):
         return level
     candidate = str(level).strip().upper()
-    if candidate not in _VALID_LEVELS:
+    if candidate not in LOG_LEVELS:
         return logging.INFO
     return getattr(logging, candidate)
 
@@ -63,7 +63,6 @@ def configure_logging(level: str | int = "INFO", *, quiet: bool = False) -> None
             rich_tracebacks=True,
             show_time=False,
             show_path=False,
-            markup=True,
         )
         handler.setFormatter(logging.Formatter("%(message)s"))
     except Exception:  # pragma: no cover - rich should be installed

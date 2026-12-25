@@ -21,6 +21,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from .exceptions import ConfigError
+from .logging_config import LOG_LEVELS
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing heavy deps
     from crewai import LLM
@@ -52,8 +53,6 @@ DEFAULT_LOG_LEVEL = "INFO"
 SUPPORTED_PROVIDERS = ("groq", "gemini", "openrouter", "openai_compatible", "ollama")
 #: Web-search providers, tried in this order when several keys are configured.
 SUPPORTED_SEARCH_PROVIDERS = ("serper", "tavily")
-
-_VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
 # Guard rails so that misconfiguration is caught before an API call is ever made.
 _MAX_TEMPERATURE = 2.0
@@ -140,6 +139,8 @@ class AppConfig:
         unknown_search = [p for p in self.search_providers if p not in SUPPORTED_SEARCH_PROVIDERS]
         if unknown_search:
             errors.append(f"SEARCH_PROVIDERS contains unknown providers: {unknown_search}.")
+        elif (self.serper_api_key or self.tavily_api_key) and not self.configured_search_providers:
+            errors.append("SEARCH_PROVIDERS names no provider that has an API key.")
         if not self.groq_model.strip():
             errors.append("GROQ_MODEL must not be empty.")
         if not 0.0 <= self.temperature <= _MAX_TEMPERATURE:
@@ -160,8 +161,8 @@ class AppConfig:
             errors.append("WORKFLOW_TIMEOUT must be a positive integer when set.")
         if self.reasoning_effort not in {"low", "medium", "high"}:
             errors.append("REASONING_EFFORT must be low, medium or high.")
-        if self.log_level.strip().upper() not in _VALID_LOG_LEVELS:
-            errors.append(f"LOG_LEVEL must be one of {', '.join(sorted(_VALID_LOG_LEVELS))}.")
+        if self.log_level.strip().upper() not in LOG_LEVELS:
+            errors.append(f"LOG_LEVEL must be one of {', '.join(sorted(LOG_LEVELS))}.")
         if errors:
             raise ConfigError(" ".join(errors))
 
@@ -180,6 +181,22 @@ class AppConfig:
         if provider == "ollama" and not self.ollama_base_url:
             return "OLLAMA_BASE_URL is required when using the ollama provider."
         return None
+
+    def model_for(self, provider: str) -> str:
+        """The configured model of ``provider``."""
+        return {
+            "groq": self.groq_model,
+            "gemini": self.gemini_model,
+            "openrouter": self.openrouter_model,
+            "openai_compatible": self.openai_compatible_model,
+            "ollama": self.ollama_model,
+        }[provider]
+
+    @property
+    def configured_search_providers(self) -> tuple[str, ...]:
+        """The search providers that have an API key, in the order they are tried."""
+        keys = {"serper": self.serper_api_key, "tavily": self.tavily_api_key}
+        return tuple(name for name in self.search_providers if keys.get(name))
 
     @property
     def normalized_log_level(self) -> str:
@@ -208,14 +225,12 @@ class AppConfig:
             temperature=_parse_float(
                 env("GROQ_TEMPERATURE"), DEFAULT_TEMPERATURE, "GROQ_TEMPERATURE"
             ),
-            max_tokens=_parse_int(env("GROQ_MAX_TOKENS"), DEFAULT_MAX_TOKENS, "GROQ_MAX_TOKENS"),
-            synthesis_max_tokens=_parse_int(
+            max_tokens=parse_int(env("GROQ_MAX_TOKENS"), DEFAULT_MAX_TOKENS, "GROQ_MAX_TOKENS"),
+            synthesis_max_tokens=parse_int(
                 env("SYNTHESIS_MAX_TOKENS"), DEFAULT_SYNTHESIS_MAX_TOKENS, "SYNTHESIS_MAX_TOKENS"
             ),
-            max_retries=_parse_int(
-                env("GROQ_MAX_RETRIES"), DEFAULT_MAX_RETRIES, "GROQ_MAX_RETRIES"
-            ),
-            rate_limit_max_wait=_parse_int(
+            max_retries=parse_int(env("GROQ_MAX_RETRIES"), DEFAULT_MAX_RETRIES, "GROQ_MAX_RETRIES"),
+            rate_limit_max_wait=parse_int(
                 env("RATE_LIMIT_MAX_WAIT_SECONDS"),
                 DEFAULT_RATE_LIMIT_MAX_WAIT,
                 "RATE_LIMIT_MAX_WAIT_SECONDS",
@@ -228,7 +243,7 @@ class AppConfig:
                 env("REASONING_EFFORT", "").strip().lower() or DEFAULT_REASONING_EFFORT
             ),
             llm_provider=(env("LLM_PROVIDER", "").strip().lower() or "groq"),
-            fallback_providers=_parse_csv(env("LLM_FALLBACK_PROVIDERS")),
+            fallback_providers=_parse_fallbacks(env("LLM_FALLBACK_PROVIDERS")),
             gemini_api_key=env("GEMINI_API_KEY", "").strip(),
             gemini_model=(env("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL),
             openrouter_api_key=env("OPENROUTER_API_KEY", "").strip(),
@@ -239,7 +254,9 @@ class AppConfig:
             ollama_base_url=(env("OLLAMA_BASE_URL", "").strip() or DEFAULT_OLLAMA_BASE_URL),
             ollama_model=(env("OLLAMA_MODEL", "").strip() or DEFAULT_OLLAMA_MODEL),
             tavily_api_key=env("TAVILY_API_KEY", "").strip(),
-            search_providers=_parse_csv(env("SEARCH_PROVIDERS")) or SUPPORTED_SEARCH_PROVIDERS,
+            search_providers=(
+                parse_csv(env("SEARCH_PROVIDERS", "").lower()) or SUPPORTED_SEARCH_PROVIDERS
+            ),
         )
 
 
@@ -265,7 +282,7 @@ def _parse_float(value: str | None, default: float, name: str) -> float:
         raise ConfigError(f"{name} must be a valid number.") from exc
 
 
-def _parse_int(value: str | None, default: int, name: str) -> int:
+def parse_int(value: str | None, default: int, name: str) -> int:
     if value is None or not value.strip():
         return default
     try:
@@ -275,16 +292,23 @@ def _parse_int(value: str | None, default: int, name: str) -> int:
 
 
 def _parse_optional_int(value: str | None, name: str) -> int | None:
+    return parse_int(value, 0, name) if value and value.strip() else None
+
+
+def parse_bool(value: str | None, default: bool) -> bool:
     if value is None or not value.strip():
-        return None
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise ConfigError(f"{name} must be a valid integer.") from exc
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _parse_csv(value: str | None) -> tuple[str, ...]:
-    return tuple(item.strip().lower() for item in (value or "").split(",") if item.strip())
+def parse_csv(value: str | None) -> tuple[str, ...]:
+    return tuple(item.strip() for item in (value or "").split(",") if item.strip())
+
+
+def _parse_fallbacks(value: str | None) -> tuple[str, ...]:
+    """Parse ``provider[:model]`` entries; model names are case-sensitive."""
+    entries = (entry.partition(":") for entry in parse_csv(value))
+    return tuple(f"{provider.lower()}{colon}{model}" for provider, colon, model in entries)
 
 
 # --------------------------------------------------------------------------- #

@@ -35,12 +35,13 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
 from .. import __version__
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
@@ -49,10 +50,11 @@ from . import repository as repo
 from .db import Database
 from .health import ProviderHealth
 from .jobs import JobManager
-from .models import ResearchJob
+from .models import ResearchJob, ResearchResultRow
 from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
     Depth,
+    ErrorResponse,
     EventOut,
     HealthOut,
     JobCreated,
@@ -78,6 +80,8 @@ _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
 _SSE_POLL_SECONDS = 1.0
 _SSE_HEARTBEAT_SECONDS = 15.0
+#: Largest id that fits the integer key of the event table.
+_MAX_EVENT_ID = 2**31 - 1
 
 
 class ApiError(Exception):
@@ -147,13 +151,7 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     if config is None:
         return []
     provider = config.llm_provider
-    default = {
-        "groq": config.groq_model,
-        "gemini": config.gemini_model,
-        "openrouter": config.openrouter_model,
-        "openai_compatible": config.openai_compatible_model,
-        "ollama": config.ollama_model,
-    }[provider]
+    default = config.model_for(provider)
     if settings.allowed_models:
         ids = list(settings.allowed_models)
     elif provider == "groq":
@@ -165,7 +163,7 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     return [ModelOut(id=model, provider=provider, default=model == default) for model in ids]
 
 
-def _job_out(session: Any, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
+def _job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
     has_result = job.status == JobStatus.SUCCEEDED.value
     return {
         "id": job.id,
@@ -192,8 +190,10 @@ def _job_out(session: Any, job: ResearchJob, *, cached: bool = False) -> dict[st
     }
 
 
-def _result_out(job: ResearchJob, payload: dict[str, Any], created_at: Any) -> ResultOut:
-    return ResultOut(job_id=job.id, topic=job.topic, created_at=repo.utc(created_at), **payload)
+def _result_out(job: ResearchJob, row: ResearchResultRow) -> ResultOut:
+    return ResultOut(
+        job_id=job.id, topic=job.topic, created_at=repo.utc(row.created_at), **row.payload
+    )
 
 
 def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]]:
@@ -204,6 +204,13 @@ def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]
         if job is None:
             raise ApiError(404, "not_found", "Research job not found.")
         return job, _job_out(session, job)
+
+
+def _resume_after(after: int, last_event_id: str | None) -> int:
+    """The event id a stream continues after; a ``Last-Event-ID`` that is no id is ignored."""
+    if last_event_id and last_event_id.isdecimal() and len(last_event_id) <= 10:
+        after = max(after, int(last_event_id))
+    return min(after, _MAX_EVENT_ID)
 
 
 def _slug(text: str) -> str:
@@ -252,12 +259,7 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
         default_model = next((m.id for m in models if m.default), "")
         probe = state.provider_health.check(state.config, default_model)
         checks.append(ReadinessCheck(name=probe.name, ok=probe.ok, detail=probe.detail))
-        searches = [
-            name
-            for name in state.config.search_providers
-            if (name == "serper" and state.config.serper_api_key)
-            or (name == "tavily" and state.config.tavily_api_key)
-        ]
+        searches = state.config.configured_search_providers
         checks.append(
             ReadinessCheck(
                 name="search",
@@ -277,12 +279,20 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
 # --------------------------------------------------------------------------- #
 # Research API
 # --------------------------------------------------------------------------- #
-router = APIRouter(prefix="/api/v1", tags=["research"])
+def _errors(descriptions: dict[int, str]) -> dict[int | str, dict[str, Any]]:
+    """The error answers of a route for the OpenAPI document; all use one envelope."""
+    return {
+        status: {"model": ErrorResponse, "description": description}
+        for status, description in descriptions.items()
+    }
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"description": "Job not found"},
-    429: {"description": "Rate limit or quota exceeded"},
-}
+
+router = APIRouter(
+    prefix="/api/v1", tags=["research"], responses=_errors({429: "Rate limit or quota exceeded"})
+)
+
+# FastAPI describes 422 with a schema of its own wherever a route has a parameter.
+_JOB_ERRORS = {404: "Job not found", 422: "Invalid parameter"}
 
 
 @router.get("/meta", response_model=MetaOut, summary="Public configuration for clients")
@@ -290,19 +300,11 @@ def meta(request: Request) -> MetaOut:
     state = _state(request)
     settings = state.settings
     config = state.config
-    searches: list[str] = []
-    if config is not None:
-        searches = [
-            name
-            for name in config.search_providers
-            if (name == "serper" and config.serper_api_key)
-            or (name == "tavily" and config.tavily_api_key)
-        ]
     return MetaOut(
         version=__version__,
         repository_url=settings.repository_url,
         models=available_models(config, settings),
-        search_providers=searches,
+        search_providers=list(config.configured_search_providers) if config else [],
         depths=list(Depth),
         report_styles=list(ReportStyle),
         limits=LimitsOut(
@@ -376,6 +378,42 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
     }
 
 
+def _check_quotas(session: Session, client: str, settings: WebSettings, now: datetime) -> None:
+    """Raise if one more job would exceed a quota or the queue, counted from the database."""
+    hour_ago, day_ago = now - timedelta(hours=1), now - timedelta(days=1)
+    if repo.count_created(session, hour_ago, client) >= settings.jobs_per_ip_per_hour:
+        raise ApiError(
+            429,
+            "hourly_limit",
+            f"You can start {settings.jobs_per_ip_per_hour} research runs per hour. "
+            "Please try again later.",
+            retry_after=3600,
+        )
+    if repo.count_created(session, day_ago, client) >= settings.jobs_per_ip_per_day:
+        raise ApiError(
+            429,
+            "daily_limit",
+            f"You have reached the daily limit of {settings.jobs_per_ip_per_day} research "
+            "runs. This keeps the free service available for everyone.",
+            retry_after=86400,
+        )
+    if repo.count_created(session, day_ago) >= settings.global_jobs_per_day:
+        raise ApiError(
+            429,
+            "global_daily_limit",
+            "This free instance has reached its daily research capacity. "
+            "Please try again tomorrow, or self-host it with your own free API keys.",
+            retry_after=3600,
+        )
+    if repo.count_status(session, [JobStatus.QUEUED.value]) >= settings.max_queued_jobs:
+        raise ApiError(
+            503,
+            "server_busy",
+            "The research queue is full right now. Please try again in a few minutes.",
+            retry_after=120,
+        )
+
+
 @router.post(
     "/research",
     status_code=202,
@@ -383,9 +421,13 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
     summary="Submit a research job",
     responses={
         200: {"model": JobCreated, "description": "Existing or cached job returned"},
-        422: {"description": "Invalid request"},
-        429: {"description": "Quota exceeded"},
-        503: {"description": "Server busy or not configured"},
+        **_errors(
+            {
+                413: "Request body too large",
+                422: "Invalid request",
+                503: "Server busy or not configured",
+            }
+        ),
     },
 )
 def create_research(
@@ -404,7 +446,7 @@ def create_research(
     now = repo.utcnow()
 
     with state.jobs.create_lock, state.db.session() as session:
-        # 1. Same client retried the same request (network retry, double click).
+        # The same client retried the same request (network retry, double click).
         existing = (
             repo.find_idempotent(session, client, idempotency_key, now - timedelta(days=1))
             if idempotency_key
@@ -414,7 +456,7 @@ def create_research(
             response.status_code = 200
             return JobCreated(**_job_out(session, existing))
 
-        # 2. Identical request already answered recently: reuse it, spend no quota.
+        # An identical request was answered recently: reuse it, spend no quota.
         if settings.result_cache_ttl_hours > 0:
             cached = repo.find_cached(
                 session, fields["cache_key"], now - timedelta(hours=settings.result_cache_ttl_hours)
@@ -423,41 +465,7 @@ def create_research(
                 response.status_code = 200
                 return JobCreated(**_job_out(session, cached, cached=True))
 
-        # 3. Quotas (counted from the database).
-        hour_ago, day_ago = now - timedelta(hours=1), now - timedelta(days=1)
-        if repo.count_created(session, hour_ago, client) >= settings.jobs_per_ip_per_hour:
-            raise ApiError(
-                429,
-                "hourly_limit",
-                f"You can start {settings.jobs_per_ip_per_hour} research runs per hour. "
-                "Please try again later.",
-                retry_after=3600,
-            )
-        if repo.count_created(session, day_ago, client) >= settings.jobs_per_ip_per_day:
-            raise ApiError(
-                429,
-                "daily_limit",
-                f"You have reached the daily limit of {settings.jobs_per_ip_per_day} research "
-                "runs. This keeps the free service available for everyone.",
-                retry_after=86400,
-            )
-        if repo.count_created(session, day_ago) >= settings.global_jobs_per_day:
-            raise ApiError(
-                429,
-                "global_daily_limit",
-                "This free instance has reached its daily research capacity. "
-                "Please try again tomorrow, or self-host it with your own free API keys.",
-                retry_after=3600,
-            )
-        queued = repo.count_status(session, [JobStatus.QUEUED.value])
-        if queued >= settings.max_queued_jobs:
-            raise ApiError(
-                503,
-                "server_busy",
-                "The research queue is full right now. Please try again in a few minutes.",
-                retry_after=120,
-            )
-
+        _check_quotas(session, client, settings, now)
         owner_token = secrets.token_urlsafe(24)
         job = repo.create_job(
             session,
@@ -480,7 +488,7 @@ def create_research(
     "/research/{job_id}",
     response_model=JobDetail,
     summary="Job details, including the result once finished",
-    responses=_ERRORS,
+    responses=_errors(_JOB_ERRORS),
 )
 def get_research(job_id: str, request: Request) -> JobDetail:
     state = _state(request)
@@ -490,7 +498,7 @@ def get_research(job_id: str, request: Request) -> JobDetail:
         with state.db.session() as session:
             row = repo.get_result(session, job_id)
             if row is not None:
-                result = _result_out(job, row.payload, row.created_at)
+                result = _result_out(job, row)
     return JobDetail(**out, result=result)
 
 
@@ -498,7 +506,7 @@ def get_research(job_id: str, request: Request) -> JobDetail:
     "/research/{job_id}/status",
     response_model=JobOut,
     summary="Lightweight job status for polling",
-    responses=_ERRORS,
+    responses=_errors(_JOB_ERRORS),
 )
 def get_status(job_id: str, request: Request) -> JobOut:
     _, out = _load_job(_state(request), job_id)
@@ -509,7 +517,7 @@ def get_status(job_id: str, request: Request) -> JobOut:
     "/research/{job_id}/result",
     response_model=ResultOut,
     summary="Final result",
-    responses={**_ERRORS, 409: {"description": "Job has not succeeded (yet)"}},
+    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def get_result(job_id: str, request: Request) -> ResultOut:
     state = _state(request)
@@ -518,7 +526,7 @@ def get_result(job_id: str, request: Request) -> ResultOut:
         row = repo.get_result(session, job_id) if out["result_available"] else None
     if row is None:
         raise ApiError(409, "not_ready", f"The job is {job.status}; no result is available.")
-    return _result_out(job, row.payload, row.created_at)
+    return _result_out(job, row)
 
 
 @router.post(
@@ -526,7 +534,9 @@ def get_result(job_id: str, request: Request) -> ResultOut:
     status_code=202,
     response_model=JobOut,
     summary="Cancel a queued or running job",
-    responses={**_ERRORS, 403: {"description": "Missing/invalid owner token"}, 409: {}},
+    responses=_errors(
+        {**_JOB_ERRORS, 403: "Missing/invalid owner token", 409: "Job already finished"}
+    ),
 )
 def cancel_research(
     job_id: str,
@@ -534,7 +544,7 @@ def cancel_research(
     owner_token: str | None = Header(default=None, alias="X-Owner-Token"),
 ) -> JobOut:
     state = _state(request)
-    job, out = _load_job(state, job_id)
+    job, _ = _load_job(state, job_id)
     if not owner_token or not hmac.compare_digest(_sha256(owner_token), job.owner_token_hash):
         raise ApiError(403, "forbidden", "Only the creator of this job can cancel it.")
     if JobStatus(job.status).is_terminal:
@@ -547,7 +557,7 @@ def cancel_research(
 @router.get(
     "/research/{job_id}/download",
     summary="Download the report (Markdown or JSON)",
-    responses={**_ERRORS, 409: {"description": "Job has not succeeded (yet)"}},
+    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def download(
     job_id: str,
@@ -574,7 +584,7 @@ def download(
     summary="Live progress stream (Server-Sent Events)",
     response_class=StreamingResponse,
     responses={
-        **_ERRORS,
+        **_errors(_JOB_ERRORS),
         200: {"content": {"text/event-stream": {}}, "description": "SSE stream"},
     },
 )
@@ -586,12 +596,10 @@ async def stream_events(
 ) -> StreamingResponse:
     state = _state(request)
     await run_in_threadpool(_load_job, state, job_id)  # 404 for unknown jobs
+    cursor = _resume_after(after, last_event_id)
     client = _client_hash(request, state)
     if not state.streams.acquire(client):
         raise ApiError(429, "too_many_streams", "Too many open progress streams.", retry_after=30)
-    cursor = after
-    if last_event_id and last_event_id.isdigit():
-        cursor = max(cursor, int(last_event_id))
 
     def fetch(after_id: int) -> tuple[list[EventOut], str]:
         with state.db.session() as session:

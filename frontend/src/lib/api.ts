@@ -8,7 +8,6 @@
 import { recordServerDate } from "./clock";
 import type {
   ErrorBody,
-  HealthOut,
   JobCreated,
   JobDetail,
   JobOut,
@@ -50,11 +49,6 @@ export class ApiError extends Error {
     this.code = code;
     this.requestId = options.requestId ?? null;
     this.retryAfterSeconds = options.retryAfterSeconds ?? null;
-  }
-
-  /** True for failures where retrying later may succeed (network, 5xx, rate limits). */
-  get isTransient(): boolean {
-    return this.status === 0 || this.status === 429 || this.status >= 500;
   }
 }
 
@@ -144,12 +138,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-interface ApiResponse<T> {
-  data: T;
-  status: number;
-}
-
-async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const sentAt = Date.now();
@@ -169,54 +158,39 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
   recordServerDate(response.headers.get("Date"), sentAt, Date.now());
   if (!response.ok) throw await errorFromResponse(response);
   try {
-    return { data: (await response.json()) as T, status: response.status };
+    return (await response.json()) as T;
   } catch (error) {
     if (isAbortError(error)) throw error;
     throw new ApiError(response.status, "invalid_response", "The server sent an unexpected response.");
   }
 }
 
-export interface CreateResearchResult {
-  job: JobCreated;
-  /** True for a newly accepted job (202); false when an existing or cached job was returned (200). */
-  created: boolean;
-}
-
 const jobPath = (id: string) => `/api/v1/research/${encodeURIComponent(id)}`;
 
 export const api = {
-  health: (signal?: AbortSignal) => request<HealthOut>("/api/health", { signal }).then((r) => r.data),
+  meta: (signal?: AbortSignal) => request<MetaOut>("/api/v1/meta", { signal }),
 
-  meta: (signal?: AbortSignal) => request<MetaOut>("/api/v1/meta", { signal }).then((r) => r.data),
+  usage: (signal?: AbortSignal) => request<UsageOut>("/api/v1/usage", { signal }),
 
-  usage: (signal?: AbortSignal) => request<UsageOut>("/api/v1/usage", { signal }).then((r) => r.data),
-
-  async createResearch(
-    body: ResearchCreate,
-    idempotencyKey: string,
-    signal?: AbortSignal,
-  ): Promise<CreateResearchResult> {
-    const { data, status } = await request<JobCreated>("/api/v1/research", {
+  /** A new job, or the existing or cached one that answers the same request. */
+  createResearch: (body: ResearchCreate, idempotencyKey: string, signal?: AbortSignal) =>
+    request<JobCreated>("/api/v1/research", {
       method: "POST",
       body,
       headers: { "Idempotency-Key": idempotencyKey },
       signal,
-    });
-    return { job: data, created: status === 202 };
-  },
+    }),
 
-  getJob: (id: string, signal?: AbortSignal) =>
-    request<JobDetail>(jobPath(id), { signal }).then((r) => r.data),
+  getJob: (id: string, signal?: AbortSignal) => request<JobDetail>(jobPath(id), { signal }),
 
-  getStatus: (id: string, signal?: AbortSignal) =>
-    request<JobOut>(`${jobPath(id)}/status`, { signal }).then((r) => r.data),
+  getStatus: (id: string, signal?: AbortSignal) => request<JobOut>(`${jobPath(id)}/status`, { signal }),
 
   cancel: (id: string, ownerToken: string, signal?: AbortSignal) =>
     request<JobOut>(`${jobPath(id)}/cancel`, {
       method: "POST",
       headers: { "X-Owner-Token": ownerToken },
       signal,
-    }).then((r) => r.data),
+    }),
 
   downloadUrl: (id: string, format: "md" | "json") =>
     apiUrl(`${jobPath(id)}/download?format=${format}`),

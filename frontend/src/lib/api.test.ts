@@ -51,7 +51,6 @@ describe("errorFromResponse", () => {
     expect(error.message).toBe("You can start 5 research runs per hour. Please try again later.");
     expect(error.requestId).toBe("req-1234567");
     expect(error.retryAfterSeconds).toBe(3600);
-    expect(error.isTransient).toBe(true);
   });
 
   it("falls back to the Retry-After header when the body has no retry value", async () => {
@@ -88,30 +87,22 @@ describe("api client", () => {
     await expect(api.meta()).rejects.toMatchObject({ status: 0, code: "network_error" });
   });
 
-  it("sends the Idempotency-Key and reports whether a new job was created", async () => {
+  it("submits a job with its Idempotency-Key", async () => {
     const job = { id: "a".repeat(32), owner_token: "secret" };
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(job, 202));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await api.createResearch(
+    const created = await api.createResearch(
       { topic: "Vector databases", depth: "quick", report_style: "tutorial" },
       "key-12345678",
     );
 
-    expect(result.created).toBe(true);
-    expect(result.job.owner_token).toBe("secret");
+    expect(created.owner_token).toBe("secret");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/v1/research");
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("key-12345678");
     expect(JSON.parse(init.body as string)).toEqual({ topic: "Vector databases", depth: "quick", report_style: "tutorial" });
-  });
-
-  it("treats a 200 response as an existing or cached job", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ id: "b".repeat(32), cached: true, owner_token: null }, 200)));
-    const result = await api.createResearch({ topic: "abc", depth: "standard", report_style: "technical_report" }, "key-87654321");
-    expect(result.created).toBe(false);
-    expect(result.job.cached).toBe(true);
   });
 
   it("throws the parsed envelope for quota errors", async () => {
