@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   any other failed run. Only the run's status said so.
 - A progress stream with an impossible `Last-Event-ID` or `after` value starts normally. A very long number ended
   the request with an error, and each one took a place of that visitor's open streams until the server restarted.
+- A request body over the size limit that is sent without a `Content-Length` is answered with `413`
+  (`payload_too_large`). It got a `400` about a body that could not be parsed.
 
 ## [2.1.3] - 2026-12-22
 

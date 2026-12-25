@@ -338,6 +338,20 @@ def test_body_size_limit(client):
     assert response.json()["error"]["code"] == "payload_too_large"
 
 
+def test_body_size_limit_without_a_declared_length(client):
+    def chunks():
+        yield b'{"topic": "'
+        for _ in range(20):
+            yield b"x" * 1000
+        yield b'"}'
+
+    response = client.post(
+        "/api/v1/research", content=chunks(), headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "payload_too_large"
+
+
 def test_idempotency_key_returns_same_job(client):
     first = _create(client, **{"Idempotency-Key": "key-12345678"})
     second = _create(

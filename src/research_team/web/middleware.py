@@ -13,6 +13,8 @@ import secrets
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
+from starlette.exceptions import HTTPException
+
 from .ratelimit import SlidingWindowLimiter, client_ip, hash_client
 
 Scope = MutableMapping[str, Any]
@@ -25,6 +27,7 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+_BODY_TOO_LARGE = "The request body is too large."
 
 _APP_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -116,9 +119,7 @@ class SecurityMiddleware:
             # --- request body size limit ------------------------------------
             length = _header(scope, b"content-length")
             if length and length.isdigit() and int(length) > self.max_body_bytes:
-                await _send_json_error(
-                    send, 413, "payload_too_large", "The request body is too large.", request_id
-                )
+                await _send_json_error(send, 413, "payload_too_large", _BODY_TOO_LARGE, request_id)
                 return
 
             # --- per-IP API rate limit (health checks are exempt) -----------
@@ -149,7 +150,7 @@ class SecurityMiddleware:
                 if message["type"] == "http.request":
                     received += len(message.get("body", b""))
                     if received > self.max_body_bytes:
-                        raise _BodyTooLarge()
+                        raise HTTPException(413, _BODY_TOO_LARGE)
                 return message
 
             async def send_with_headers(message: Message) -> None:
@@ -159,18 +160,9 @@ class SecurityMiddleware:
                     message["headers"] = headers
                 await send(message)
 
-            try:
-                await self.app(scope, limited_receive, send_with_headers)
-            except _BodyTooLarge:
-                await _send_json_error(
-                    send, 413, "payload_too_large", "The request body is too large.", request_id
-                )
+            await self.app(scope, limited_receive, send_with_headers)
         finally:
             request_id_var.reset(token)
-
-
-class _BodyTooLarge(Exception):
-    pass
 
 
 def _peer(scope: Scope) -> str | None:
