@@ -53,8 +53,9 @@ server" state during cold starts and warns when storage is ephemeral.
 
 ### Neon: Postgres
 
-Optional, recommended for persistence. Source: Neon FAQ "free plan limits and quotas" (official, last updated
-2026-10-01; read via search results on 2026-11-15).
+Optional, recommended for persistence. Source: Neon FAQ "free plan limits and
+quotas" (official, last updated 2026-10-01; read via search results on
+2026-11-15).
 
 | Item | Free plan |
 | --- | --- |

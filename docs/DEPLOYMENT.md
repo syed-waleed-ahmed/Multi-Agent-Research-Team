@@ -48,13 +48,14 @@ defines one Free Docker web service with conservative limits.
 5. Your site is live at `https://<service-name>.onrender.com`.
 
 `IP_HASH_SALT` is generated automatically. Change limits later under
-**Environment** in the Render dashboard; see [`.env.example`](../.env.example) for every option.
+**Environment** in the Render dashboard; [`.env.example`](../.env.example) lists
+every option.
 
 ## Add persistent storage with Neon
 
-Recommended: without it, results live in SQLite on Render's ephemeral disk and disappear
-whenever the instance restarts or spins down (the website warns users about
-this and encourages downloads).
+Recommended: without it, results live in SQLite on Render's ephemeral disk and
+disappear whenever the instance restarts or spins down (the website warns users
+about this and encourages downloads).
 
 1. Create a free Neon project; copy the **connection string** (it looks like
    `postgresql://user:password@ep-xxx.region.aws.neon.tech/neondb?sslmode=require`).
