@@ -63,7 +63,6 @@ def configure_logging(level: str | int = "INFO", *, quiet: bool = False) -> None
             rich_tracebacks=True,
             show_time=False,
             show_path=False,
-            markup=True,
         )
         handler.setFormatter(logging.Formatter("%(message)s"))
     except Exception:  # pragma: no cover - rich should be installed

@@ -7,6 +7,7 @@ import pytest
 from research_team import cli
 from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError, WorkflowError
+from research_team.logging_config import configure_logging, get_logger
 
 
 def _fake_result(report="# Report") -> ResearchResult:
@@ -75,6 +76,18 @@ def test_square_brackets_in_the_topic_or_an_error_are_plain_text(monkeypatch, va
     captured = capsys.readouterr()
     assert "What is [/etc/hosts]?" in captured.err
     assert "no access to [/etc/hosts]" in captured.err
+
+
+def test_square_brackets_in_a_log_message_are_plain_text(monkeypatch, capsys):
+    """The engine logs the topic and every search query, whatever they contain."""
+    logger = get_logger()
+    monkeypatch.setattr(logger, "handlers", [])
+    monkeypatch.setattr(logger, "propagate", logger.propagate)
+    configure_logging("INFO")
+
+    logger.info("Searched: %s", "[/etc/hosts] and List[int]")
+
+    assert "[/etc/hosts] and List[int]" in capsys.readouterr().err
 
 
 def test_a_report_that_cannot_be_saved_is_still_printed(monkeypatch, valid_env, tmp_path, capsys):
