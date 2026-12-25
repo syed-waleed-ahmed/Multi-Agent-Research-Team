@@ -44,7 +44,8 @@ function ResultsSkeleton() {
   );
 }
 
-function NotFound({ jobId, error, onRetry }: { jobId: string; error: ApiError; onRetry: () => void }) {
+/** Shown instead of a job that could not be loaded: it is gone, or the request failed. */
+function LoadFailure({ jobId, error, onRetry }: { jobId: string; error: ApiError; onRetry: () => void }) {
   const navigate = useNavigate();
   const inHistory = useHistory().some((entry) => entry.id === jobId);
 
@@ -111,7 +112,7 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<ApiError | null>(null);
 
-  useDocumentTitle(job?.topic ?? (loadError ? "Research not found" : "Research"));
+  useDocumentTitle(job?.topic ?? (loadError?.status === 404 ? "Research not found" : "Research"));
 
   const terminal = job ? isTerminal(job.status) : false;
   useEffect(() => {
@@ -132,7 +133,7 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
   }, [applySnapshot, jobId, ownerToken]);
 
   if (loadError && !job) {
-    return <NotFound jobId={jobId} error={loadError} onRetry={reload} />;
+    return <LoadFailure jobId={jobId} error={loadError} onRetry={reload} />;
   }
   if (!job) return <JobSkeleton />;
 

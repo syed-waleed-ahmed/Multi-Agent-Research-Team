@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page said that it was being cancelled.
 - The OpenAPI document describes error answers with the envelope they really have. It gave FastAPI's own schema for
   422 and none for the others.
+- The page title says "Research not found" only when the job is gone, not when the server could not be reached.
 
 ## [2.1.3] - 2026-12-22
 
