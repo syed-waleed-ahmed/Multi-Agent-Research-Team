@@ -485,3 +485,23 @@ def test_openapi_documents_versioned_routes(client):
     assert "/api/v1/research" in paths
     assert "/api/v1/research/{job_id}/events" in paths
     assert "/api/health/ready" in paths
+
+
+def test_openapi_describes_every_error_with_the_error_envelope(client):
+    paths = client.get("/api/openapi.json").json()["paths"]
+    errors = {
+        f"{method.upper()} {path} {status}": answer
+        for path, operations in paths.items()
+        if path.startswith("/api/v1/")
+        for method, operation in operations.items()
+        for status, answer in operation["responses"].items()
+        if int(status) >= 400
+    }
+    assert "POST /api/v1/research 422" in errors
+    envelope = {"$ref": "#/components/schemas/ErrorResponse"}
+    others = [
+        name
+        for name, answer in errors.items()
+        if answer.get("content", {}).get("application/json", {}).get("schema") != envelope
+    ]
+    assert others == []

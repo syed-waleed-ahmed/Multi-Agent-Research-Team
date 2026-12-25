@@ -53,6 +53,7 @@ from .models import ResearchJob
 from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
     Depth,
+    ErrorResponse,
     EventOut,
     HealthOut,
     JobCreated,
@@ -286,12 +287,20 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
 # --------------------------------------------------------------------------- #
 # Research API
 # --------------------------------------------------------------------------- #
-router = APIRouter(prefix="/api/v1", tags=["research"])
+def _errors(descriptions: dict[int, str]) -> dict[int | str, dict[str, Any]]:
+    """The error answers of a route for the OpenAPI document; all use one envelope."""
+    return {
+        status: {"model": ErrorResponse, "description": description}
+        for status, description in descriptions.items()
+    }
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"description": "Job not found"},
-    429: {"description": "Rate limit or quota exceeded"},
-}
+
+router = APIRouter(
+    prefix="/api/v1", tags=["research"], responses=_errors({429: "Rate limit or quota exceeded"})
+)
+
+# FastAPI describes 422 with a schema of its own wherever a route has a parameter.
+_JOB_ERRORS = {404: "Job not found", 422: "Invalid parameter"}
 
 
 @router.get("/meta", response_model=MetaOut, summary="Public configuration for clients")
@@ -392,9 +401,13 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
     summary="Submit a research job",
     responses={
         200: {"model": JobCreated, "description": "Existing or cached job returned"},
-        422: {"description": "Invalid request"},
-        429: {"description": "Quota exceeded"},
-        503: {"description": "Server busy or not configured"},
+        **_errors(
+            {
+                413: "Request body too large",
+                422: "Invalid request",
+                503: "Server busy or not configured",
+            }
+        ),
     },
 )
 def create_research(
@@ -489,7 +502,7 @@ def create_research(
     "/research/{job_id}",
     response_model=JobDetail,
     summary="Job details, including the result once finished",
-    responses=_ERRORS,
+    responses=_errors(_JOB_ERRORS),
 )
 def get_research(job_id: str, request: Request) -> JobDetail:
     state = _state(request)
@@ -507,7 +520,7 @@ def get_research(job_id: str, request: Request) -> JobDetail:
     "/research/{job_id}/status",
     response_model=JobOut,
     summary="Lightweight job status for polling",
-    responses=_ERRORS,
+    responses=_errors(_JOB_ERRORS),
 )
 def get_status(job_id: str, request: Request) -> JobOut:
     _, out = _load_job(_state(request), job_id)
@@ -518,7 +531,7 @@ def get_status(job_id: str, request: Request) -> JobOut:
     "/research/{job_id}/result",
     response_model=ResultOut,
     summary="Final result",
-    responses={**_ERRORS, 409: {"description": "Job has not succeeded (yet)"}},
+    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def get_result(job_id: str, request: Request) -> ResultOut:
     state = _state(request)
@@ -535,7 +548,9 @@ def get_result(job_id: str, request: Request) -> ResultOut:
     status_code=202,
     response_model=JobOut,
     summary="Cancel a queued or running job",
-    responses={**_ERRORS, 403: {"description": "Missing/invalid owner token"}, 409: {}},
+    responses=_errors(
+        {**_JOB_ERRORS, 403: "Missing/invalid owner token", 409: "Job already finished"}
+    ),
 )
 def cancel_research(
     job_id: str,
@@ -556,7 +571,7 @@ def cancel_research(
 @router.get(
     "/research/{job_id}/download",
     summary="Download the report (Markdown or JSON)",
-    responses={**_ERRORS, 409: {"description": "Job has not succeeded (yet)"}},
+    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def download(
     job_id: str,
@@ -583,7 +598,7 @@ def download(
     summary="Live progress stream (Server-Sent Events)",
     response_class=StreamingResponse,
     responses={
-        **_ERRORS,
+        **_errors(_JOB_ERRORS),
         200: {"content": {"text/event-stream": {}}, "description": "SSE stream"},
     },
 )

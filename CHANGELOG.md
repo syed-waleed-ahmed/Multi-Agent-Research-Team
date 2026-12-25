@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the CLI ended with a traceback.
 - A cancel request that arrives in the moment a run starts is no longer lost. The run went on to its end while the
   page said that it was being cancelled.
+- The OpenAPI document describes error answers with the envelope they really have. It gave FastAPI's own schema for
+  422 and none for the others.
 
 ## [2.1.3] - 2026-12-22
 
