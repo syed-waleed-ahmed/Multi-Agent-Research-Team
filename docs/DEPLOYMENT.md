@@ -69,7 +69,7 @@ Run these against your URL (replace `$APP`):
 
 ```bash
 APP=https://your-service.onrender.com
-curl -s $APP/api/health                 # {"status":"ok","version":"2.2.0"}
+curl -s $APP/api/health                 # {"status":"ok","version":"2.2.1"}
 curl -s $APP/api/health/ready | jq      # database, configuration, job_runner, llm, search
 curl -s $APP/api/v1/meta | jq .models   # models offered to visitors
 ```
