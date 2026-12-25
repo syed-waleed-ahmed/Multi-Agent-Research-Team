@@ -1,0 +1,154 @@
+{
+  "topic_id": "sickle-cell-gene-therapy",
+  "system": "single_agent",
+  "date": "2026-12-25",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "approval",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "age",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "crispr",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "fetal-hemoglobin",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "conditioning",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "boxed-warning",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "In December 2023 the U.S. Food and Drug Administration (FDA) granted its first approvals for autologous gene‑editing therapies targeting sickle cell disease (SCD): Casgevy (ex‑vivo CRISPR‑Cas9 edited autologous hematopoietic stem cells) and Lyfgenia (lovotibeglogene autotemcel, a lentiviral vector‑delivered β‑globin transgene).",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Both are indicated for patients ≥ 12 years old with recurrent vaso‑occlusive crises (VOCs) or a history of severe disease, including sickle‑cell anemia (HbSS) and sickle‑β⁰ thalassemia.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://sicklecelldisease.org/tag/gene-therapy/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Regulatory milestone: Casgevy and Lyfgenia are the first FDA‑approved gene‑editing products for any disease, marking a historic shift in SCD management.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Casgevy uses CRISPR‑Cas9 to disrupt the BCL11A erythroid enhancer in autologous CD34⁺ stem cells, re‑activating fetal hemoglobin (HbF) production.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://www.yalemedicine.org/news/gene-therapies-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Lyfgenia delivers a functional β‑globin gene (βA‑T87Q) via a self‑inactivating lentiviral vector, augmenting normal adult hemoglobin (HbA).",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/",
+        "https://www.yalemedicine.org/news/gene-therapies-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Eligibility criteria: Patients ≥ 12 years with ≥ 2 VOCs in the prior year (or ≥ 3 in the prior 2 years) and documented SCD genotype (HbSS or HbSβ⁰) are eligible; prior gene‑therapy trials or recent stem‑cell transplants are exclusionary.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://sicklecelldisease.org/tag/gene-therapy/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Efficacy signals: In pivotal trials, 80‑90 % of participants achieved transfusion‑independence for ≥ 12 months; mean HbF rose from ~5 % to > 30 % with Casgevy, while Lyfgenia raised total hemoglobin by ~2 g/dL.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Casgevy – reported adverse events include cytopenias, febrile neutropenia, and rare off‑target edits detected by deep sequencing; no clonal dominance observed to date.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://www.yalemedicine.org/news/gene-therapies-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Lyfgenia – insertional mutagenesis risk inherent to lentiviral vectors; one case of clonal expansion noted but without leukemic transformation; conditioning‑related toxicities (e.g., mucositis) are common.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/",
+        "https://www.yalemedicine.org/news/gene-therapies-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Logistical considerations: Both require myeloablative conditioning (busulfan‑based), apheresis of autologous CD34⁺ cells, ex‑vivo manipulation, and a single infusion; manufacturing timelines range 4‑6 weeks.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Long‑term safety: The 15‑year post‑marketing surveillance period may still miss late‑onset malignancies or reproductive effects; current data are limited to ≤ 2 years.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10862012/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Manufacturing variability: Ex‑vivo editing efficiency can differ between batches, potentially affecting HbF induction magnitude.",
+      "urls": [
+        "https://www.yalemedicine.org/news/gene-therapies-sickle-cell-disease"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

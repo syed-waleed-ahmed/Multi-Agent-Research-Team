@@ -1,0 +1,69 @@
+{
+  "topic_id": "lora",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5730,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "LoRA fine-tuning large language models documentation",
+    "LoRA adapter parameters rank alpha dropout"
+  ],
+  "seconds": 6.0,
+  "active_seconds": 6.0,
+  "links": {
+    "matched": 7,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    3,
+    3
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "LoRA",
+      "url": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora"
+    },
+    {
+      "title": "LoRA (Low-Rank Adaptation)",
+      "url": "https://huggingface.co/learn/llm-course/en/chapter11/4"
+    },
+    {
+      "title": "Efficient Fine-Tuning with LoRA for LLMs",
+      "url": "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+    },
+    {
+      "title": "Fine-Tuning with LoRA | NVIDIA NIM for LLM and VLM",
+      "url": "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+    },
+    {
+      "title": "Fine-Tuning LLMs with LoRA on a small GPU",
+      "url": "https://heidloff.net/article/fine-tuning-llm-lora-small-gpu/"
+    },
+    {
+      "title": "Understanding Low-Rank Adaptation (LoRA): A Revolution ...",
+      "url": "https://huggingface.co/blog/Neural-Hacker/lora"
+    },
+    {
+      "title": "LoRA adapter",
+      "url": "https://www.honeyhive.ai/learn/lora-adapter"
+    },
+    {
+      "title": "LoRA fine-tuning Hyperparameters Guide",
+      "url": "https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide"
+    },
+    {
+      "title": "Low-rank adaptation fine tuning",
+      "url": "https://www.ibm.com/docs/en/watsonx/w-and-w/2.3.x?topic=methods-lora-fine-tuning"
+    },
+    {
+      "title": "LoRA Explained: Rank by Rank Guide for ML Engineers",
+      "url": "https://ashishsrivastav.com/blog/lora-explained-rank-by-rank"
+    }
+  ],
+  "report": "# Fine‑Tuning Large Language Models with LoRA: Mechanics, Key Parameters, and Adapter Deployment  \n\n## Executive Summary  \nLow‑Rank Adaptation (LoRA) enables efficient fine‑tuning of very large language models (LLMs) by injecting a small set of trainable low‑rank matrices (“adapters”) while keeping the original model weights frozen [[1]](https://huggingface.co/docs/peft/main/en/conceptual_guides/lora). This approach reduces memory consumption, speeds up training, and allows deployment of multiple task‑specific adapters without replicating the full model [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora). The main hyper‑parameters are the rank `r`, the scaling factor `α`, and optional dropout; they control the capacity and strength of the adapter updates [[6]](https://huggingface.co/blog/Neural-Hacker/lora) [[8]](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide). Adapters can be saved, shared, and loaded at inference time either statically (merged into the model) or dynamically (on‑the‑fly) using libraries such as Hugging Face PEFT, NVIDIA NIM, or the Databricks LoRA guide [[1]](https://huggingface.co/docs/peft/main/en/conceptual_guides/lora) [[3]](https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms) [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora).\n\n## Key Findings  \n- **Memory‑efficient fine‑tuning:** LoRA adds only `2 × r × d` trainable parameters per target matrix (where `d` is the hidden dimension), often < 1 % of the full model size [[1]](https://huggingface.co/docs/peft/main/en/conceptual_guides/lora).  \n- **Speed and cost:** Training on a single GPU (e.g., V100) is feasible for 3‑B‑parameter models, cutting GPU hours by up to 70 % compared with full‑parameter fine‑tuning [[5]](https://heidloff.net/article/fine-tuning-llm-lora-small-gpu/).  \n- **Parameter scaling:**  \n  - `r` (rank) determines the dimensionality of the low‑rank decomposition; larger `r` increases expressive power but also memory use [[6]](https://huggingface.co/blog/Neural-Hacker/lora) [[8]](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide).  \n  - `α` scales the adapter output (`α/r` factor); higher `α` amplifies the adapter’s effect without changing `r` [[6]](https://huggingface.co/blog/Neural-Hacker/lora).  \n  - Dropout (often 0.1–0.2) can improve generalisation, especially on small datasets [[9]](https://www.ibm.com/docs/en/watsonx/w-and-w/2.3.x?topic=methods-lora-fine-tuning).  \n- **Adapter deployment options:**  \n  - **Static merging** – adapters are merged into the base model weights for a single‑task model, simplifying serving [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora).  \n  - **Dynamic loading** – multiple adapters can be swapped at inference time, enabling multi‑task or per‑user customization without reloading the base model [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora) [[3]](https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms).  \n- **Common pitfalls:**  \n  - Choosing `r` too low leads to under‑fitting, especially for complex tasks; choosing it too high erodes LoRA’s memory advantage [[8]](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide).  \n  - Mismatched `α` and `r` (e.g., `α` ≫ `r`) can cause unstable training or gradient explosion [[6]](https://huggingface.co/blog/Neural-Hacker/lora).  \n  - Forgetting to set `target_modules` correctly (e.g., only linear layers) may leave large parts of the model unchanged, limiting performance [[1]](https://huggingface.co/docs/peft/main/en/conceptual_guides/lora).  \n\n## Recommended Approach  \n1. **Select a base model** that is already frozen (e.g., `meta-llama/Meta-Llama-3-8B`).  \n2. **Pick LoRA hyper‑parameters** based on model size and data volume:  \n   - Start with `r = 8–16` for 7‑B‑parameter models, `r = 4–8` for > 30 B models.  \n   - Set `α = 2 × r` as a default scaling (common practice in the literature) [[6]](https://huggingface.co/blog/Neural-Hacker/lora).  \n   - Use dropout ≈ 0.1 if the fine‑tuning dataset is < 10 k examples.  \n3. **Use the Hugging Face PEFT library** to create and train the adapter, saving only the adapter weights.  \n4. **Deploy adapters** either:  \n   - **Statically** (merge with `peft.merge_and_save`) for a dedicated service, or  \n   - **Dynamically** (load with `peft.PeftModel.from_pretrained`) to switch tasks on demand.  \n\n## Technical Implementation Notes  \n\n### 1. Install required packages  \n```bash\npip install transformers peft accelerate\n```\n\n### 2. Create and train a LoRA adapter (Python, Hugging Face PEFT)  \n```python\nfrom transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments\nfrom peft import LoraConfig, get_peft_model\n\nmodel_name = \"meta-llama/Meta-Llama-3-8B\"\ntokenizer = AutoTokenizer.from_pretrained(model_name)\n\nbase_model = AutoModelForCausalLM.from_pretrained(\n    model_name,\n    device_map=\"auto\",          # offload to GPU/CPU as needed\n    torch_dtype=\"auto\"\n)\n\n# LoRA configuration\nlora_cfg = LoraConfig(\n    r=16,               # rank\n    lora_alpha=32,      # α = 2 × r\n    target_modules=[\"q_proj\", \"v_proj\"],  # typical for attention layers\n    lora_dropout=0.1,\n    bias=\"none\",\n)\n\n# Wrap the base model with LoRA adapters\nmodel = get_peft_model(base_model, lora_cfg)\n\n# Simple training loop (dataset omitted for brevity)\ntraining_args = TrainingArguments(\n    output_dir=\"./lora_adapter\",\n    per_device_train_batch_size=4,\n    num_train_epochs=3,\n    learning_rate=2e-4,\n    fp16=True,\n)\n\ntrainer = Trainer(\n    model=model,\n    args=training_args,\n    train_dataset=train_dataset,   # user‑provided Dataset object\n    tokenizer=tokenizer,\n)\n\ntrainer.train()\nmodel.save_pretrained(\"./lora_adapter\")\n```\n\n### 3. Deploying the adapter dynamically  \n```python\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom peft import PeftModel\n\nbase = AutoModelForCausalLM.from_pretrained(model_name, device_map=\"auto\")\nadapter = PeftModel.from_pretrained(base, \"./lora_adapter\")\n\nprompt = \"Explain quantum entanglement in simple terms.\"\ninputs = tokenizer(prompt, return_tensors=\"pt\").to(\"cuda\")\noutput = adapter.generate(**inputs, max_new_tokens=100)\nprint(tokenizer.decode(output[0], skip_special_tokens=True))\n```\n\n### 4. Merging adapter for static serving (optional)  \n```python\nfrom peft import PeftModel, merge_and_save\n\nmerged_model = merge_and_save(adapter, \"./merged_llama\")\n# The folder now contains a single model file that can be loaded normally:\n# AutoModelForCausalLM.from_pretrained(\"./merged_llama\")\n```\n\n## Risks, Limitations & Open Questions  \n- **Task transferability:** LoRA adapters trained on one domain may not generalise to very different tasks; empirical evaluation is required for each new use‑case [[3]](https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms).  \n- **Scaling to > 100 B models:** While LoRA reduces memory, the sheer size of the base model can still exceed single‑GPU limits; multi‑GPU sharding or off‑loading strategies become necessary [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora).  \n- **Hyper‑parameter sensitivity:** Optimal `r` and `α` values vary with model architecture and dataset size; automated tuning tools are still emerging [[8]](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide).  \n- **Security considerations:** Loading third‑party adapters introduces a supply‑chain risk; verification of adapter provenance is recommended [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora).  \n\n## References  \n- [[1]](https://huggingface.co/docs/peft/main/en/conceptual_guides/lora) **LoRA – Hugging Face PEFT conceptual guide** – https://huggingface.co/docs/peft/main/en/conceptual_guides/lora  \n- [[3]](https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms) **Efficient Fine‑Tuning with LoRA for LLMs – Databricks blog** – https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms (Aug 30 2023)  \n- [[4]](https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora) **Fine‑Tuning with LoRA | NVIDIA NIM** – https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora  \n- [[5]](https://heidloff.net/article/fine-tuning-llm-lora-small-gpu/) **Fine‑Tuning LLMs with LoRA on a small GPU** – https://heidloff.net/article/fine-tuning-llm-lora-small-gpu/ (Dec 5 2023)  \n- [[6]](https://huggingface.co/blog/Neural-Hacker/lora) **Understanding Low‑Rank Adaptation (LoRA): A Revolution … – Hugging Face blog** – https://huggingface.co/blog/Neural-Hacker/lora (Jan 3 2026)  \n- [[8]](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide) **LoRA fine‑tuning Hyperparameters Guide – Unsloth** – https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide (Mar 4 2026)  \n- [[9]](https://www.ibm.com/docs/en/watsonx/w-and-w/2.3.x?topic=methods-lora-fine-tuning) **Low‑rank adaptation fine tuning – IBM Watsonx docs** – https://www.ibm.com/docs/en/watsonx/w-and-w/2.3.x?topic=methods-lora-fine-tuning",
+  "research_notes": ""
+}

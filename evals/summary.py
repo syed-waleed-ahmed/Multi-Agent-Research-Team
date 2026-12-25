@@ -88,8 +88,8 @@ def render(folder: Path) -> str:
 
         return value
 
-    def average(key: str) -> Callable[[list[Pair]], str]:
-        return lambda pairs: f"{mean(run[key] or 0 for run, _ in pairs):,.0f}"
+    def average(key: str, digits: int = 0) -> Callable[[list[Pair]], str]:
+        return lambda pairs: f"{mean(run[key] or 0 for run, _ in pairs):,.{digits}f}"
 
     def cited(pairs: list[Pair]) -> str:
         found = mean(len(scores["claims"]) + scores["claims_skipped"] for _, scores in pairs)
@@ -130,8 +130,8 @@ def render(folder: Path) -> str:
         f"| Links that were not in the search results | "
         f"{both(lambda p: str(sum(run['links']['unmatched'] for run, _ in p)))} |",
         f"| Tokens per report | {both(average('tokens'))} |",
-        f"| Model requests per report | {both(average('requests'))} |",
-        f"| Searches per report | {both(average('searches'))} |",
+        f"| Model requests per report | {both(average('requests', 1))} |",
+        f"| Searches per report | {both(average('searches', 1))} |",
         f"| Seconds per report, without rate-limit pauses | {both(average('active_seconds'))} |",
         "",
         "Three agents minus one agent, per topic, with 95% bootstrap intervals:",

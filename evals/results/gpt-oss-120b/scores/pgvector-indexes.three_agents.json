@@ -1,0 +1,123 @@
+{
+  "topic_id": "pgvector-indexes",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "speed-recall",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "build-cost",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "training-data",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "hnsw-parameters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "lists-rule",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "probes",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Recall‑speed advantage: HNSW typically yields higher recall at a given latency than IVFFlat, especially for high‑dimensional vectors (e.g., 768‑dim embeddings).",
+      "urls": [
+        "https://github.com/pgvector/pgvector/blob/master/README.md"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Build time & RAM: HNSW construction is slower and RAM‑intensive (graph maintenance), while IVFFlat builds in minutes using k‑means clustering and consumes less memory.",
+      "urls": [
+        "https://github.com/pgvector/pgvector/blob/master/README.md"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Update characteristics: HNSW supports incremental inserts with modest impact but deletions are costly; IVFFlat requires a full re‑index (or `REINDEX`) after bulk changes, though inserts are cheap because they are appended to inverted lists.",
+      "urls": [
+        "https://dev.to/philip_mcclarence_2ef9475/ivfflat-vs-hnsw-in-pgvector-which-index-should-you-use-305p"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Index size: HNSW stores extra graph edges, typically 1.5‑2× the raw vector size; IVFFlat is usually <1.2× raw size.",
+      "urls": [
+        "https://postgresgui.com/blog/pgvector-hnsw-vs-ivfflat"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "HNSW: `m` (connections per node) and `ef_construction` (candidate list during build) affect index quality vs. build cost; `ef_search` (candidate list at query time) trades recall for latency.",
+      "urls": [
+        "https://supabase.com/blog/increase-performance-pgvector-hnsw"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "IVFFlat: `lists` (number of k‑means clusters) controls granularity; more lists → smaller candidate sets → faster queries but potentially lower recall if over‑partitioned.",
+      "urls": [
+        "https://dev.to/philip_mcclarence_2ef9475/ivfflat-vs-hnsw-in-pgvector-which-index-should-you-use-305p"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Default settings: pgvector ships with `m = 16`, `ef_construction = 200`, `ef_search = 40` for HNSW; `lists = 100` for IVFFlat.",
+      "urls": [
+        "https://github.com/pgvector/pgvector/blob/master/README.md"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Hybrid strategy: Some teams maintain both indexes and route queries based on latency or recall needs, or use filtered partial indexes for hot‑path vectors.",
+      "urls": [
+        "https://www.resumelens.org/blog/sql/sql-pgvector-advanced-similarity"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Benchmark snapshot (384‑dim, 5 M rows): HNSW builds in ~12 min, occupies 12.4 GB, answers 95 %‑recall queries in 6.8 ms (147 QPS); IVFFlat builds in ~3 min, occupies 8.1 GB, answers the same queries in 12.5 ms (58 QPS).",
+      "urls": [
+        "https://postgresgui.com/blog/pgvector-hnsw-vs-ivfflat"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

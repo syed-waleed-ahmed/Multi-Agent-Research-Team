@@ -1,0 +1,146 @@
+{
+  "topic_id": "eu-ai-act",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "in-force",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "prohibitions",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "gpai",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "general-date",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "high-risk",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "high-risk-products",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "The EU Artificial Intelligence Act (AI Act) entered into force on 1 August 2024 and became applicable on 2 August 2026 for most provisions.",
+      "urls": [
+        "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "As of that date, Article 50 transparency obligations are already enforceable, and two prohibited‑AI practices have been in effect since 2 December 2026.",
+      "urls": [
+        "https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Companies must still prepare for a series of later deadlines, notably the high‑risk AI system obligations (risk assessment, conformity assessment, post‑market monitoring) that start on 2 August 2026 and will be phased in through 2028.",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline",
+        "https://artificialintelligenceact.eu/implementation-timeline/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Act entry & applicability – The AI Act was published on 1 Aug 2024 and became applicable on 2 Aug 2026 for most obligations.",
+      "urls": [
+        "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Article 50 transparency for “remote biometric identification systems” and “AI‑generated content” (synthetic media).",
+      "urls": [
+        "https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/",
+        "https://ai-act-service-desk.ec.europa.eu/en/ai-act/timeline/timeline-implementation-eu-ai-act"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Two prohibited AI practices (e.g., real‑time remote biometric identification in public spaces, and AI systems that manipulate human behaviour to cause physical or psychological harm) took effect on 2 Dec 2026.",
+      "urls": [
+        "https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "High‑risk AI system regime – Risk‑assessment, conformity‑assessment, documentation, and post‑market monitoring obligations start on 2 Aug 2026 and will be fully enforced by 2028.",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline",
+        "https://artificialintelligenceact.eu/implementation-timeline/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "AI‑literacy requirement – Organisations must ensure “adequate AI knowledge” for users and overseers by 2 Feb 2025.",
+      "urls": [
+        "https://harveys.hu/en/blog/the-cost-of-waiting-key-ai-act-deadlines-companies-can-no-longer-ignore/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "General‑purpose AI (GPAI) models – New obligations (e.g., licensing, transparency) are slated for 2027‑2028, but preparatory steps should begin now.",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Penalties – Non‑compliance can lead to fines up to €30 million or 6 % of global turnover, whichever is higher.",
+      "urls": [
+        "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Monitor EU updates – The timeline may shift (e.g., the “Omnibus Agreement” discussions); maintain a legal watch.",
+      "urls": [
+        "https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Regulatory uncertainty – The EU may amend deadlines (e.g., the “Omnibus Agreement” discussion) which could shift compliance dates.",
+      "urls": [
+        "https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/"
+      ],
+      "verdict": "supported"
+    }
+  ],
+  "claims_skipped": 0
+}

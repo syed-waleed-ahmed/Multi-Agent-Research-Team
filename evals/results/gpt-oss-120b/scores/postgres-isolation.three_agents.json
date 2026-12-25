@@ -1,0 +1,130 @@
+{
+  "topic_id": "postgres-isolation",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "default",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "read-uncommitted",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "snapshots",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "no-phantoms",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "retries",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "ssi",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Read Uncommitted = Read Committed in PostgreSQL; dirty reads are impossible because uncommitted rows are never visible.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Read Committed: each statement sees a snapshot of data committed before that statement starts. Dirty reads are prevented; non‑repeatable reads and phantom reads can occur.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Repeatable Read: a single snapshot is taken at the start of the transaction and reused for all statements, eliminating dirty and non‑repeatable reads. Phantom rows that satisfy a query’s predicate may appear later, but they are invisible to the transaction.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Serializable (SSI): the system guarantees that the effect of concurrent transactions is equivalent to some serial order, thus preventing dirty, non‑repeatable, and phantom reads. When a serialization anomaly is detected PostgreSQL aborts one transaction with SQLSTATE 40001, which the application must catch and retry.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html",
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Performance impact grows with isolation level: Read Committed is the default and cheapest; Serializable adds SSI bookkeeping and may cause more aborts under contention.",
+      "urls": [
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Read Committed – tolerate changing results within a transaction; re‑validate constraints after each statement if needed.",
+      "urls": [
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Repeatable Read – rely on a stable view for the whole transaction; still be prepared for possible aborts only when later switching to Serializable.",
+      "urls": [
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Serializable – implement retry logic for serialization failures (SQLSTATE 40001) and ensure operations are idempotent.",
+      "urls": [
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "The `SerializationFailure` exception maps to SQLSTATE 40001.",
+      "urls": [
+        "https://medium.com/codetodeploy/postgresql-isolation-levels-explained-read-committed-repeatable-read-and-serializable-e0085d0ac8cc"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    }
+  ],
+  "claims_skipped": 0
+}

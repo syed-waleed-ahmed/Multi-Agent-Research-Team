@@ -1,0 +1,117 @@
+{
+  "topic_id": "eu-ai-act",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "in-force",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "prohibitions",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "gpai",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "general-date",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "high-risk",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "high-risk-products",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Entry‑into‑force: The AI Act became legally binding on 1 August 2024 (20 days after its publication in the Official Journal).",
+      "urls": [
+        "https://www.regulation-ai.eu/en/articles/article-50/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "First mandatory date: 2 February 2025 marks the start of the high‑risk AI obligations (risk‑management system, technical documentation, and initial conformity‑assessment steps).",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "General transparency (Article 50): Obligations for “certain AI systems” (e.g., deep‑fakes, emotion‑recognition) take effect on 2 August 2026.",
+      "urls": [
+        "https://ai-act-service-desk.ec.europa.eu/en/ai-act/timeline/timeline-implementation-eu-ai-act"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Full high‑risk regime: The complete set of high‑risk requirements—including third‑party conformity assessment for some systems—becomes applicable on 2 August 2026.",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Enforcement & penalties: National supervisory authorities may impose fines up to €30 million or 6 % of global turnover for breaches, effective from the enforcement start date.",
+      "urls": [
+        "https://saviynt.com/blog/eu-ai-act-timeline"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "The European Commission’s first draft of Guidelines on the AI Act (covering General‑Purpose AI) was published on 18 July 2025.",
+      "urls": [
+        "https://artificialintelligenceact.eu/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Supporting tools: Vendors such as LogicGate and Saviynt provide SaaS platforms for risk‑assessment matrices, documentation generation, and audit‑trail logging.",
+      "urls": [
+        "https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/",
+        "https://saviynt.com/blog/eu-ai-act-timeline"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Guidelines on General‑Purpose AI (GPAI) – Draft released 18 July 2025; final version pending.; Uncertainty about how GPAI models (e.g., large language models) will be classified and regulated.; Track the final EU Commission Guidelines; be prepared to re‑classify GPAI models if required.",
+      "urls": [
+        "https://artificialintelligenceact.eu/"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

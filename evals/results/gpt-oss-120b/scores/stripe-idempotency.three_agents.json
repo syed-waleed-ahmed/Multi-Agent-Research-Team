@@ -1,0 +1,171 @@
+{
+  "topic_id": "stripe-idempotency",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "purpose",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "unique-key",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "saved-response",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "expiry",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "same-parameters",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "post-only",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "By generating a unique, high‑entropy key per logical payment attempt and persisting it before the API call, any subsequent request that presents the same key returns the original response for up to 24 hours.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Stripe’s SDKs can auto‑generate keys, but their retry policies differ across languages, so implementing explicit key handling gives you full control and clearer error handling.",
+      "urls": [
+        "https://docs.stripe.com/error-low-level"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Idempotency is built‑in for all write‑type Stripe API calls (create, update, delete) and deduplicates requests that share the same key.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Keys are retained for at least 24 hours; after that they may be purged and a reused key will be treated as a new request.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "The client must generate a unique key per logical operation (e.g., per order or payment attempt) and store it before sending the request.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Stripe SDKs can auto‑generate keys and retry automatically, but default retry windows and back‑off strategies vary by language and SDK version.",
+      "urls": [
+        "https://docs.stripe.com/error-low-level"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Best practice: generate a UUID (or similar) on the server, persist it alongside the payment record, and include it in the `Idempotency-Key` header when creating the PaymentIntent.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Idempotency protects only against duplicate identical requests; different keys will result in separate operations.",
+      "urls": [
+        "https://stripe.com/blog/idempotency"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Common pitfall: using a static or reused key defeats the safety guarantee and can block legitimate new payments.",
+      "urls": [
+        "https://medium.com/@harshiljani2002/building-idempotency-keys-like-stripe-so-a-retry-never-charges-twice-3835afe4db3b"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Ambiguous errors (e.g., network timeout after Stripe has processed the request) are resolved safely by retrying with the same key, which returns the original object instead of creating a duplicate.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "UUID generation and persistence before the API call.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Use of the `Idempotency-Key` header via the SDK’s `idempotency_key` argument.",
+      "urls": [
+        "https://docs.stripe.com/error-low-level"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Safe retry after a transient failure; Stripe returns the original `PaymentIntent`.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Keeps the same persisted key across attempts, guaranteeing idempotent behavior.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Key retention window: Stripe may purge keys after 24 hours; retries beyond that will be treated as new requests.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "SDK auto‑generation variance: Some SDKs auto‑generate keys with their own retry policies, which may not align with your persistence strategy.",
+      "urls": [
+        "https://docs.stripe.com/error-low-level"
+      ],
+      "verdict": "supported"
+    }
+  ],
+  "claims_skipped": 0
+}

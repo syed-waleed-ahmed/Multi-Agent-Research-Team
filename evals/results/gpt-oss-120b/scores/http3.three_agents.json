@@ -1,0 +1,146 @@
+{
+  "topic_id": "http3",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "quic-udp",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "http2-stall",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "independent-streams",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "tls13",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "zero-rtt",
+      "verdicts": [
+        "unconfirmed",
+        "unconfirmed",
+        "unconfirmed"
+      ]
+    },
+    {
+      "id": "migration",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "QUIC runs over UDP and replaces TCP; it implements its own congestion control, loss recovery, and stream multiplexing, removing TCP’s built‑in HoL blocking.",
+      "urls": [
+        "https://flaviocopes.com/http2-http3/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "TLS 1.3 is built into QUIC, merging the transport and cryptographic handshakes and cutting the round‑trip count from two (TCP + TLS) to one.",
+      "urls": [
+        "https://flaviocopes.com/http2-http3/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Connection migration is native to QUIC, allowing a client to keep the same connection when its IP address changes (e.g., Wi‑Fi ↔ cellular) without re‑handshaking.",
+      "urls": [
+        "https://ably.com/topic/http-2-vs-http-3"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Transport‑layer HoL blocking is eliminated because each QUIC stream is independent; loss on one stream does not stall others.",
+      "urls": [
+        "https://khimananda.com/blog/http-2-vs-http-3-and-quic"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "QUIC’s loss recovery is more granular (packet‑level ACKs and selective retransmission) than TCP’s cumulative ACKs, leading to faster recovery on lossy links.",
+      "urls": [
+        "https://www.f5.com/glossary/quic-http3"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Performance gains appear under high latency or loss: studies report 10‑30 % lower page‑load times when RTT > 50 ms or loss > 0.5 %.",
+      "urls": [
+        "https://arxiv.org/html/2409.16267v1"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "On low‑loss, low‑latency networks HTTP/3 can be 1‑4 % slower due to larger UDP headers and extra processing.",
+      "urls": [
+        "https://news.ycombinator.com/item?id=22864573"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "QUIC’s congestion‑control algorithms are pluggable (e.g., BBR, Cubic), enabling faster adaptation than TCP’s default algorithms.",
+      "urls": [
+        "https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Server‑side deployment requires UDP‑enabled firewalls/load balancers; many legacy devices block UDP, limiting rollout.",
+      "urls": [
+        "https://ably.com/topic/http-2-vs-http-3"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Adoption is high: all major browsers and CDNs support HTTP/3 by default as of 2024.",
+      "urls": [
+        "https://flaviocopes.com/http2-http3/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Demonstrates the single‑round‑trip QUIC + TLS 1.3 handshake.",
+      "urls": [
+        "https://flaviocopes.com/http2-http3/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Use this script to verify the 10‑30 % gains reported for high‑RTT/loss scenarios and the modest slowdown on low‑loss links.",
+      "urls": [
+        "https://arxiv.org/html/2409.16267v1",
+        "https://news.ycombinator.com/item?id=22864573"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

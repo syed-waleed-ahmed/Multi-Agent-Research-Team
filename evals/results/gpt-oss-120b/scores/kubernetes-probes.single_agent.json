@@ -1,0 +1,125 @@
+{
+  "topic_id": "kubernetes-probes",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "liveness",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "readiness",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "startup",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "slow-start",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "cascading",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Kubernetes probes let you automate health‑checking of containers: liveness determines if a container should be restarted, readiness controls whether it receives traffic, and startup gives a container extra time to initialize before the other probes fire.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Proper configuration improves reliability, but mis‑configuring probes (e.g., overly aggressive timeouts or sharing the same endpoint) can cause unnecessary restarts or traffic black‑holes.",
+      "urls": [
+        "https://kevinwelter.com/en/blog/kubernetes-probes",
+        "https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Distinct purposes – Liveness probes restart failed containers; readiness probes gate Service traffic; startup probes suppress liveness/readiness until the app is fully started.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Probe ordering – When a startup probe is defined, Kubernetes does not run liveness or readiness probes until the startup probe succeeds.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Common mistake #1: identical endpoints – Using the same HTTP path for liveness and readiness can cause a container to be marked “ready” only after it has already been restarted, defeating the purpose.",
+      "urls": [
+        "https://kevinwelter.com/en/blog/kubernetes-probes"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Common mistake #2: too‑short timeouts – Setting `initialDelaySeconds` or `periodSeconds` too low for slow‑starting apps leads to premature restarts, especially with liveness probes.",
+      "urls": [
+        "https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Common mistake #3: ignoring failure thresholds – Default `failureThreshold: 3` may be insufficient for transient network glitches; adjusting it can reduce false positives.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Best‑practice pattern – Use a startup probe for long init phases, a readiness probe that checks business‑logic health (e.g., DB connection), and a liveness probe that checks a lightweight “heartbeat” endpoint.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",
+        "https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Trend: HTTP GET vs. Exec – HTTP GET probes are preferred for microservices exposing health endpoints; Exec probes remain useful for non‑HTTP workloads (e.g., batch jobs).",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Current docs provide limited guidance.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

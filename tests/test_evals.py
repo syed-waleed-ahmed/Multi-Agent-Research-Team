@@ -253,6 +253,54 @@ def test_scores_are_saved_without_the_text_of_the_cited_pages(tmp_path):
     assert runner.score([TOPIC], tmp_path, ask=ask, fetch=lambda url: page, judge="j").done == 0
 
 
+def test_scoring_goes_on_where_the_quota_stopped_it(tmp_path):
+    runner.generate([TOPIC], {"three_agents": lambda t, p: result(t)}, tmp_path)
+    page = Page(URL, text="In this product the default is 40 for everyone.")
+    asked: list[str] = []
+
+    def ask(system: str, user: str) -> str:
+        if len(asked) == quota:
+            raise RateLimitExceededError("used up")
+        asked.append(user)
+        # The judge changes its mind, so that an answer used twice would show.
+        verdict = "covered" if len(asked) == 1 else "partial"
+        entry = {"id": 1, "verdict": verdict, "quote": "the default is 40"}
+        return json.dumps({"verdicts": [entry]})
+
+    def score():
+        return runner.score([TOPIC], tmp_path, ask=ask, fetch=lambda url: page, judge="judge-m")
+
+    quota = 2
+    assert "quota reached" in score().stopped
+    assert not (tmp_path / "scores").exists()
+    quota = 100
+    assert score().done == 1
+
+    saved = json.loads((tmp_path / "scores" / "demo.three_agents.json").read_text("utf-8"))
+    assert saved["points"][0]["verdicts"] == ["covered", "partial", "partial"]
+    assert len(asked) == 4, "three rounds for the points and one batch of claims"
+    assert not list(tmp_path.glob("unfinished/*")), "only a stopped report keeps its answers"
+
+
+def test_answers_of_another_judge_are_not_used_again(tmp_path):
+    runner.generate([TOPIC], {"three_agents": lambda t, p: result(t)}, tmp_path)
+    page = Page(URL, text="In this product the default is 40 for everyone.")
+    asked: list[str] = []
+
+    def ask(system: str, user: str) -> str:
+        if len(asked) == quota:
+            raise RateLimitExceededError("used up")
+        asked.append(user)
+        return '{"verdicts": []}'
+
+    quota = 2
+    runner.score([TOPIC], tmp_path, ask=ask, fetch=lambda url: page, judge="one")
+    quota = 100
+    runner.score([TOPIC], tmp_path, ask=ask, fetch=lambda url: page, judge="two")
+
+    assert len(asked) == 2 + 4
+
+
 # --------------------------------------------------------------------------- #
 # The summary
 # --------------------------------------------------------------------------- #
@@ -305,6 +353,21 @@ def test_the_summary_compares_the_systems_topic_by_topic(tmp_path):
     assert "| Tokens per report | 2,000 | 1,000 |" in text
     assert "+0.500" in text
     assert "3 topics" in text
+
+
+def test_small_averages_keep_a_decimal(tmp_path):
+    for topic in ("one", "two"):
+        for system in ("three_agents", "single_agent"):
+            saved_run(tmp_path, topic, system, ["covered"], ["supported"])
+    path = tmp_path / "runs" / "two.single_agent.json"
+    path.write_text(
+        json.dumps(json.loads(path.read_text("utf-8")) | {"requests": 3, "searches": 1}), "utf-8"
+    )
+
+    text = summary.render(tmp_path)
+
+    assert "| Model requests per report | 4.0 | 3.5 |" in text
+    assert "| Searches per report | 2.0 | 1.5 |" in text
 
 
 def test_the_summary_says_how_steady_the_judge_was(tmp_path):

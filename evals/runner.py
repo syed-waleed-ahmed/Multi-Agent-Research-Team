@@ -1,12 +1,15 @@
 """Writes the reports and scores them, one file per report.
 
 A finished file is never written again, so an evaluation that runs into a free
-provider's daily quota goes on where it stopped when it is started again.
+provider's daily quota goes on where it stopped when it is started again. The judge's
+answers for a report that was stopped halfway wait in ``unfinished/`` until then.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -126,6 +129,36 @@ def _run_record(topic: Topic, system: str, result: ResearchResult, waited: float
     }
 
 
+class _KeptAnswers:
+    """Asks the judge, and keeps its answers until the report has its scores.
+
+    The same question is asked several times on purpose, so every time counts as a
+    question of its own and gets its own answer.
+    """
+
+    def __init__(self, path: Path, ask: Ask, judge: str) -> None:
+        self._path = path
+        self._ask = ask
+        self._judge = judge
+        self._asked: Counter[str] = Counter()
+        self._answers: dict[str, list[str]] = (
+            json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        )
+
+    def __call__(self, system: str, user: str) -> str:
+        question = json.dumps([self._judge, system, user])
+        key = hashlib.sha256(question.encode("utf-8")).hexdigest()
+        answers = self._answers.setdefault(key, [])
+        if self._asked[key] == len(answers):
+            answers.append(self._ask(system, user))
+            _save(self._path, self._answers)
+        self._asked[key] += 1
+        return answers[self._asked[key] - 1]
+
+    def forget(self) -> None:
+        self._path.unlink(missing_ok=True)
+
+
 def score(
     topics: Sequence[Topic],
     folder: Path,
@@ -144,9 +177,10 @@ def score(
         if path.exists() or run["topic_id"] not in by_id:
             continue
         log(f"scoring {run_path.stem}")
+        kept = _KeptAnswers(folder / "unfinished" / run_path.name, ask, judge)
         try:
-            rounds = score_rounds(run["report"], by_id[run["topic_id"]], ask)
-            check = check_claims(run["report"], fetch=fetch, ask=ask)
+            rounds = score_rounds(run["report"], by_id[run["topic_id"]], kept)
+            check = check_claims(run["report"], fetch=fetch, ask=kept)
         except RateLimitExceededError as exc:
             return Outcome(done, f"quota reached at {run_path.stem}: {exc}")
         except ResearchTeamError as exc:
@@ -174,5 +208,6 @@ def score(
                 "claims_skipped": check.skipped,
             },
         )
+        kept.forget()
         done += 1
     return Outcome(done)

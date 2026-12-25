@@ -1,0 +1,122 @@
+{
+  "topic_id": "oauth-spa",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "pkce",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "s256",
+      "verdicts": [
+        "unconfirmed",
+        "unconfirmed",
+        "unconfirmed"
+      ]
+    },
+    {
+      "id": "no-implicit",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "no-password-grant",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "redirect-uri",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "refresh-tokens",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "PKCE is mandatory for all public clients – the IETF draft states PKCE SHOULD be required for browser‑based and native apps.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/draft-ietf-oauth-security-topics/29/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Implicit flow is deprecated – replace it with Authorization Code flow + PKCE for SPAs and mobile apps.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/draft-ietf-oauth-security-topics/29/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Exact redirect‑URI matching and HTTPS only are required to prevent open‑redirect attacks.",
+      "urls": [
+        "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Refresh‑token rotation (single‑use refresh tokens) is recommended for SPAs; if a refresh token is leaked it becomes unusable after the next rotation.",
+      "urls": [
+        "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Store tokens only in memory or in secure, HttpOnly SameSite cookies via a BFF; never persist them in localStorage or sessionStorage.",
+      "urls": [
+        "https://curity.io/resources/learn/spa-best-practices/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Authorization Code flow with PKCE is the standard for native mobile apps (Auth0 guidance).",
+      "urls": [
+        "https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "BFF pattern improves security by keeping tokens on a server‑side component and exposing only a session cookie to the browser.",
+      "urls": [
+        "https://dev.to/hamzakhan/mastering-oauth-20-in-modern-web-applications-security-best-practices-for-2024-26ed"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Scope minimisation and incremental consent reduce the impact of a compromised token.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/draft-ietf-oauth-security-topics/29/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "DPoP (Proof‑of‑Possession) is an emerging optional mitigation that binds access tokens to a particular client instance, but adoption is still limited.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/draft-ietf-oauth-security-topics/29/"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

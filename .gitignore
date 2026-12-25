@@ -55,6 +55,9 @@ reports/
 # Web app local data (SQLite database)
 data/
 
+# Evaluation: the judge's answers for a report whose scoring was stopped; they quote other people's pages
+evals/results/*/unfinished/
+
 # Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
 *.pem
 *.key

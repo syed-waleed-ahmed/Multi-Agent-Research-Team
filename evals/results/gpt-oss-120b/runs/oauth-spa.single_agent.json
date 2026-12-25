@@ -1,0 +1,69 @@
+{
+  "topic_id": "oauth-spa",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5831,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "OAuth 2.0 security best practices for single-page applications public client",
+    "OAuth 2.0 mobile app best practices PKCE refresh token rotation"
+  ],
+  "seconds": 6.0,
+  "active_seconds": 6.0,
+  "links": {
+    "matched": 9,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    3,
+    3
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "Using OAuth for Single Page Applications | Best Practices",
+      "url": "https://curity.io/resources/learn/spa-best-practices/"
+    },
+    {
+      "title": "OAuth 2.0 for Browser-Based Apps — RFC 10017",
+      "url": "https://oauth.net/2/browser-based-apps/"
+    },
+    {
+      "title": "Security Considerations for Single-Page Apps",
+      "url": "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/"
+    },
+    {
+      "title": "Best OAuth Security Practices for Single Page Applications",
+      "url": "https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890"
+    },
+    {
+      "title": "OAuth 2.0 Security Best Practices for Developers",
+      "url": "https://dev.to/kimmaida/oauth-20-security-best-practices-for-developers-2ba5"
+    },
+    {
+      "title": "PKCE, Refresh Token Rotation, and Proof-of-Possession",
+      "url": "https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1"
+    },
+    {
+      "title": "Understanding OAuth 2.0 with PKCE",
+      "url": "https://medium.com/@mohamed.ma872/understanding-oauth-2-0-with-pkce-a-secure-authorization-flow-for-mobile-apps-2e4b22d4a516"
+    },
+    {
+      "title": "Refresh Token Rotation in a Consumer Mobile App",
+      "url": "https://mojoauth.com/blog/refresh-token-rotation-consumer-mobile-app"
+    },
+    {
+      "title": "OAuth 2 secure defaults: PKCE, scopes and refresh token",
+      "url": "https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation"
+    },
+    {
+      "title": "Refresh Token Rotation in SPAs: Security Analysis & Best ...",
+      "url": "https://www.pingidentity.com/en-us/docs/blogs/refresh-token-rotation-spa"
+    }
+  ],
+  "report": "# OAuth 2.0 Security Best Practices for Single‑Page and Mobile Applications (Public Clients)\n\n## Executive Summary\nPublic clients—single‑page applications (SPAs) running in browsers and native mobile apps—cannot keep a secret, so they must rely on **Proof Key for Code Exchange (PKCE)**, short‑lived access tokens, and **refresh‑token rotation** to mitigate token‑theft attacks. The Authorization Code flow with PKCE has replaced the legacy Implicit flow as the recommended default. Additional safeguards such as **backend‑for‑frontend (BFF)** gateways, **sender‑constrained refresh tokens**, and **strict CORS/Content‑Security‑Policy** headers further reduce exposure. Implementations should enforce HTTPS, use secure storage (e.g., OS‑provided keychains), and rotate or revoke tokens on any anomalous use.\n\n## Key Findings\n- **PKCE is mandatory for all public clients**; the OAuth Working Group’s “Browser‑Based Apps” guidance explicitly requires it and discourages the Implicit flow [[2]](https://oauth.net/2/browser-based-apps/).  \n- **Authorization Code flow with PKCE** provides the same security as confidential‑client flows without needing a client secret [[1]](https://curity.io/resources/learn/spa-best-practices/) [[2]](https://oauth.net/2/browser-based-apps/).  \n- **Refresh‑token rotation** (issuing a new refresh token on each use and invalidating the previous one) is the primary defense against stolen refresh tokens in SPAs and mobile apps [[3]](https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/) [[9]](https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation).  \n- **Sender‑constrained refresh tokens** (bound to a client certificate or device identifier) are recommended where supported, especially for native mobile apps [[6]](https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1) [[8]](https://mojoauth.com/blog/refresh-token-rotation-consumer-mobile-app).  \n- **Backend‑for‑Frontend (BFF) pattern** moves token handling to a server‑side component, keeping access and refresh tokens out of the browser’s JavaScript context [[2]](https://oauth.net/2/browser-based-apps/).  \n- **Short‑lived access tokens (≤ 5 minutes)** limit the window of abuse; combine with silent token renewal via the rotation endpoint [[3]](https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/) [[9]](https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation).  \n- **Secure storage**: browsers should use `httpOnly` cookies for BFF‑based tokens; mobile apps should use OS keychains or secure enclaves [[5]](https://dev.to/kimmaida/oauth-20-security-best-practices-for-developers-2ba5).  \n- **CORS and CSP** must be locked down to the exact origins that need access; open‑wildcard settings re‑introduce token leakage vectors [[1]](https://curity.io/resources/learn/spa-best-practices/).  \n- **Logout / revocation**: implement token revocation endpoints and clear client‑side storage on sign‑out to prevent reuse [[4]](https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890).  \n\n## Recommended Approach\n1. **Adopt Authorization Code flow with PKCE** for every SPA and native app.  \n2. **Enforce HTTPS everywhere** (TLS 1.2+).  \n3. **Configure the authorization server** to:\n   - Require PKCE for public clients.  \n   - Issue **single‑use refresh tokens** (rotation) and optionally bind them to the client (sender‑constrained).  \n   - Set access‑token lifetimes to ≤ 5 minutes.  \n4. **Choose a token‑handling strategy**:\n   - **BFF** (preferred for high‑value SPAs) – store tokens in `httpOnly` cookies; the front‑end only receives session identifiers.  \n   - **In‑app storage** (mobile) – store tokens in the platform’s secure keystore; never expose them to JavaScript.  \n5. **Implement silent renewal** using the rotation endpoint (e.g., `POST /token` with `grant_type=refresh_token`).  \n6. **Apply strict CORS and CSP** headers matching the exact origin(s) of the client.  \n7. **Provide logout** that revokes both access and refresh tokens and clears all client‑side storage.  \n\n## Technical Implementation Notes  \n\n### 1. Authorization Code Flow with PKCE (Python example using `requests-oauthlib`)\n```python\nimport os, base64, hashlib\nfrom urllib.parse import urlencode\nimport requests\nfrom requests_oauthlib import OAuth2Session\n\n# Configuration\nclient_id = \"YOUR_CLIENT_ID\"\nauth_endpoint = \"https://auth.example.com/authorize\"\ntoken_endpoint = \"https://auth.example.com/token\"\nredirect_uri = \"com.example.app:/oauth2redirect\"\n\n# PKCE code verifier & challenge\ncode_verifier = base64.urlsafe_b64encode(os.urandom(40)).rstrip(b'=').decode()\ncode_challenge = base64.urlsafe_b64encode(\n    hashlib.sha256(code_verifier.encode()).digest()\n).rstrip(b'=').decode()\n\n# Step 1: Direct user to authorization URL\noauth = OAuth2Session(client_id, redirect_uri=redirect_uri, scope=[\"openid\", \"profile\"])\nauth_url, state = oauth.authorization_url(\n    auth_endpoint,\n    code_challenge=code_challenge,\n    code_challenge_method=\"S256\"\n)\nprint(\"Open this URL in a browser:\", auth_url)\n\n# Step 2: After redirect, exchange code for tokens\nauthorization_response = input(\"Paste full redirect URL: \")\ntoken = oauth.fetch_token(\n    token_endpoint,\n    authorization_response=authorization_response,\n    client_id=client_id,\n    code_verifier=code_verifier,\n    include_client_id=True  # no client secret for public client\n)\nprint(\"Access token:\", token[\"access_token\"])\nprint(\"Refresh token:\", token[\"refresh_token\"])\n```\n*Uses PKCE (`S256`) and no client secret, matching the current best practice for public clients [[1]](https://curity.io/resources/learn/spa-best-practices/) [[2]](https://oauth.net/2/browser-based-apps/).*\n\n### 2. Refresh‑Token Rotation (Python)\n```python\ndef rotate_refresh_token(refresh_token):\n    resp = requests.post(\n        \"https://auth.example.com/token\",\n        data={\n            \"grant_type\": \"refresh_token\",\n            \"refresh_token\": refresh_token,\n            \"client_id\": client_id,\n        },\n        headers={\"Content-Type\": \"application/x-www-form-urlencoded\"},\n    )\n    resp.raise_for_status()\n    new_tokens = resp.json()\n    # Server returns a new refresh token; old one is now invalid\n    return new_tokens[\"access_token\"], new_tokens[\"refresh_token\"]\n```\n*The server must be configured to issue a new refresh token on each call (rotation) [[3]](https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/) [[9]](https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation).*\n\n### 3. Backend‑for‑Frontend Token Proxy (Flask example)\n```python\nfrom flask import Flask, request, jsonify, make_response\nimport requests\n\napp = Flask(__name__)\n\nTOKEN_ENDPOINT = \"https://auth.example.com/token\"\nCLIENT_ID = \"YOUR_CLIENT_ID\"\n\n@app.route(\"/api/token\", methods=[\"POST\"])\ndef token_proxy():\n    # Expect a refresh token stored in an httpOnly cookie\n    refresh_token = request.cookies.get(\"refresh_token\")\n    if not refresh_token:\n        return jsonify({\"error\": \"no token\"}), 401\n\n    r = requests.post(\n        TOKEN_ENDPOINT,\n        data={\n            \"grant_type\": \"refresh_token\",\n            \"refresh_token\": refresh_token,\n            \"client_id\": CLIENT_ID,\n        },\n    )\n    r.raise_for_status()\n    new = r.json()\n    resp = make_response(jsonify({\"access_token\": new[\"access_token\"]}))\n    # Replace cookie with rotated refresh token\n    resp.set_cookie(\n        \"refresh_token\",\n        new[\"refresh_token\"],\n        httponly=True,\n        secure=True,\n        samesite=\"Lax\",\n    )\n    return resp\n```\n*Keeps refresh tokens out of the browser JavaScript; the SPA only receives short‑lived access tokens via the BFF [[2]](https://oauth.net/2/browser-based-apps/).*\n\n## Risks, Limitations & Open Questions\n- **Device compromise**: If a mobile device is rooted or a browser is infected, attackers can still exfiltrate tokens stored in memory; PKCE does not protect against a compromised client environment.  \n- **Refresh‑token rotation limits**: Some authorization servers (e.g., older versions of Azure AD) do not support rotation for public clients, forcing developers to fall back to long‑lived refresh tokens [[4]](https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890).  \n- **Sender‑constrained tokens**: Not all providers expose APIs for binding refresh tokens to a device certificate, leaving rotation as the only mitigation [[6]](https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1).  \n- **BFF overhead**: Introducing a server component adds latency and operational complexity; small‑scale apps may accept the risk of storing tokens in memory instead.  \n- **Standard evolution**: The OAuth Working Group is drafting “OAuth 2.1” which will deprecate the Implicit flow entirely and make PKCE mandatory; implementations should monitor the final specification for any required changes [[2]](https://oauth.net/2/browser-based-apps/).  \n\n## References\n- **[[1]](https://curity.io/resources/learn/spa-best-practices/)** Using OAuth for Single Page Applications | Best Practices – Curity (May 2024)  \n- **[[2]](https://oauth.net/2/browser-based-apps/)** OAuth 2.0 for Browser‑Based Apps — RFC 10017 (oauth.net)  \n- **[[3]](https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/)** Security Considerations for Single‑Page Apps – oauth.com (Jul 2018)  \n- **[[4]](https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890)** Best OAuth Security Practices for Single Page Applications – LevelUp (Dec 2021)  \n- **[[5]](https://dev.to/kimmaida/oauth-20-security-best-practices-for-developers-2ba5)** OAuth 2.0 Security Best Practices for Developers – dev.to (Apr 2025)  \n- **[[6]](https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1)** PKCE, Refresh Token Rotation, and Proof‑of‑Possession – Salesforce Help (Nov 2026)  \n- **[[8]](https://mojoauth.com/blog/refresh-token-rotation-consumer-mobile-app)** Refresh Token Rotation in a Consumer Mobile App – MojoAuth (2024)  \n- **[[9]](https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation)** OAuth 2 Secure Defaults: PKCE, Scopes and Refresh Token Rotation – Safeguard.sh (Oct 2026)  \n- **[[10]](https://www.pingidentity.com/en-us/docs/blogs/refresh-token-rotation-spa)** Refresh Token Rotation in SPAs: Security Analysis & Best … – Ping Identity (Mar 2021)",
+  "research_notes": ""
+}
