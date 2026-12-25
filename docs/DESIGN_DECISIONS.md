@@ -3,8 +3,7 @@
 Why the platform is built the way it is: each decision, the alternatives that were
 considered and the reason for the choice. Decisions without a date were made for version
 2.0 (November 2026). [ARCHITECTURE.md](ARCHITECTURE.md) describes the result, and
-[CHANGELOG.md](CHANGELOG.md) lists what changed in each version. Other documents refer to
-a decision by its number, so a number is never given to another one.
+[CHANGELOG.md](../CHANGELOG.md) lists what changed in each version.
 
 | # | Decision | Alternatives considered | Reason |
 | --- | --- | --- | --- |

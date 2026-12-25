@@ -1,11 +1,10 @@
-# Architecture (High-Level Design)
+# Architecture
 
-This document describes the high-level design of the Multi-Agent Research Team
-platform: its components, runtime flow, key design decisions, and extension
-points. Decision rationale is recorded in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+The components of the Multi-Agent Research Team, what happens during a run, and
+where to extend it. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) gives the reasons
+behind the design.
 
-## 1. System context
+## System context
 
 ```mermaid
 flowchart LR
@@ -29,7 +28,7 @@ app** are two thin interfaces over the same entry point,
 `run_research_workflow(topic, config, options, on_progress=..., control=...)`,
 which returns a structured `ResearchResult`.
 
-## 2. Component view
+## Component view
 
 ```mermaid
 flowchart TD
@@ -86,7 +85,7 @@ never imports the web layer.
 | `web/routes.py` | REST + SSE endpoints, validation, quotas, caching, idempotency. |
 | `web/middleware.py` | Request IDs, security headers/CSP, body limit, per-IP rate limit (pure ASGI). |
 
-## 3. Runtime flow of one research job
+## Runtime flow of one research job
 
 ```mermaid
 sequenceDiagram
@@ -121,7 +120,7 @@ rate-limited or unavailable, the current stage restarts on the next configured
 fallback provider; completed stages are never repeated. Cancellation and the
 time budget are checked before every model request and search.
 
-## 4. Key data structures
+## Key data structures
 
 ```mermaid
 classDiagram
@@ -146,12 +145,12 @@ classDiagram
 `AppConfig` (engine) and `WebSettings` (server) are frozen, validated
 dataclasses built from environment variables.
 
-## 5. Cross-cutting concerns
+## Cross-cutting concerns
 
 * **Resilience** — per-call retries, per-stage provider fallback, bounded
   queues, timeouts, restart recovery, graceful shutdown (running jobs recorded
   as `interrupted`).
-* **Security & abuse protection** — see [SECURITY.md](SECURITY.md).
+* **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
 * **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider
   cheaply (model list) and confirm the configured model is still served.
@@ -160,9 +159,9 @@ dataclasses built from environment variables.
   second; finished jobs expire.
 * **Privacy** — salted IP hashes only; telemetry disabled.
 * **Report quality** — measured outside the app, in `evals/`; see
-  [docs/EVALUATION.md](docs/EVALUATION.md).
+  [EVALUATION.md](EVALUATION.md).
 
-## 6. Extensibility
+## Extensibility
 
 * **Another LLM provider** — add it to `providers.provider_spec` (anything
   LiteLLM supports).
@@ -176,7 +175,7 @@ dataclasses built from environment variables.
   API instances behind a load balancer (move the in-memory API rate limiter to a
   shared store at that point).
 
-## 7. Known constraints
+## Known constraints
 
 * **Free-tier quotas** bound throughput (Groq: 8K tokens/minute per model);
   see [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md).

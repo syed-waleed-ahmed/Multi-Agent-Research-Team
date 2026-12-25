@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model had to copy every address itself.
 - A search result keeps one number for the whole run, so that a citation such as `【3】` always means the same
   source.
+- `ARCHITECTURE.md`, `DEPLOYMENT.md` and `FREE_TIER_INFRASTRUCTURE.md` are in `docs/`. `IMPLEMENTATION_PLAN.md`
+  is now `docs/DESIGN_DECISIONS.md` and holds only the decisions and their reasons.
 
 ### Fixed
 
