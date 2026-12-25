@@ -262,6 +262,8 @@ def test_web_settings_from_env(monkeypatch):
     assert settings.allowed_models == ("openai/gpt-oss-20b",)
     assert settings.client_ip_headers == ("true-client-ip", "cf-connecting-ip")
     assert "salt" not in repr(settings)
+    # A variable that is not set keeps the default of its field.
+    assert settings.job_timeout_seconds == WebSettings().job_timeout_seconds
 
 
 def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):

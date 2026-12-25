@@ -208,14 +208,12 @@ class AppConfig:
             temperature=_parse_float(
                 env("GROQ_TEMPERATURE"), DEFAULT_TEMPERATURE, "GROQ_TEMPERATURE"
             ),
-            max_tokens=_parse_int(env("GROQ_MAX_TOKENS"), DEFAULT_MAX_TOKENS, "GROQ_MAX_TOKENS"),
-            synthesis_max_tokens=_parse_int(
+            max_tokens=parse_int(env("GROQ_MAX_TOKENS"), DEFAULT_MAX_TOKENS, "GROQ_MAX_TOKENS"),
+            synthesis_max_tokens=parse_int(
                 env("SYNTHESIS_MAX_TOKENS"), DEFAULT_SYNTHESIS_MAX_TOKENS, "SYNTHESIS_MAX_TOKENS"
             ),
-            max_retries=_parse_int(
-                env("GROQ_MAX_RETRIES"), DEFAULT_MAX_RETRIES, "GROQ_MAX_RETRIES"
-            ),
-            rate_limit_max_wait=_parse_int(
+            max_retries=parse_int(env("GROQ_MAX_RETRIES"), DEFAULT_MAX_RETRIES, "GROQ_MAX_RETRIES"),
+            rate_limit_max_wait=parse_int(
                 env("RATE_LIMIT_MAX_WAIT_SECONDS"),
                 DEFAULT_RATE_LIMIT_MAX_WAIT,
                 "RATE_LIMIT_MAX_WAIT_SECONDS",
@@ -240,7 +238,7 @@ class AppConfig:
             ollama_model=(env("OLLAMA_MODEL", "").strip() or DEFAULT_OLLAMA_MODEL),
             tavily_api_key=env("TAVILY_API_KEY", "").strip(),
             search_providers=(
-                _parse_csv(env("SEARCH_PROVIDERS", "").lower()) or SUPPORTED_SEARCH_PROVIDERS
+                parse_csv(env("SEARCH_PROVIDERS", "").lower()) or SUPPORTED_SEARCH_PROVIDERS
             ),
         )
 
@@ -267,7 +265,7 @@ def _parse_float(value: str | None, default: float, name: str) -> float:
         raise ConfigError(f"{name} must be a valid number.") from exc
 
 
-def _parse_int(value: str | None, default: int, name: str) -> int:
+def parse_int(value: str | None, default: int, name: str) -> int:
     if value is None or not value.strip():
         return default
     try:
@@ -277,21 +275,22 @@ def _parse_int(value: str | None, default: int, name: str) -> int:
 
 
 def _parse_optional_int(value: str | None, name: str) -> int | None:
+    return parse_int(value, 0, name) if value and value.strip() else None
+
+
+def parse_bool(value: str | None, default: bool) -> bool:
     if value is None or not value.strip():
-        return None
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise ConfigError(f"{name} must be a valid integer.") from exc
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _parse_csv(value: str | None) -> tuple[str, ...]:
+def parse_csv(value: str | None) -> tuple[str, ...]:
     return tuple(item.strip() for item in (value or "").split(",") if item.strip())
 
 
 def _parse_fallbacks(value: str | None) -> tuple[str, ...]:
     """Parse ``provider[:model]`` entries; model names are case-sensitive."""
-    entries = (entry.partition(":") for entry in _parse_csv(value))
+    entries = (entry.partition(":") for entry in parse_csv(value))
     return tuple(f"{provider.lower()}{colon}{model}" for provider, colon, model in entries)
 
 
