@@ -42,16 +42,14 @@ describe("history store with working storage", () => {
 
     const reloaded = createHistoryStore(() => storage);
     expect(reloaded.getSnapshot().map((item) => item.id)).toEqual([ID_B, ID_A]);
-    expect(reloaded.getOwnerToken(ID_A)).toBe("token-aaaa");
+    expect(reloaded.getSnapshot()[1]?.owner_token).toBe("token-aaaa");
   });
 
   it("never drops an owner token when the same job is returned again without one", () => {
     const store = createHistoryStore(() => new MemoryStorage());
     store.upsert(entry(ID_A, { owner_token: "secret" }));
     store.upsert(entry(ID_A, { owner_token: null, cached: true }));
-    expect(store.getOwnerToken(ID_A)).toBe("secret");
-    expect(store.get(ID_A)?.cached).toBe(true);
-    expect(store.getSnapshot()).toHaveLength(1);
+    expect(store.getSnapshot()).toEqual([entry(ID_A, { owner_token: "secret", cached: true })]);
   });
 
   it("removes entries and notifies subscribers", () => {
@@ -84,8 +82,7 @@ describe("history store with failing storage", () => {
     });
     expect(store.getSnapshot()).toEqual([]);
     store.upsert(entry(ID_A));
-    expect(store.getSnapshot().map((item) => item.id)).toEqual([ID_A]);
-    expect(store.getOwnerToken(ID_A)).toBe("token-aaaa");
+    expect(store.getSnapshot()).toEqual([entry(ID_A)]);
     expect(store.isPersistent()).toBe(false);
   });
 
@@ -103,7 +100,7 @@ describe("history store with failing storage", () => {
   it("works when storage is missing entirely", () => {
     const store = createHistoryStore(() => null);
     store.upsert(entry(ID_B));
-    expect(store.get(ID_B)?.topic).toBe("Topic bbbb");
+    expect(store.getSnapshot()).toEqual([entry(ID_B)]);
   });
 });
 
@@ -130,6 +127,6 @@ describe("parseHistory", () => {
   it("reads what a previous version of the store wrote", () => {
     const storage = new MemoryStorage();
     storage.setItem(HISTORY_KEY, JSON.stringify([entry(ID_A)]));
-    expect(createHistoryStore(() => storage).get(ID_A)?.owner_token).toBe("token-aaaa");
+    expect(createHistoryStore(() => storage).getSnapshot()).toEqual([entry(ID_A)]);
   });
 });

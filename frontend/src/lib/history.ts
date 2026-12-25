@@ -65,8 +65,6 @@ export interface HistoryStore {
   /** Add or update an entry (moved to the top). An existing owner token is never dropped. */
   upsert: (entry: HistoryEntry) => void;
   remove: (id: string) => void;
-  get: (id: string) => HistoryEntry | undefined;
-  getOwnerToken: (id: string) => string | null;
   /** Whether entries survive a reload (false when localStorage is unavailable). */
   isPersistent: () => boolean;
 }
@@ -123,10 +121,6 @@ export function createHistoryStore(provider: StorageProvider = browserStorage): 
       if (!entries.some((item) => item.id === id)) return;
       commit(entries.filter((item) => item.id !== id));
     },
-
-    get: (id) => entries.find((item) => item.id === id),
-
-    getOwnerToken: (id) => entries.find((item) => item.id === id)?.owner_token ?? null,
 
     isPersistent: () => persistent,
   };

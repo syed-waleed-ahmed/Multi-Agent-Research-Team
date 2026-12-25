@@ -37,10 +37,6 @@ export interface ErrorBody {
   retry_after_seconds: number | null;
 }
 
-export interface ErrorResponse {
-  error: ErrorBody;
-}
-
 export interface StageOut {
   /** research | coding | synthesis */
   stage: string;
@@ -150,16 +146,6 @@ export interface EventOut {
   message: string;
   data: Record<string, unknown>;
   timestamp: string;
-}
-
-/** Payload of the final named SSE event `end`. */
-export interface StreamEnd {
-  status: JobStatus;
-}
-
-export interface HealthOut {
-  status: string;
-  version: string;
 }
 
 export interface LimitsOut {

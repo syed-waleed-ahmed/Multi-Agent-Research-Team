@@ -118,7 +118,3 @@ export function normalizeUrl(value: string): string {
     return value.trim();
   }
 }
-
-export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
-}

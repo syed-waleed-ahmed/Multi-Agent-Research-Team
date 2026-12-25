@@ -35,7 +35,7 @@ export function useStartResearch(onStarted?: () => void): StartResearch {
         pendingKey.current = { payload, key: newIdempotencyKey() };
       }
       try {
-        const { job } = await api.createResearch(request, pendingKey.current.key);
+        const job = await api.createResearch(request, pendingKey.current.key);
         pendingKey.current = null;
         historyStore.upsert({
           id: job.id,
