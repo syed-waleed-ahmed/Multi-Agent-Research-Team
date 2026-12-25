@@ -285,6 +285,8 @@ def test_links_that_are_only_in_the_reference_list_are_not_enough():
         json.dumps({"citations": "none"}),
         json.dumps({"citations": ["1", {"id": "x", "sources": [1]}, {"id": 1, "sources": 2.5}]}),
         _answer(s99=[1], s1=[7, 0, "x", True]),
+        _answer(s1=["\u00b9", "1" * 5000]),
+        json.dumps({"citations": [{"id": "\u00b2", "sources": [1]}]}),
         RateLimitExceededError("the free quota is used up"),
         ValueError("unexpected"),
     ],
