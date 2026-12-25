@@ -21,7 +21,7 @@ test("a provider rate limit shows the retry and a clear rate-limit message", asy
   const alert = page.getByRole("alert").filter({ hasText: "AI provider rate limit reached" });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("free-tier rate limit was reached");
-  await expect(alert).toContainText("reset every minute");
+  await expect(alert).toContainText("apply per minute and per day");
 
   const timeline = page.getByRole("list", { name: "Run events" });
   await expect(timeline).toContainText("Provider rate limited; retrying in 1s");
@@ -40,6 +40,10 @@ test("cancelling an active run stops it", async ({ page }) => {
   await expect(agentCard(page, "Manager Agent")).toHaveAttribute("data-status", "pending");
   await expect(page.getByRole("alert").filter({ hasText: "This run was cancelled" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Cancel run|Cancelling/ })).toHaveCount(0);
+
+  const timeline = page.getByRole("list", { name: "Run events" });
+  await expect(timeline).toContainText("Run cancelled");
+  await expect(timeline).not.toContainText("Run failed");
 });
 
 test("the cancel button is only offered to the browser that started the run", async ({ page, browser }) => {

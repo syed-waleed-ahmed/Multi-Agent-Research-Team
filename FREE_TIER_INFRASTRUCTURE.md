@@ -137,7 +137,8 @@ When both keys are set, the engine tries Serper first and falls back to Tavily
 | Ollama / OpenAI-compatible | Self-hosted, free | Runs on your own hardware; no quota |
 
 Fallbacks are tried, per stage, only when the current provider stays
-rate-limited or unavailable after retries (`LLM_FALLBACK_PROVIDERS`).
+rate-limited or unavailable after retries, or asks for a longer wait than
+`RATE_LIMIT_MAX_WAIT_SECONDS` (`LLM_FALLBACK_PROVIDERS`).
 
 ## 4. Free open-source software
 

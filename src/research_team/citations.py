@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterator, Sequence
 from typing import Any
 
 from .exceptions import WorkflowCancelledError
@@ -51,6 +51,13 @@ _SOURCE_NUMBERS = re.compile(
     # [1], [[1]], [1, 2] and [1][2], but not the index in values[0].
     rf"|(?<![\w\[\]]){_NUMBER}(?:[ \t]?{_NUMBER})*(?![(\w\]])",
     re.DOTALL | re.MULTILINE,
+)
+_BRACKET = re.compile(_NUMBER)
+# These words need an interval after them: "on a scale of [1, 5]", "in the range [1, 5]".
+_BEFORE_INTERVAL = re.compile(
+    r"(?:\b(?:scale|range|interval)s?\s+(?:of|from)"
+    r"|\b(?:in|within|over|on|to)\s+the\s+(?:range|interval)|∈)\s*$",
+    re.I,
 )
 
 
@@ -89,32 +96,47 @@ def _own_numbers(markdown: str, sources: Sequence[SearchResult]) -> dict[int, st
     return own
 
 
+def _citations(markdown: str, known: Container[int]) -> Iterator[tuple[re.Match[str], list[int]]]:
+    """Each bracket that cites sources, with its numbers.
+
+    An interval such as ``[0, 1]`` looks the same, but one of its numbers is not ``known``
+    as a source, or the words before it ask for an interval.
+    """
+    for match in _SOURCE_NUMBERS.finditer(markdown):
+        if match.group("keep") is not None:
+            continue
+        for bracket in _BRACKET.finditer(markdown, match.start(), match.end()):
+            numbers = _numbers(bracket.group(0))
+            before = markdown[max(0, bracket.start() - 24) : bracket.start()]
+            interval = len(numbers) == 2 and _BEFORE_INTERVAL.search(before)
+            if all(number in known for number in numbers) and not interval:
+                yield bracket, numbers
+
+
 def link_source_numbers(markdown: str, sources: Sequence[SearchResult]) -> str:
     """Turn source numbers such as ``[3]`` into Markdown links to that source.
 
     ``sources`` are the run's sources in the order of their numbers. A report that
     numbers its references itself keeps its own meaning, as long as that list explains
-    every number the report uses. Brackets that name no source are left alone.
+    every source the report cites. Brackets that name no source are left alone.
     """
-    used = {
-        number
-        for match in _SOURCE_NUMBERS.finditer(markdown)
-        if match.group("keep") is None
-        for number in _numbers(match.group(0))
-    }
     urls = _own_numbers(markdown, sources)
-    if not used <= urls.keys():
-        urls = {number: source.url for number, source in enumerate(sources, start=1)}
+    by_order = {number: source.url for number, source in enumerate(sources, start=1)}
+    cited = list(_citations(markdown, urls.keys() | by_order.keys()))
+    if any(number not in urls for _, numbers in cited for number in numbers):
+        urls = by_order
 
-    def link(match: re.Match[str]) -> str:
-        numbers = _numbers(match.group(0))
-        if match.group("keep") is not None or not all(number in urls for number in numbers):
-            return match.group(0)
-        before = markdown[match.start() - 1 : match.start()]
+    parts: list[str] = []
+    end = 0
+    for bracket, numbers in cited:
+        if any(number not in urls for number in numbers):
+            continue
+        before = markdown[bracket.start() - 1 : bracket.start()]
         space = "" if not before or before.isspace() or before in "(*_|" else " "
-        return space + " ".join(f"[[{number}]]({urls[number]})" for number in numbers)
-
-    return _SOURCE_NUMBERS.sub(link, markdown)
+        links = " ".join(f"[[{number}]]({urls[number]})" for number in numbers)
+        parts += [markdown[end : bracket.start()], space, links]
+        end = bracket.end()
+    return "".join([*parts, markdown[end:]])
 
 
 def parse_json_object(answer: str) -> dict[str, Any]:

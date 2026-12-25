@@ -41,7 +41,7 @@ export function HistoryList() {
                   <>
                     <span
                       className={cn(
-                        "line-clamp-2 text-sm font-medium break-words",
+                        "line-clamp-2 text-sm font-medium wrap-break-word",
                         isActive ? "text-accent-soft-fg" : "text-fg",
                       )}
                     >

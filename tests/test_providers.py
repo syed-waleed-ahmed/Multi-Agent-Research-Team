@@ -134,11 +134,100 @@ def test_rate_limits_are_not_bound_by_max_retries():
     assert control.waits == [2.0, 4.0, 8.0]
 
 
+def _rate_limited_with(*hints: str | None):
+    """A call that is rate limited once per hint and then works."""
+    left = list(hints)
+
+    def call():
+        if left:
+            raise RateLimited(retry_after=left.pop(0))
+        return "ok"
+
+    return call
+
+
+@pytest.mark.parametrize("hint", ["61", "864", "10800"])
+def test_a_wait_longer_than_the_budget_is_never_started(hint):
+    control, events = FakeControl(), []
+    guard = _guard(control, events, rate_limit_budget=60)
+
+    with pytest.raises(RateLimitExceededError):
+        guard.run(_rate_limited_with(hint))
+
+    assert control.waits == []
+    assert guard.calls == 1
+    assert [e.type for e in events] == [EventType.LLM_CALL]  # no retry is announced
+
+
+def test_a_wait_that_just_fits_the_budget_is_waited_out():
+    control = FakeControl()
+    guard = _guard(control, rate_limit_budget=60)
+
+    assert guard.run(_rate_limited_with("60")) == "ok"
+    assert control.waits == [60.0]
+
+
+def test_a_wait_is_compared_with_what_is_left_of_the_budget():
+    control = FakeControl()
+    guard = _guard(control, rate_limit_budget=180)
+
+    with pytest.raises(RateLimitExceededError):
+        guard.run(_rate_limited_with("50", "150"))  # 150s would fit a fresh budget
+
+    assert control.waits == [50.0]
+
+
+def test_a_larger_budget_allows_a_wait_above_the_cap_of_one_pause():
+    control = FakeControl()
+    guard = _guard(control, rate_limit_budget=180)
+
+    assert guard.run(_rate_limited_with("90", "30")) == "ok"
+    assert control.waits == [60.0, 30.0]
+
+
+@pytest.mark.parametrize(
+    ("hint", "wait"),
+    [
+        ("61", "about 2 minutes"),
+        ("864", "about 15 minutes"),
+        ("3600", "about 60 minutes"),
+        ("7300", "about 3 hours"),
+    ],
+)
+def test_the_message_names_the_wait_the_provider_asks_for(hint, wait):
+    with pytest.raises(RateLimitExceededError) as exc:
+        _guard().run(_rate_limited_with(hint))
+    assert f"asks for a wait of {wait}." in exc.value.public_message
+
+
+def test_a_used_up_budget_names_a_short_wait_too():
+    with pytest.raises(RateLimitExceededError) as exc:
+        _guard(rate_limit_budget=10).run(_rate_limited_with("9", "7.66"))
+    assert "asks for a wait of about a minute." in exc.value.public_message
+
+
+def test_without_a_hint_the_message_promises_no_time():
+    with pytest.raises(RateLimitExceededError) as exc:
+        _guard(rate_limit_budget=0).run(_rate_limited_with(None))
+    assert "rate limit was reached" in exc.value.public_message
+    assert "minute" not in exc.value.public_message
+
+
+def test_a_retry_after_header_that_is_no_real_number_is_ignored():
+    control = FakeControl()
+    guard = _guard(control)
+    assert guard.run(_rate_limited_with("inf", "nan", "soon")) == "ok"
+    assert control.waits == [2.0, 4.0, 8.0]  # the usual backoff
+
+
 @pytest.mark.parametrize(
     ("message", "expected"),
     [
         ("Rate limit reached. Please try again in 7.66s. Visit ...", 7.66),
         ("Please try again in 1m2.5s.", 62.5),
+        ("Please try again in 14m24s.", 864),
+        ("Please try again in 1h12m3.5s.", 4323.5),
+        ("Please try again in 2h0m0s.", 7200),
         ("please TRY AGAIN IN 520ms", 0.52),
         ("rate limited", None),
     ],

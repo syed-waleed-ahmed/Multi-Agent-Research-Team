@@ -232,8 +232,12 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
         detail: duration !== null && !event.message.includes(" in ") ? `Took ${duration}s` : null,
       };
     }
-    case "stage_failed":
-      return { kind: "stage_failed", tone: "danger", title: event.message || "Stage stopped", detail: null };
+    case "stage_failed": {
+      const title = event.message || "Stage stopped";
+      return data.error_type === "WorkflowCancelledError"
+        ? { kind: "cancelled", tone: "neutral", title, detail: null }
+        : { kind: "stage_failed", tone: "danger", title, detail: null };
+    }
     case "llm_call":
       return { kind: "llm", tone: "neutral", title: "Model request sent", detail: null };
     case "search": {

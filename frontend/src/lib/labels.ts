@@ -117,7 +117,7 @@ export function describeApiError(error: ApiError): ErrorPresentation {
 const JOB_ERROR_INFO: Record<string, { title: string; hint: string | null }> = {
   rate_limited: {
     title: "AI provider rate limit reached",
-    hint: "Free-tier model quotas are shared by everyone using this instance and reset every minute.",
+    hint: "Free-tier model quotas are shared by everyone using this instance and apply per minute and per day.",
   },
   provider_unavailable: {
     title: "AI provider unavailable",

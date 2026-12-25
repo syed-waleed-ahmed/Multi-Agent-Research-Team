@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -222,6 +223,40 @@ def test_cancel_queued_job_never_runs():
         gate.set()
         wait_for_status(client, first["id"], {"succeeded"})
         assert len(runner.calls) == 1
+
+
+def _events(client, job_id: str) -> list[dict]:
+    stream = client.get(f"/api/v1/research/{job_id}/events").text
+    data = [json.loads(line[5:]) for line in stream.splitlines() if line.startswith("data:")]
+    return [event for event in data if "type" in event]
+
+
+def test_a_cancelled_run_ends_with_run_cancelled():
+    with TestClient(make_app(FakeRunner(gate=threading.Event()))) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"running"})
+        client.post(
+            f"/api/v1/research/{job['id']}/cancel", headers={"X-Owner-Token": job["owner_token"]}
+        )
+        wait_for_status(client, job["id"], {"cancelled"})
+        events = _events(client, job["id"])
+
+    assert events[-1]["type"] == "run_cancelled"
+    assert events[-1]["message"] == "The research run was cancelled."
+    assert events[-1]["data"] == {"code": "cancelled"}
+    assert "run_failed" not in [event["type"] for event in events]
+
+
+def test_a_run_past_its_time_limit_ends_with_run_failed():
+    runner = FakeRunner(gate=threading.Event())
+    with TestClient(make_app(runner, job_timeout_seconds=1)) as client:
+        job = _create(client).json()
+        final = wait_for_status(client, job["id"], {"failed"})
+        events = _events(client, job["id"])
+
+    assert final["error"]["code"] == "timeout"
+    assert events[-1]["type"] == "run_failed"
+    assert events[-1]["data"] == {"code": "timeout"}
 
 
 # --------------------------------------------------------------------------- #

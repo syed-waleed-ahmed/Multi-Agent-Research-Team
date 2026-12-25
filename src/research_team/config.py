@@ -80,7 +80,7 @@ class AppConfig:
     #: Retries for a *single* failed LLM call (never the whole pipeline).
     max_retries: int = DEFAULT_MAX_RETRIES
     #: Seconds one request may spend waiting out provider rate limits (free-tier
-    #: token-per-minute windows reset within a minute).
+    #: token-per-minute windows reset within a minute). A longer wait is not started.
     rate_limit_max_wait: int = DEFAULT_RATE_LIMIT_MAX_WAIT
     # Optional operational guard rails for larger / long-running deployments.
     max_rpm: int | None = None

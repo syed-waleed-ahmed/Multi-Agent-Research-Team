@@ -169,6 +169,8 @@ class JobManager:
         self._controls: dict[str, RunControl] = {}
         #: Job ids handed to the executor and not finished yet (prevents duplicates).
         self._submitted: set[str] = set()
+        #: Running jobs that the shutdown stopped, not their visitor.
+        self._interrupted: set[str] = set()
         self._lock = threading.Lock()
         #: Serialises quota checks + inserts so concurrent requests cannot overshoot limits.
         self.create_lock = threading.Lock()
@@ -211,8 +213,9 @@ class JobManager:
                     break
             time.sleep(0.25)
         with self._lock:
-            controls = list(self._controls.values())
-        for control in controls:
+            controls = {key: c for key, c in self._controls.items() if not c.cancelled}
+            self._interrupted.update(controls)
+        for control in controls.values():
             control.cancel()
         self._executor.shutdown(wait=False, cancel_futures=True)
         workers = [
@@ -323,16 +326,16 @@ class JobManager:
             log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
         except BaseException as exc:  # noqa: BLE001 - every failure must be recorded
             status, code, message = _error_for(exc)
-            if code == "cancelled" and self._stopping.is_set():
-                # Stopped by a server shutdown, not by the user.
+            if code == "cancelled" and job_id in self._interrupted:
                 status, code = JobStatus.FAILED, "interrupted"
                 message = "The server restarted while this job was running. Please retry."
             if code in {"internal_error", "workflow_error", "invalid_request"}:
                 log.exception("Job %s failed (%s)", job_id, code)
             else:
                 log.warning("Job %s ended: %s (%s)", job_id, code, exc)
+            event = "run_cancelled" if status is JobStatus.CANCELLED else "run_failed"
             with self.db.session() as session:
-                repo.add_event(session, job_id, "run_failed", None, message, {"code": code})
+                repo.add_event(session, job_id, event, None, message, {"code": code})
                 repo.finish_job(session, job_id, status, error_code=code, error_message=message)
             if not isinstance(exc, Exception):
                 raise

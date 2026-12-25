@@ -51,13 +51,13 @@ export function SourcesList({ sources, citedUrls, queries }: SourcesListProps) {
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
-                        className="print-url min-w-0 leading-6 font-semibold break-words text-fg underline decoration-accent-solid decoration-2 underline-offset-[3px] hover:bg-accent-soft"
+                        className="print-url min-w-0 leading-6 font-semibold wrap-break-word text-fg underline decoration-accent-solid decoration-2 underline-offset-[3px] hover:bg-accent-soft"
                       >
                         {source.title || domain || source.url}
                         <span className="sr-only"> (opens in a new tab)</span>
                       </a>
                     ) : (
-                      <span className="leading-6 font-semibold break-words">{source.title || source.url}</span>
+                      <span className="leading-6 font-semibold wrap-break-word">{source.title || source.url}</span>
                     )}
                     {isCited && (
                       <span className="inline-flex items-center gap-1 text-sm font-semibold text-success">
@@ -68,14 +68,14 @@ export function SourcesList({ sources, citedUrls, queries }: SourcesListProps) {
                   </div>
                   {facts.length > 0 && <p className="mt-0.5 text-sm text-fg-subtle">{facts.join(", ")}</p>}
                   {source.snippet && (
-                    <p className="mt-2 font-serif text-[0.9375rem] leading-relaxed break-words text-fg-muted">
+                    <p className="mt-2 font-serif text-[0.9375rem] leading-relaxed wrap-break-word text-fg-muted">
                       {source.snippet}
                     </p>
                   )}
                   {source.query && (
                     <p className="mt-2 inline-flex max-w-full items-center gap-1.5 text-sm text-fg-subtle">
                       <Search aria-hidden="true" className="size-3.5 shrink-0" />
-                      <span className="break-words">Found by the query “{source.query}”</span>
+                      <span className="wrap-break-word">Found by the query “{source.query}”</span>
                     </p>
                   )}
                 </div>
@@ -92,7 +92,7 @@ export function SourcesList({ sources, citedUrls, queries }: SourcesListProps) {
             {queries.map((query, index) => (
               <li key={`${query}-${index}`} className="max-w-full">
                 <Badge className="max-w-full font-medium">
-                  <span className="break-words">{query}</span>
+                  <span className="wrap-break-word">{query}</span>
                 </Badge>
               </li>
             ))}

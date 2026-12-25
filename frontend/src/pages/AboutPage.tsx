@@ -120,8 +120,8 @@ function LimitsList({ limits, persistence }: { limits: LimitsOut | null; persist
           : "A limited number of runs execute at a time; others wait in a short queue, and each run has a time limit."}
       </li>
       <li>
-        The language-model provider's free tier has its own per-minute token limits. At busy times a run can stop with a
-        rate-limit error — waiting a minute and trying again usually works.
+        The language-model provider's free tier has its own limits per minute and per day. When one is used up, a run can
+        stop with a rate-limit error; it names the wait if the provider gives one.
       </li>
       <li>
         Free hosting instances sleep when idle. The first request after a pause can take up to a minute while the server

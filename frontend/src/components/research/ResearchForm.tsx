@@ -52,7 +52,7 @@ function OptionCard<T extends string>({ name, value, checked, onSelect, title, d
     <label
       className={cn(
         "relative flex cursor-pointer flex-col gap-1 rounded-md border py-3 pr-3 pl-9 text-sm transition-colors",
-        "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+        "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
         checked ? "border-accent-line bg-accent-soft" : "border-line-strong bg-surface hover:bg-surface-muted",
       )}
     >

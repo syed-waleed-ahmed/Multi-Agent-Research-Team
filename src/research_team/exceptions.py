@@ -56,9 +56,7 @@ class RateLimitExceededError(WorkflowError):
     lower the token budget) or apply a backoff-and-retry policy.
     """
 
-    public_message = (
-        "The AI provider's free-tier rate limit was reached. Please wait a minute and try again."
-    )
+    public_message = "The AI provider's free-tier rate limit was reached. Please try again later."
 
 
 class ProviderUnavailableError(WorkflowError):

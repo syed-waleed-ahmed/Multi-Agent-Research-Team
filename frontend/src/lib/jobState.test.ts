@@ -130,6 +130,19 @@ describe("buildTimeline", () => {
     expect(items[5]).toMatchObject({ tone: "danger", detail: "The AI provider's free-tier rate limit was reached." });
   });
 
+  it("does not show a cancelled run as a failure", () => {
+    const items = buildTimeline([
+      event(1, "stage_failed", { error_type: "WorkflowCancelledError" }),
+      event(2, "run_cancelled", { code: "cancelled" }, null),
+      event(3, "stage_failed", { error_type: "WorkflowTimeoutError" }),
+    ]);
+    expect(items.map((item) => [item.kind, item.tone])).toEqual([
+      ["cancelled", "neutral"],
+      ["cancelled", "neutral"],
+      ["stage_failed", "danger"],
+    ]);
+  });
+
   it("folds consecutive model requests of the same stage", () => {
     const items = buildTimeline([
       event(1, "llm_call"),

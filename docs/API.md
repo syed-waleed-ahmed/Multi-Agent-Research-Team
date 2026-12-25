@@ -96,6 +96,8 @@ data: {"status": "succeeded"}
 * Event `type`s: `queued`, `run_started`, `stage_started`, `stage_completed`,
   `stage_failed`, `llm_call`, `search`, `retry`, `provider_fallback`,
   `run_completed`, `run_failed`, `run_cancelled`.
+* A cancelled job ends with `run_cancelled`, whether it was queued or running; a job
+  that exceeds its time limit ends with `run_failed`.
 * Resume with `Last-Event-ID` (browsers do this automatically) or `?after=<id>`.
 * The stream ends with a named `end` event once the job is terminal; a comment
   heartbeat is sent every 15 s.

@@ -155,7 +155,9 @@ request still waits for the API to wake up.
   request waits out rate limits for up to `RATE_LIMIT_MAX_WAIT_SECONDS` (using
   the provider's own retry hint), then the stage continues on the next entry of
   `LLM_FALLBACK_PROVIDERS` (the blueprint uses `groq:openai/gpt-oss-20b`, which
-  has its own free budget).
+  has its own free budget). If the provider asks for a longer wait than that, as
+  after a used-up daily quota, the stage moves on at once; without a fallback the
+  run fails and the message names the wait.
 * **Retention.** Finished jobs are deleted after `JOB_RETENTION_DAYS` (default 7).
 * **Logs.** Structured application logs go to stderr (visible in Render's
   log stream). Client IPs are never logged or stored — only salted hashes.
