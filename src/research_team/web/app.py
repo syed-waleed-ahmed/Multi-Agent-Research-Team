@@ -27,7 +27,7 @@ from ..logging_config import configure_logging, get_logger
 from .db import Database
 from .health import ProviderHealth
 from .jobs import JobManager, Runner
-from .middleware import SecurityMiddleware, request_id_var
+from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
 from .routes import ApiError, WebState, health_router, router
 from .settings import WebSettings
@@ -43,22 +43,6 @@ over Server-Sent Events, and download the final Markdown report.
 All limits are enforced per client IP and globally to protect shared free-tier
 quotas; see `GET /api/v1/meta` for the active values.
 """
-
-
-def _error(status: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
-    headers = {"Retry-After": str(retry_after)} if retry_after else None
-    return JSONResponse(
-        status_code=status,
-        content={
-            "error": {
-                "code": code,
-                "message": message,
-                "request_id": request_id_var.get(),
-                "retry_after_seconds": retry_after,
-            }
-        },
-        headers=headers,
-    )
 
 
 def _load_engine_config() -> tuple[AppConfig | None, str | None]:
@@ -176,24 +160,21 @@ def create_app(
     # --- error handling: stable envelopes, never leak internals --------------
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return _error(exc.status, exc.code, exc.message, exc.retry_after)
+        return error_response(exc.status, exc.code, exc.message, exc.retry_after)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         first = exc.errors()[0] if exc.errors() else {}
         field = ".".join(str(part) for part in first.get("loc", ())[1:]) or "request"
-        return _error(422, "invalid_request", f"Invalid {field}: {first.get('msg', 'invalid')}")
+        return error_response(
+            422, "invalid_request", f"Invalid {field}: {first.get('msg', 'invalid')}"
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         codes = {404: "not_found", 405: "method_not_allowed", 413: "payload_too_large"}
         code = codes.get(exc.status_code, "http_error")
-        return _error(exc.status_code, code, str(exc.detail))
-
-    @app.exception_handler(Exception)
-    async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
-        log.exception("Unhandled error (request %s)", request_id_var.get())
-        return _error(500, "internal_error", "An unexpected server error occurred.")
+        return error_response(exc.status_code, code, str(exc.detail))
 
     app.include_router(health_router)
     app.include_router(router)
@@ -235,7 +216,7 @@ def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:
     @app.get("/{path:path}", include_in_schema=False)
     def _spa(path: str) -> Response:
         if path.startswith("api/") or path == "api":
-            return _error(404, "not_found", "Not found.")
+            return error_response(404, "not_found", "Not found.")
         candidate = (root / path).resolve()
         # Path traversal guard: only files inside the build directory are served.
         if path and candidate.is_file() and candidate.is_relative_to(root):

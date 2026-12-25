@@ -352,6 +352,40 @@ def test_body_size_limit_without_a_declared_length(client):
     assert response.json()["error"]["code"] == "payload_too_large"
 
 
+def _assert_common_headers(response, request_id: str) -> None:
+    assert response.headers.get_list("x-request-id") == [request_id]
+    assert response.json()["error"]["request_id"] == request_id
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+
+
+def test_answers_of_the_middleware_have_the_common_headers():
+    request_id = {"X-Request-ID": "abc12345"}
+    with TestClient(make_app(api_requests_per_ip_per_minute=1)) as client:
+        client.get("/api/v1/meta")
+        limited = client.get("/api/v1/meta", headers=request_id)
+        large = client.post("/api/v1/research", content=b"x" * 20_000, headers=request_id)
+
+    assert (limited.status_code, large.status_code) == (429, 413)
+    assert int(limited.headers["retry-after"]) >= 1
+    _assert_common_headers(limited, "abc12345")
+    _assert_common_headers(large, "abc12345")
+
+
+def test_an_unexpected_error_can_be_traced_by_its_request_id(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("internal detail")
+
+    monkeypatch.setattr("research_team.web.repository.count_created", broken)
+    with TestClient(make_app(), raise_server_exceptions=False) as client:
+        response = client.get("/api/v1/usage", headers={"X-Request-ID": "abc12345"})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+    assert "internal detail" not in response.text
+    _assert_common_headers(response, "abc12345")
+
+
 def test_idempotency_key_returns_same_job(client):
     first = _create(client, **{"Idempotency-Key": "key-12345678"})
     second = _create(

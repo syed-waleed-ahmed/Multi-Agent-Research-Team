@@ -72,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the request with an error, and each one took a place of that visitor's open streams until the server restarted.
 - A request body over the size limit that is sent without a `Content-Length` is answered with `413`
   (`payload_too_large`). It got a `400` about a body that could not be parsed.
+- Every answer of the web app carries the request ID and the security headers, as documented. They were missing
+  when a request was refused (`413`, `429`) and after an unexpected error (`500`), whose message then named no
+  request ID to look up in the log.
 
 ## [2.1.3] - 2026-12-22
 
