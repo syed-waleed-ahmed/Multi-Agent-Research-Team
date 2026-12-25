@@ -149,6 +149,27 @@ def test_sse_stream_replays_events_and_ends(client):
     assert "event: end" in resumed
 
 
+@pytest.mark.parametrize("last_id", ["1.5", "9" * 30, "9" * 5000])
+def test_a_last_event_id_that_is_no_event_does_no_harm(last_id):
+    with TestClient(make_app(max_event_streams_per_ip=1)) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        url = f"/api/v1/research/{job['id']}/events"
+
+        for _ in range(2):  # the second one shows that the first gave its place back
+            response = client.get(url, headers={"Last-Event-ID": last_id})
+            assert response.status_code == 200
+            assert "event: end" in response.text
+
+
+def test_a_stream_after_an_id_beyond_any_event_just_ends(client):
+    job = _create(client).json()
+    wait_for_status(client, job["id"], {"succeeded"})
+    stream = client.get(f"/api/v1/research/{job['id']}/events?after={10**30}")
+    assert "id: " not in stream.text
+    assert "event: end" in stream.text
+
+
 def test_downloads(client):
     job = _create(client).json()
     wait_for_status(client, job["id"], {"succeeded"})

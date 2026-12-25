@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log took the brackets for formatting.
 - After a crash of the server, the activity log of a run that it interrupted ends with `run_failed`, like that of
   any other failed run. Only the run's status said so.
+- A progress stream with an impossible `Last-Event-ID` or `after` value starts normally. A very long number ended
+  the request with an error, and each one took a place of that visitor's open streams until the server restarted.
 
 ## [2.1.3] - 2026-12-22
 

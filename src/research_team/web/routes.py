@@ -78,6 +78,8 @@ _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
 _SSE_POLL_SECONDS = 1.0
 _SSE_HEARTBEAT_SECONDS = 15.0
+#: Largest id that fits the integer key of the event table.
+_MAX_EVENT_ID = 2**31 - 1
 
 
 class ApiError(Exception):
@@ -204,6 +206,13 @@ def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]
         if job is None:
             raise ApiError(404, "not_found", "Research job not found.")
         return job, _job_out(session, job)
+
+
+def _resume_after(after: int, last_event_id: str | None) -> int:
+    """The event id a stream continues after; a ``Last-Event-ID`` that is no id is ignored."""
+    if last_event_id and last_event_id.isdecimal() and len(last_event_id) <= 10:
+        after = max(after, int(last_event_id))
+    return min(after, _MAX_EVENT_ID)
 
 
 def _slug(text: str) -> str:
@@ -586,12 +595,10 @@ async def stream_events(
 ) -> StreamingResponse:
     state = _state(request)
     await run_in_threadpool(_load_job, state, job_id)  # 404 for unknown jobs
+    cursor = _resume_after(after, last_event_id)
     client = _client_hash(request, state)
     if not state.streams.acquire(client):
         raise ApiError(429, "too_many_streams", "Too many open progress streams.", retry_after=30)
-    cursor = after
-    if last_event_id and last_event_id.isdigit():
-        cursor = max(cursor, int(last_event_id))
 
     def fetch(after_id: int) -> tuple[list[EventOut], str]:
         with state.db.session() as session:
