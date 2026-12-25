@@ -11,6 +11,8 @@ upstream bugs so the rest of the codebase stays clean. Every shim is:
 
 from __future__ import annotations
 
+from typing import Any
+
 from .logging_config import get_logger
 
 log = get_logger("compat")
@@ -54,7 +56,7 @@ def patch_litellm_cache_breakpoint() -> bool:
         log.debug("cache_breakpoint shim skipped: method not found")
         return False
 
-    def _stripped(self, messages):  # type: ignore[no-untyped-def]
+    def _stripped(self: Any, messages: Any) -> list[Any]:
         formatted = original(self, messages)
         cleaned = []
         for message in formatted:
@@ -63,7 +65,7 @@ def patch_litellm_cache_breakpoint() -> bool:
             cleaned.append(message)
         return cleaned
 
-    LLM._format_messages_for_provider = _stripped  # type: ignore[method-assign]
+    LLM._format_messages_for_provider = _stripped
     setattr(LLM, _CACHE_BREAKPOINT_FLAG, True)
     log.debug("Applied CrewAI/LiteLLM cache_breakpoint compatibility shim")
     return True

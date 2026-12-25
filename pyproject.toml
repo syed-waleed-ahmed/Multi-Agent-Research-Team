@@ -82,7 +82,7 @@ include-package-data = true
 version = { attr = "research_team.__version__" }
 
 [tool.setuptools.package-data]
-research_team = ["py.typed", "web/migrations/*.mako", "web/migrations/*.ini"]
+research_team = ["py.typed", "web/migrations/*.mako"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -110,7 +110,8 @@ python_version = "3.10"
 files = ["src", "evals"]
 mypy_path = "src"
 ignore_missing_imports = true
-warn_unused_ignores = false
+warn_unused_ignores = true
+disallow_untyped_defs = true
 warn_redundant_casts = true
 no_implicit_optional = true
 # We type-check our own code only (see files above). Some heavy third-party

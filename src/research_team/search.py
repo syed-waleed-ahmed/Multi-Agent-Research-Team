@@ -378,7 +378,7 @@ def build_search_tool(
     class _SearchInput(BaseModel):
         query: str = Field(..., description="A concise web search query.")
 
-    class WebSearchTool(BaseTool):  # type: ignore[misc]
+    class WebSearchTool(BaseTool):
         name: str = "web_search"
         description: str = (
             "Search the web for up-to-date information. Input: a short search query. "

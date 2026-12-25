@@ -310,7 +310,7 @@ class CallGuard:
             )
             try:
                 return call()
-            except self._fatal as exc:  # type: ignore[misc]
+            except self._fatal as exc:
                 # Not retryable: bad key, unknown model, or no access. Surface a clear
                 # error; the engine may still switch to a fallback provider.
                 raise ProviderUnavailableError(
@@ -320,7 +320,7 @@ class CallGuard:
                         "model). The server operator needs to update its configuration."
                     ),
                 ) from exc
-            except self._transient as exc:  # type: ignore[misc]
+            except self._transient as exc:
                 attempt += 1
                 is_rate_limit = self._rate_limit is not None and isinstance(exc, self._rate_limit)
                 delay = self.delay_for(attempt, exc)
@@ -380,7 +380,7 @@ def _guarded_llm_class() -> type[LLM]:
     from crewai import LLM
     from pydantic import PrivateAttr
 
-    class GuardedLLM(LLM):  # type: ignore[misc, valid-type]
+    class GuardedLLM(LLM):
         _guard: CallGuard | None = PrivateAttr(default=None)
 
         def call(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
