@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An interval in a report, such as `[0, 1]`, no longer sends the citations to the wrong sources. It counted as a
   citation of source 0, so the report's own reference list was ignored. `on a scale of [1, 5]` does not become two
   source links either, and a citation right after an interval keeps its link.
+- A run that the visitor cancels while an agent works ends with the event `run_cancelled` instead of `run_failed`,
+  and the activity log no longer shows it as a failure. A run cancelled just before a server restart is recorded as
+  cancelled, not as interrupted.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.
 

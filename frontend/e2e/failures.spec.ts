@@ -40,6 +40,10 @@ test("cancelling an active run stops it", async ({ page }) => {
   await expect(agentCard(page, "Manager Agent")).toHaveAttribute("data-status", "pending");
   await expect(page.getByRole("alert").filter({ hasText: "This run was cancelled" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Cancel run|Cancelling/ })).toHaveCount(0);
+
+  const timeline = page.getByRole("list", { name: "Run events" });
+  await expect(timeline).toContainText("Run cancelled");
+  await expect(timeline).not.toContainText("Run failed");
 });
 
 test("the cancel button is only offered to the browser that started the run", async ({ page, browser }) => {

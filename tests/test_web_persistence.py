@@ -272,6 +272,33 @@ def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
         stored = repo.get_job(session, job["id"])
         assert stored.status == "failed"
         assert stored.error_code == "interrupted"
+        last = repo.list_events(session, job["id"])[-1]
+        # Nobody cancelled it, so the log must not say so.
+        assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
+    db.dispose()
+
+
+def test_a_run_cancelled_just_before_a_shutdown_stays_cancelled(tmp_path):
+    import threading
+
+    def until_shutdown():  # an agent step that ends after the server began to stop
+        deadline = time.monotonic() + 5
+        while client.app.state.web.jobs.healthy and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    url = f"sqlite:///{tmp_path / 'cancelled.db'}"
+    runner = FakeRunner(gate=threading.Event(), on_call=until_shutdown)
+    client = TestClient(make_app(runner, database_url=url))
+    with client:
+        job = client.post("/api/v1/research", json={"topic": "cancelled topic"}).json()
+        wait_for_status(client, job["id"], {"running"})
+        client.post(
+            f"/api/v1/research/{job['id']}/cancel", headers={"X-Owner-Token": job["owner_token"]}
+        )
+    db = Database(url)
+    with db.session() as session:
+        assert repo.get_job(session, job["id"]).status == "cancelled"
+        assert repo.list_events(session, job["id"])[-1].type == "run_cancelled"
     db.dispose()
 
 
