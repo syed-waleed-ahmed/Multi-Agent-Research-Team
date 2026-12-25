@@ -75,6 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every answer of the web app carries the request ID and the security headers, as documented. They were missing
   when a request was refused (`413`, `429`) and after an unexpected error (`500`), whose message then named no
   request ID to look up in the log.
+- The web app no longer answers every page with an error when `FRONTEND_DIST` names a folder without a built
+  frontend. It looks at the usual places next, and without a build it says so at `/`.
 
 ## [2.1.3] - 2026-12-22
 

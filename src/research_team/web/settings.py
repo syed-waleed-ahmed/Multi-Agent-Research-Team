@@ -21,16 +21,16 @@ _PACKAGE_DIR = Path(__file__).resolve().parent
 _HEADER_NAME = re.compile(r"^[a-z0-9-]{1,64}$")
 
 
-def _default_static_dir() -> Path | None:
-    """Locate the built frontend (``frontend/dist``) in a source checkout or image."""
-    for candidate in (
-        Path(os.getenv("FRONTEND_DIST", "")) if os.getenv("FRONTEND_DIST") else None,
+def _find_static_dir() -> Path | None:
+    """The built frontend: ``FRONTEND_DIST``, else ``frontend/dist`` of a source checkout."""
+    configured = os.getenv("FRONTEND_DIST", "").strip()
+    candidates = [
         _PACKAGE_DIR.parents[2] / "frontend" / "dist",
         Path.cwd() / "frontend" / "dist",
-    ):
-        if candidate is not None and (candidate / "index.html").is_file():
-            return candidate
-    return None
+    ]
+    if configured:
+        candidates.insert(0, Path(configured))
+    return next((path for path in candidates if (path / "index.html").is_file()), None)
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,6 @@ class WebSettings:
             """The value of a variable, or the default of the field it is named after."""
             return parse_int(env(name), getattr(cls, name.lower()), name)
 
-        static = env("FRONTEND_DIST", "").strip()
         return cls(
             database_url=env("DATABASE_URL", "").strip() or cls.database_url,
             cors_origins=parse_csv(env("CORS_ORIGINS")),
@@ -144,5 +143,5 @@ class WebSettings:
             ip_hash_salt=env("IP_HASH_SALT", "").strip() or secrets.token_hex(16),
             allowed_models=parse_csv(env("ALLOWED_MODELS")),
             enable_api_docs=parse_bool(env("ENABLE_API_DOCS"), cls.enable_api_docs),
-            static_dir=Path(static) if static else _default_static_dir(),
+            static_dir=_find_static_dir(),
         )

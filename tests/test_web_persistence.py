@@ -266,6 +266,14 @@ def test_web_settings_from_env(monkeypatch):
     assert settings.job_timeout_seconds == WebSettings().job_timeout_seconds
 
 
+def test_a_frontend_folder_without_a_build_is_not_served(monkeypatch, tmp_path):
+    monkeypatch.setenv("FRONTEND_DIST", str(tmp_path))
+    assert WebSettings.from_env().static_dir != tmp_path
+
+    (tmp_path / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    assert WebSettings.from_env().static_dir == tmp_path
+
+
 def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
     import threading
 
