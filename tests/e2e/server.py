@@ -65,7 +65,7 @@ def _report(topic: str) -> str:
     )
 
 
-def fake_runner(topic, config, options, *, on_progress, control, max_report_chars):  # noqa: ANN001
+def fake_runner(topic, config, options, *, on_progress, control, max_report_chars):
     delay = 2.5 if "[slow]" in topic else 0.4
     started = time.perf_counter()
     on_progress(

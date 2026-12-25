@@ -21,6 +21,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from .exceptions import ConfigError
+from .logging_config import LOG_LEVELS
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing heavy deps
     from crewai import LLM
@@ -52,8 +53,6 @@ DEFAULT_LOG_LEVEL = "INFO"
 SUPPORTED_PROVIDERS = ("groq", "gemini", "openrouter", "openai_compatible", "ollama")
 #: Web-search providers, tried in this order when several keys are configured.
 SUPPORTED_SEARCH_PROVIDERS = ("serper", "tavily")
-
-_VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
 # Guard rails so that misconfiguration is caught before an API call is ever made.
 _MAX_TEMPERATURE = 2.0
@@ -162,8 +161,8 @@ class AppConfig:
             errors.append("WORKFLOW_TIMEOUT must be a positive integer when set.")
         if self.reasoning_effort not in {"low", "medium", "high"}:
             errors.append("REASONING_EFFORT must be low, medium or high.")
-        if self.log_level.strip().upper() not in _VALID_LOG_LEVELS:
-            errors.append(f"LOG_LEVEL must be one of {', '.join(sorted(_VALID_LOG_LEVELS))}.")
+        if self.log_level.strip().upper() not in LOG_LEVELS:
+            errors.append(f"LOG_LEVEL must be one of {', '.join(sorted(LOG_LEVELS))}.")
         if errors:
             raise ConfigError(" ".join(errors))
 

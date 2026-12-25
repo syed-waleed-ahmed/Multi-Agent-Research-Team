@@ -321,7 +321,7 @@ class JobManager:
                 repo.save_result(session, job_id, result_payload(result))
                 repo.finish_job(session, job_id, JobStatus.SUCCEEDED)
             log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
-        except BaseException as exc:  # noqa: BLE001 - every failure must be recorded
+        except BaseException as exc:  # every failure must be recorded
             status, code, message = _error_for(exc)
             if code == "cancelled" and job_id in self._interrupted:
                 status, code = JobStatus.FAILED, "interrupted"
