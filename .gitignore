@@ -8,15 +8,12 @@ build/
 dist/
 *.egg
 *.egg-info/
-pip-wheel-metadata/
 
 # Test / coverage / type-check caches
 .pytest_cache/
 .mypy_cache/
 .dmypy.json
 .ruff_cache/
-.tox/
-.nox/
 .coverage
 .coverage.*
 coverage.xml
@@ -57,26 +54,11 @@ desktop.ini
 # Application output
 reports/
 
-# CrewAI runtime artifacts
-**/outputs/
-**/.crew_cache/
-
 # A local code-graph tool's output, regenerable and unused by the project.
 graphify-out/
 
-# Jupyter
-.ipynb_checkpoints/
-
 # Web app local data (SQLite database)
 data/
-
-# Frontend build and test artifacts
-frontend/node_modules/
-frontend/dist/
-frontend/test-results/
-frontend/playwright-report/
-frontend/blob-report/
-frontend/playwright/.cache/
 
 # Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
 *.pem
@@ -85,8 +67,3 @@ frontend/playwright/.cache/
 *.pfx
 id_rsa*
 id_ed25519*
-
-# Node dependencies and build output
-node_modules/
-*.tsbuildinfo
-coverage/

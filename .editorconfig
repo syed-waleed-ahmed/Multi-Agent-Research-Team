@@ -13,7 +13,7 @@ indent_size = 4
 [*.{md,markdown}]
 trim_trailing_whitespace = false
 
-[*.{yml,yaml,toml,json}]
+[*.{yml,yaml,toml,json,ts,tsx,js,css,html}]
 indent_size = 2
 
 [Makefile]
