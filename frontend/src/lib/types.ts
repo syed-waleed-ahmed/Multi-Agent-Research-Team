@@ -19,6 +19,9 @@ export const STAGE_ORDER: readonly StageName[] = ["research", "coding", "synthes
 // --------------------------------------------------------------------------
 // Requests
 // --------------------------------------------------------------------------
+/** Shortest topic the API accepts; the longest one is a setting of the server (`LimitsOut`). */
+export const MIN_TOPIC_CHARS = 3;
+
 export interface ResearchCreate {
   topic: string;
   instructions?: string | null;

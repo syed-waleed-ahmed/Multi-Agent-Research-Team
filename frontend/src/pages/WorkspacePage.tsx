@@ -11,6 +11,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useStartResearch } from "../hooks/useStartResearch";
 import { useUsage } from "../hooks/useUsage";
 import { cn } from "../lib/cn";
+import { MIN_TOPIC_CHARS } from "../lib/types";
 
 interface WorkspaceLocationState {
   topic?: unknown;
@@ -26,7 +27,7 @@ function NewResearch({ refreshUsage, usage }: { refreshUsage: () => void; usage:
 
   const state = (location.state ?? null) as WorkspaceLocationState | null;
   const topic = typeof state?.topic === "string" ? state.topic : "";
-  const autoStart = state?.autoStart === true && topic.trim().length >= 3;
+  const autoStart = state?.autoStart === true && topic.trim().length >= MIN_TOPIC_CHARS;
 
   // "Start research" on the landing page submits immediately with the default options.
   const started = useRef(false);

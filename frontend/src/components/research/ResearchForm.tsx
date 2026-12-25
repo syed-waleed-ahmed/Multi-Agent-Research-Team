@@ -3,7 +3,7 @@ import type { StartResearch } from "../../hooks/useStartResearch";
 import { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { DEPTH_INFO, REPORT_STYLE_INFO } from "../../lib/labels";
-import type { Depth, MetaOut, ReportStyle, UsageOut } from "../../lib/types";
+import { MIN_TOPIC_CHARS, type Depth, type MetaOut, type ReportStyle, type UsageOut } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
 import { Spinner } from "../ui/Spinner";
@@ -12,7 +12,6 @@ import { ErrorNotice } from "./ErrorNotice";
 
 const DEPTHS: Depth[] = ["quick", "standard", "deep"];
 const STYLES: ReportStyle[] = ["technical_report", "executive_brief", "tutorial"];
-const MIN_TOPIC_CHARS = 3;
 const NOT_CONFIGURED = new ApiError(
   503,
   "not_configured",
