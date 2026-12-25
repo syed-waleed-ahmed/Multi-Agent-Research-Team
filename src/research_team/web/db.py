@@ -63,7 +63,7 @@ class Database:
     def __init__(self, url: str) -> None:
         self.url, connect_args = normalize_database_url(url)
         self.dialect = self.url.split(":", 1)[0].split("+", 1)[0]
-        engine_kwargs: dict[str, Any] = {"pool_pre_ping": True, "future": True}
+        engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
         #: In-memory SQLite shares ONE connection across threads (StaticPool);
         #: sqlite3 connections are not safe for concurrent use, so access to an
         #: in-memory database is serialised. File/Postgres databases use a

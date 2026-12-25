@@ -35,12 +35,13 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
 from .. import __version__
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
@@ -49,7 +50,7 @@ from . import repository as repo
 from .db import Database
 from .health import ProviderHealth
 from .jobs import JobManager
-from .models import ResearchJob
+from .models import ResearchJob, ResearchResultRow
 from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
     Depth,
@@ -150,13 +151,7 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     if config is None:
         return []
     provider = config.llm_provider
-    default = {
-        "groq": config.groq_model,
-        "gemini": config.gemini_model,
-        "openrouter": config.openrouter_model,
-        "openai_compatible": config.openai_compatible_model,
-        "ollama": config.ollama_model,
-    }[provider]
+    default = config.model_for(provider)
     if settings.allowed_models:
         ids = list(settings.allowed_models)
     elif provider == "groq":
@@ -168,7 +163,7 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     return [ModelOut(id=model, provider=provider, default=model == default) for model in ids]
 
 
-def _job_out(session: Any, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
+def _job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
     has_result = job.status == JobStatus.SUCCEEDED.value
     return {
         "id": job.id,
@@ -195,8 +190,10 @@ def _job_out(session: Any, job: ResearchJob, *, cached: bool = False) -> dict[st
     }
 
 
-def _result_out(job: ResearchJob, payload: dict[str, Any], created_at: Any) -> ResultOut:
-    return ResultOut(job_id=job.id, topic=job.topic, created_at=repo.utc(created_at), **payload)
+def _result_out(job: ResearchJob, row: ResearchResultRow) -> ResultOut:
+    return ResultOut(
+        job_id=job.id, topic=job.topic, created_at=repo.utc(row.created_at), **row.payload
+    )
 
 
 def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]]:
@@ -262,12 +259,7 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
         default_model = next((m.id for m in models if m.default), "")
         probe = state.provider_health.check(state.config, default_model)
         checks.append(ReadinessCheck(name=probe.name, ok=probe.ok, detail=probe.detail))
-        searches = [
-            name
-            for name in state.config.search_providers
-            if (name == "serper" and state.config.serper_api_key)
-            or (name == "tavily" and state.config.tavily_api_key)
-        ]
+        searches = state.config.configured_search_providers
         checks.append(
             ReadinessCheck(
                 name="search",
@@ -308,19 +300,11 @@ def meta(request: Request) -> MetaOut:
     state = _state(request)
     settings = state.settings
     config = state.config
-    searches: list[str] = []
-    if config is not None:
-        searches = [
-            name
-            for name in config.search_providers
-            if (name == "serper" and config.serper_api_key)
-            or (name == "tavily" and config.tavily_api_key)
-        ]
     return MetaOut(
         version=__version__,
         repository_url=settings.repository_url,
         models=available_models(config, settings),
-        search_providers=searches,
+        search_providers=list(config.configured_search_providers) if config else [],
         depths=list(Depth),
         report_styles=list(ReportStyle),
         limits=LimitsOut(
@@ -394,6 +378,42 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
     }
 
 
+def _check_quotas(session: Session, client: str, settings: WebSettings, now: datetime) -> None:
+    """Raise if one more job would exceed a quota or the queue, counted from the database."""
+    hour_ago, day_ago = now - timedelta(hours=1), now - timedelta(days=1)
+    if repo.count_created(session, hour_ago, client) >= settings.jobs_per_ip_per_hour:
+        raise ApiError(
+            429,
+            "hourly_limit",
+            f"You can start {settings.jobs_per_ip_per_hour} research runs per hour. "
+            "Please try again later.",
+            retry_after=3600,
+        )
+    if repo.count_created(session, day_ago, client) >= settings.jobs_per_ip_per_day:
+        raise ApiError(
+            429,
+            "daily_limit",
+            f"You have reached the daily limit of {settings.jobs_per_ip_per_day} research "
+            "runs. This keeps the free service available for everyone.",
+            retry_after=86400,
+        )
+    if repo.count_created(session, day_ago) >= settings.global_jobs_per_day:
+        raise ApiError(
+            429,
+            "global_daily_limit",
+            "This free instance has reached its daily research capacity. "
+            "Please try again tomorrow, or self-host it with your own free API keys.",
+            retry_after=3600,
+        )
+    if repo.count_status(session, [JobStatus.QUEUED.value]) >= settings.max_queued_jobs:
+        raise ApiError(
+            503,
+            "server_busy",
+            "The research queue is full right now. Please try again in a few minutes.",
+            retry_after=120,
+        )
+
+
 @router.post(
     "/research",
     status_code=202,
@@ -426,7 +446,7 @@ def create_research(
     now = repo.utcnow()
 
     with state.jobs.create_lock, state.db.session() as session:
-        # 1. Same client retried the same request (network retry, double click).
+        # The same client retried the same request (network retry, double click).
         existing = (
             repo.find_idempotent(session, client, idempotency_key, now - timedelta(days=1))
             if idempotency_key
@@ -436,7 +456,7 @@ def create_research(
             response.status_code = 200
             return JobCreated(**_job_out(session, existing))
 
-        # 2. Identical request already answered recently: reuse it, spend no quota.
+        # An identical request was answered recently: reuse it, spend no quota.
         if settings.result_cache_ttl_hours > 0:
             cached = repo.find_cached(
                 session, fields["cache_key"], now - timedelta(hours=settings.result_cache_ttl_hours)
@@ -445,41 +465,7 @@ def create_research(
                 response.status_code = 200
                 return JobCreated(**_job_out(session, cached, cached=True))
 
-        # 3. Quotas (counted from the database).
-        hour_ago, day_ago = now - timedelta(hours=1), now - timedelta(days=1)
-        if repo.count_created(session, hour_ago, client) >= settings.jobs_per_ip_per_hour:
-            raise ApiError(
-                429,
-                "hourly_limit",
-                f"You can start {settings.jobs_per_ip_per_hour} research runs per hour. "
-                "Please try again later.",
-                retry_after=3600,
-            )
-        if repo.count_created(session, day_ago, client) >= settings.jobs_per_ip_per_day:
-            raise ApiError(
-                429,
-                "daily_limit",
-                f"You have reached the daily limit of {settings.jobs_per_ip_per_day} research "
-                "runs. This keeps the free service available for everyone.",
-                retry_after=86400,
-            )
-        if repo.count_created(session, day_ago) >= settings.global_jobs_per_day:
-            raise ApiError(
-                429,
-                "global_daily_limit",
-                "This free instance has reached its daily research capacity. "
-                "Please try again tomorrow, or self-host it with your own free API keys.",
-                retry_after=3600,
-            )
-        queued = repo.count_status(session, [JobStatus.QUEUED.value])
-        if queued >= settings.max_queued_jobs:
-            raise ApiError(
-                503,
-                "server_busy",
-                "The research queue is full right now. Please try again in a few minutes.",
-                retry_after=120,
-            )
-
+        _check_quotas(session, client, settings, now)
         owner_token = secrets.token_urlsafe(24)
         job = repo.create_job(
             session,
@@ -512,7 +498,7 @@ def get_research(job_id: str, request: Request) -> JobDetail:
         with state.db.session() as session:
             row = repo.get_result(session, job_id)
             if row is not None:
-                result = _result_out(job, row.payload, row.created_at)
+                result = _result_out(job, row)
     return JobDetail(**out, result=result)
 
 
@@ -540,7 +526,7 @@ def get_result(job_id: str, request: Request) -> ResultOut:
         row = repo.get_result(session, job_id) if out["result_available"] else None
     if row is None:
         raise ApiError(409, "not_ready", f"The job is {job.status}; no result is available.")
-    return _result_out(job, row.payload, row.created_at)
+    return _result_out(job, row)
 
 
 @router.post(
@@ -558,7 +544,7 @@ def cancel_research(
     owner_token: str | None = Header(default=None, alias="X-Owner-Token"),
 ) -> JobOut:
     state = _state(request)
-    job, out = _load_job(state, job_id)
+    job, _ = _load_job(state, job_id)
     if not owner_token or not hmac.compare_digest(_sha256(owner_token), job.owner_token_hash):
         raise ApiError(403, "forbidden", "Only the creator of this job can cancel it.")
     if JobStatus(job.status).is_terminal:

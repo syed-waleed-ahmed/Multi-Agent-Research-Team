@@ -29,8 +29,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from ..config import AppConfig
@@ -118,7 +117,7 @@ def result_payload(result: ResearchResult) -> dict[str, Any]:
         "research_notes": result.research_notes,
         "code_examples": result.code_examples,
         "methodology_markdown": result.methodology,
-        "sources": [asdict(source) for source in result.sources],
+        "sources": [source.to_dict() for source in result.sources],
         "citation_check": result.citation_check.to_dict(),
         "search_queries": list(result.search_queries),
         "model": result.model,
@@ -372,5 +371,5 @@ class JobManager:
             log.exception("Cleanup failed")
             return 0
 
-    def expires_at(self) -> Any:
+    def expires_at(self) -> datetime:
         return repo.utcnow() + timedelta(days=self.settings.job_retention_days)

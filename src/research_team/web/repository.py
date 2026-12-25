@@ -27,16 +27,14 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def as_utc(value: datetime | None) -> datetime | None:
-    """SQLite returns naive datetimes; everything is stored in UTC."""
-    if value is None:
-        return None
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-
-
 def utc(value: datetime) -> datetime:
-    """Like :func:`as_utc` for columns that are never NULL."""
+    """SQLite returns naive datetimes; everything is stored in UTC."""
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def as_utc(value: datetime | None) -> datetime | None:
+    """Like :func:`utc`, for columns that can be NULL."""
+    return None if value is None else utc(value)
 
 
 def new_stages() -> list[dict[str, Any]]:

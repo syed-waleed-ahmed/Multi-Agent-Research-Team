@@ -183,6 +183,16 @@ class AppConfig:
             return "OLLAMA_BASE_URL is required when using the ollama provider."
         return None
 
+    def model_for(self, provider: str) -> str:
+        """The configured model of ``provider``."""
+        return {
+            "groq": self.groq_model,
+            "gemini": self.gemini_model,
+            "openrouter": self.openrouter_model,
+            "openai_compatible": self.openai_compatible_model,
+            "ollama": self.ollama_model,
+        }[provider]
+
     @property
     def configured_search_providers(self) -> tuple[str, ...]:
         """The search providers that have an API key, in the order they are tried."""

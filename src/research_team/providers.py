@@ -87,19 +87,16 @@ def provider_spec(name: str, config: AppConfig, model: str | None = None) -> Pro
     if missing:
         raise ConfigError(missing)
     label = _LABELS[name]
+    chosen = model or config.model_for(name)
     if name == "groq":
-        chosen = model or config.groq_model
         return ProviderSpec(name, label, chosen, f"groq/{chosen}", api_key=config.groq_api_key)
     if name == "gemini":
-        chosen = model or config.gemini_model
         return ProviderSpec(name, label, chosen, f"gemini/{chosen}", api_key=config.gemini_api_key)
     if name == "openrouter":
-        chosen = model or config.openrouter_model
         return ProviderSpec(
             name, label, chosen, f"openrouter/{chosen}", api_key=config.openrouter_api_key
         )
     if name == "openai_compatible":
-        chosen = model or config.openai_compatible_model
         return ProviderSpec(
             name,
             label,
@@ -109,12 +106,7 @@ def provider_spec(name: str, config: AppConfig, model: str | None = None) -> Pro
             api_key=config.openai_compatible_api_key or "not-needed",
             base_url=config.openai_compatible_base_url,
         )
-    if name == "ollama":
-        chosen = model or config.ollama_model
-        return ProviderSpec(
-            name, label, chosen, f"ollama/{chosen}", base_url=config.ollama_base_url
-        )
-    raise ConfigError(f"Unknown LLM provider {name!r}.")  # pragma: no cover - validated earlier
+    return ProviderSpec(name, label, chosen, f"ollama/{chosen}", base_url=config.ollama_base_url)
 
 
 def resolve_providers(config: AppConfig, model: str | None = None) -> list[ProviderSpec]:
