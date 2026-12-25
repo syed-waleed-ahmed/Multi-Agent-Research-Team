@@ -77,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request ID to look up in the log.
 - The web app no longer answers every page with an error when `FRONTEND_DIST` names a folder without a built
   frontend. It looks at the usual places next, and without a build it says so at `/`.
+- `research-team-web` reads `HOST`, `PORT`, `FORWARDED_ALLOW_IPS`, `GRACEFUL_SHUTDOWN_SECONDS` and `ACCESS_LOG` from
+  `.env` too, as `.env.example` says. An empty value counts as not set, instead of ending the start with an error or
+  switching the access log off, and `ACCESS_LOG=on` works like `true`.
 
 ## [2.1.3] - 2026-12-22
 
