@@ -51,17 +51,23 @@ class FakeSearch:
 class ScriptedLLM:
     """Routes each completion request to a scripted reply based on the prompt."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, fail_models: set[str] | None = None):
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        fail_models: set[str] | None = None,
+        error: str = "rate limited",
+    ):
         self.real = litellm.completion
         self.calls: list[dict[str, Any]] = []
         self.fail_models = fail_models or set()
+        self.error = error
         monkeypatch.setattr(litellm, "completion", self)
 
     def __call__(self, **params: Any) -> Any:
         self.calls.append(params)
         if params["model"] in self.fail_models:
             raise litellm.RateLimitError(
-                message="rate limited", llm_provider="groq", model=params["model"]
+                message=self.error, llm_provider="groq", model=params["model"]
             )
         transcript = json.dumps(params["messages"])
         if "You are the Research Agent" in transcript:
@@ -258,6 +264,41 @@ def test_rate_limit_without_fallback_raises_typed_error(monkeypatch, fake_search
         run_research_workflow("Topic", config, on_progress=events.append)
     assert any(e.type is EventType.RETRY for e in events)
     assert events[-1].type is EventType.STAGE_FAILED
+
+
+DAILY_QUOTA_USED_UP = (
+    "Rate limit reached for model on requests per day (RPD): Limit 100, Used 100, Requested 1. "
+    "Please try again in 14m24s."
+)
+
+
+def test_a_used_up_daily_quota_moves_to_the_fallback_without_a_wait(monkeypatch, fake_search):
+    config = AppConfig(
+        groq_api_key="gk", serper_api_key="sk", fallback_providers=("groq:openai/gpt-oss-20b",)
+    )
+    llm = ScriptedLLM(monkeypatch, {"groq/openai/gpt-oss-120b"}, DAILY_QUOTA_USED_UP)
+    waits: list[float] = []
+    monkeypatch.setattr("research_team.progress.RunControl.wait", lambda self, s: waits.append(s))
+
+    result = run_research_workflow("Topic", config)
+
+    assert result.model == "openai/gpt-oss-20b"
+    assert waits == []
+    assert [c["model"] for c in llm.calls].count("groq/openai/gpt-oss-120b") == 1
+
+
+def test_a_used_up_daily_quota_without_a_fallback_fails_at_once(monkeypatch, fake_search):
+    config = AppConfig(groq_api_key="gk", serper_api_key="sk")
+    llm = ScriptedLLM(monkeypatch, {"groq/openai/gpt-oss-120b"}, DAILY_QUOTA_USED_UP)
+    waits: list[float] = []
+    monkeypatch.setattr("research_team.progress.RunControl.wait", lambda self, s: waits.append(s))
+
+    with pytest.raises(RateLimitExceededError) as exc:
+        run_research_workflow("Topic", config)
+
+    assert "about 15 minutes" in exc.value.public_message
+    assert waits == []
+    assert len(llm.calls) == 1
 
 
 def test_cancelled_run_stops_before_next_request(monkeypatch, fake_search, config):

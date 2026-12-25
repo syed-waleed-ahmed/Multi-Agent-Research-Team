@@ -13,7 +13,8 @@ Retries
 (rate limit, timeout, connection error, 5xx) retries only that request, with
 exponential backoff plus jitter, honouring a provider's ``Retry-After`` header
 when present. The expensive multi-agent pipeline is never restarted because one
-call failed. If retries are exhausted, the engine may switch to the next
+call failed. If retries are exhausted, or the provider asks for a longer wait than
+the run may spend (a used-up daily quota), the engine may switch to the next
 configured fallback provider for the *current stage only*.
 
 Cancellation
@@ -24,6 +25,7 @@ cancelled or timed-out run stops at the next agent step.
 
 from __future__ import annotations
 
+import math
 import random
 import re
 from collections.abc import Callable
@@ -186,7 +188,8 @@ def rate_limit_error_type() -> type[BaseException] | None:
 
 
 _TRY_AGAIN_IN = re.compile(
-    r"try again in\s+(?:(?P<m>\d+)m)?(?P<n>\d+(?:\.\d+)?)(?P<unit>ms|s)\b", re.IGNORECASE
+    r"try again in\s+(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?P<n>\d+(?:\.\d+)?)(?P<unit>ms|s)\b",
+    re.IGNORECASE,
 )
 
 
@@ -194,7 +197,7 @@ def _retry_after_seconds(exc: BaseException) -> float | None:
     """Extract the provider's wait hint (seconds) from a rate-limit error.
 
     Uses the ``Retry-After`` header when the response carries one, otherwise the
-    provider's message (Groq: "Please try again in 7.66s" / "in 1m2.5s" /
+    provider's message (Groq: "Please try again in 7.66s" / "in 1h2m3.5s" /
     "in 520ms").
     """
     response = getattr(exc, "response", None)
@@ -202,8 +205,8 @@ def _retry_after_seconds(exc: BaseException) -> float | None:
     if headers:
         try:
             value = headers.get("retry-after")
-            if value is not None:
-                return max(0.0, float(value))
+            if value is not None and math.isfinite(seconds := float(value)):
+                return max(0.0, seconds)
         except (TypeError, ValueError):
             pass
         except Exception:  # pragma: no cover - defensive
@@ -213,7 +216,24 @@ def _retry_after_seconds(exc: BaseException) -> float | None:
         return None
     amount = float(match.group("n"))
     seconds = amount / 1000 if match.group("unit").lower() == "ms" else amount
-    return int(match.group("m") or 0) * 60 + seconds
+    return int(match.group("h") or 0) * 3600 + int(match.group("m") or 0) * 60 + seconds
+
+
+def _rate_limit_message(hint: float | None) -> str | None:
+    """What a visitor reads: the wait the provider asks for, rounded up, if it gave one."""
+    if hint is None:
+        return None
+    minutes = math.ceil(hint / 60)
+    if minutes <= 1:
+        wait = "a minute"
+    elif minutes < 120:
+        wait = f"{minutes} minutes"
+    else:
+        wait = f"{math.ceil(minutes / 60)} hours"
+    return (
+        "The AI provider's free-tier rate limit was reached. "
+        f"The provider asks for a wait of about {wait}."
+    )
 
 
 class CallGuard:
@@ -320,10 +340,15 @@ class CallGuard:
                 is_rate_limit = self._rate_limit is not None and isinstance(exc, self._rate_limit)
                 delay = self.delay_for(attempt, exc)
                 if is_rate_limit:
-                    if rate_limit_waited + delay > self.rate_limit_budget:
+                    # The whole hint counts, not the capped pause: a retry before the provider
+                    # is ready costs time and gets the same answer.
+                    hint = _retry_after_seconds(exc)
+                    if rate_limit_waited + max(delay, hint or 0.0) > self.rate_limit_budget:
                         raise RateLimitExceededError(
-                            f"{self.provider} kept rate-limiting the request after waiting "
-                            f"{rate_limit_waited:.0f}s: {exc}"
+                            f"{self.provider} rate-limited the request (waited "
+                            f"{rate_limit_waited:.0f}s of at most {self.rate_limit_budget:.0f}s): "
+                            f"{exc}",
+                            public_message=_rate_limit_message(hint),
                         ) from exc
                     rate_limit_waited += delay
                 else:

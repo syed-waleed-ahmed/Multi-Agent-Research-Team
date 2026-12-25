@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A search result that is one of Google's redirect links (`https://www.google.com/goto?url=…`) is replaced by the
   address of its page. Reports cited these long links, which carry a session number and do not name the source.
 - Chinese and Japanese words in `【…】` stay in the report. They were deleted like an empty citation mark.
+- A run no longer waits a full minute when the model provider asks for a longer wait than
+  `RATE_LIMIT_MAX_WAIT_SECONDS`, as after a used-up daily quota. It moves to the next fallback provider at once, or
+  fails with a message that names the provider's wait. The app no longer says that a minute is enough.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.
 

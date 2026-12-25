@@ -21,7 +21,7 @@ test("a provider rate limit shows the retry and a clear rate-limit message", asy
   const alert = page.getByRole("alert").filter({ hasText: "AI provider rate limit reached" });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("free-tier rate limit was reached");
-  await expect(alert).toContainText("reset every minute");
+  await expect(alert).toContainText("apply per minute and per day");
 
   const timeline = page.getByRole("list", { name: "Run events" });
   await expect(timeline).toContainText("Provider rate limited; retrying in 1s");
