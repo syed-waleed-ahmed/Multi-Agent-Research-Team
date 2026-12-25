@@ -228,7 +228,7 @@ class AppConfig:
                 env("REASONING_EFFORT", "").strip().lower() or DEFAULT_REASONING_EFFORT
             ),
             llm_provider=(env("LLM_PROVIDER", "").strip().lower() or "groq"),
-            fallback_providers=_parse_csv(env("LLM_FALLBACK_PROVIDERS")),
+            fallback_providers=_parse_fallbacks(env("LLM_FALLBACK_PROVIDERS")),
             gemini_api_key=env("GEMINI_API_KEY", "").strip(),
             gemini_model=(env("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL),
             openrouter_api_key=env("OPENROUTER_API_KEY", "").strip(),
@@ -239,7 +239,9 @@ class AppConfig:
             ollama_base_url=(env("OLLAMA_BASE_URL", "").strip() or DEFAULT_OLLAMA_BASE_URL),
             ollama_model=(env("OLLAMA_MODEL", "").strip() or DEFAULT_OLLAMA_MODEL),
             tavily_api_key=env("TAVILY_API_KEY", "").strip(),
-            search_providers=_parse_csv(env("SEARCH_PROVIDERS")) or SUPPORTED_SEARCH_PROVIDERS,
+            search_providers=(
+                _parse_csv(env("SEARCH_PROVIDERS", "").lower()) or SUPPORTED_SEARCH_PROVIDERS
+            ),
         )
 
 
@@ -284,7 +286,13 @@ def _parse_optional_int(value: str | None, name: str) -> int | None:
 
 
 def _parse_csv(value: str | None) -> tuple[str, ...]:
-    return tuple(item.strip().lower() for item in (value or "").split(",") if item.strip())
+    return tuple(item.strip() for item in (value or "").split(",") if item.strip())
+
+
+def _parse_fallbacks(value: str | None) -> tuple[str, ...]:
+    """Parse ``provider[:model]`` entries; model names are case-sensitive."""
+    entries = (entry.partition(":") for entry in _parse_csv(value))
+    return tuple(f"{provider.lower()}{colon}{model}" for provider, colon, model in entries)
 
 
 # --------------------------------------------------------------------------- #

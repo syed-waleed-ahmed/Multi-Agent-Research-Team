@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cancelled, not as interrupted.
 - A research job that could not start because the database was unreachable for a moment is picked up again within
   about 30 seconds. It stayed in the queue until the server restarted.
+- `LLM_FALLBACK_PROVIDERS` keeps the case of a model name, as in `openai_compatible:Qwen/Qwen3-8B`. It turned the
+  name into lower case, and a provider that distinguishes the two did not find the model.
 
 ## [2.1.3] - 2026-12-22
 
