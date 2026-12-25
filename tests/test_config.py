@@ -117,6 +117,13 @@ def test_invalid_values_raise(kwargs):
         AppConfig(groq_api_key="gk", serper_api_key="sk", **kwargs)
 
 
+def test_the_order_of_search_providers_needs_one_with_a_key():
+    config = AppConfig(groq_api_key="gk", tavily_api_key="tk")
+    assert config.configured_search_providers == ("tavily",)
+    with pytest.raises(ConfigError, match="SEARCH_PROVIDERS names no provider"):
+        config.with_overrides(search_providers=("serper",))
+
+
 def test_with_overrides_ignores_none_and_applies_values(base_config):
     updated = base_config.with_overrides(temperature=0.9, groq_model=None)
 

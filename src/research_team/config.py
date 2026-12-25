@@ -140,6 +140,8 @@ class AppConfig:
         unknown_search = [p for p in self.search_providers if p not in SUPPORTED_SEARCH_PROVIDERS]
         if unknown_search:
             errors.append(f"SEARCH_PROVIDERS contains unknown providers: {unknown_search}.")
+        elif (self.serper_api_key or self.tavily_api_key) and not self.configured_search_providers:
+            errors.append("SEARCH_PROVIDERS names no provider that has an API key.")
         if not self.groq_model.strip():
             errors.append("GROQ_MODEL must not be empty.")
         if not 0.0 <= self.temperature <= _MAX_TEMPERATURE:
@@ -180,6 +182,12 @@ class AppConfig:
         if provider == "ollama" and not self.ollama_base_url:
             return "OLLAMA_BASE_URL is required when using the ollama provider."
         return None
+
+    @property
+    def configured_search_providers(self) -> tuple[str, ...]:
+        """The search providers that have an API key, in the order they are tried."""
+        keys = {"serper": self.serper_api_key, "tavily": self.tavily_api_key}
+        return tuple(name for name in self.search_providers if keys.get(name))
 
     @property
     def normalized_log_level(self) -> str:

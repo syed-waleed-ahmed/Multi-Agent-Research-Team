@@ -80,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `research-team-web` reads `HOST`, `PORT`, `FORWARDED_ALLOW_IPS`, `GRACEFUL_SHUTDOWN_SECONDS` and `ACCESS_LOG` from
   `.env` too, as `.env.example` says. An empty value counts as not set, instead of ending the start with an error or
   switching the access log off, and `ACCESS_LOG=on` works like `true`.
+- `SEARCH_PROVIDERS` without a provider that has an API key is reported at the start. Every run failed instead, and
+  the CLI ended with a traceback.
 
 ## [2.1.3] - 2026-12-22
 
