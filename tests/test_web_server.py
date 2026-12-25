@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
+from uvicorn.logging import AccessFormatter
 
 from research_team.exceptions import ConfigError
 from research_team.web import server
@@ -64,6 +66,24 @@ def test_the_access_log_can_be_switched(monkeypatch, uvicorn_options, value, exp
     monkeypatch.setenv("ACCESS_LOG", value)
     server.main()
     assert uvicorn_options["access_log"] is expected
+
+
+def test_the_access_log_does_not_name_the_client(uvicorn_options):
+    server.main()
+    access_format = uvicorn_options["log_config"]["formatters"]["access"]["fmt"]
+    formatter = AccessFormatter(access_format, use_colors=False)
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("203.0.113.9:0", "GET", "/api/health", "1.1", 200),
+        exc_info=None,
+    )
+    line = formatter.format(record)
+    assert '"GET /api/health HTTP/1.1" 200 OK' in line
+    assert "203.0.113.9" not in line
 
 
 def test_an_invalid_port_is_named_in_the_error(monkeypatch, uvicorn_options):

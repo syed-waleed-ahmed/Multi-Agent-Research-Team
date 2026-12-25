@@ -15,9 +15,20 @@ Reads these variables from the environment or a local ``.env`` file:
 
 from __future__ import annotations
 
+import copy
 import os
+from typing import Any
 
 from ..config import load_environment, parse_bool, parse_int
+
+
+def _log_config() -> dict[str, Any]:
+    """Uvicorn's log settings with an access log that leaves out the client's address."""
+    from uvicorn.config import LOGGING_CONFIG
+
+    config = copy.deepcopy(LOGGING_CONFIG)
+    config["formatters"]["access"]["fmt"] = '%(levelprefix)s "%(request_line)s" %(status_code)s'
+    return config
 
 
 def main() -> None:
@@ -35,6 +46,7 @@ def main() -> None:
         timeout_graceful_shutdown=parse_int(
             env("GRACEFUL_SHUTDOWN_SECONDS"), 5, "GRACEFUL_SHUTDOWN_SECONDS"
         ),
+        log_config=_log_config(),
         log_level=(env("LOG_LEVEL", "").strip() or "info").lower(),
         access_log=parse_bool(env("ACCESS_LOG"), True),
         server_header=False,
