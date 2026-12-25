@@ -157,6 +157,13 @@ class _HttpProvider:
         except ValueError as exc:
             raise WorkflowError(f"{self.name} search returned invalid JSON.") from exc
 
+    def _items(self, payload: Any, key: str) -> list[dict[str, Any]]:
+        """The results under ``key``; an answer of another shape is a failed search."""
+        items = (payload.get(key) or []) if isinstance(payload, dict) else None
+        if not isinstance(items, list):
+            raise WorkflowError(f"{self.name} search returned an unexpected answer.")
+        return [item for item in items if isinstance(item, dict)]
+
 
 class SerperSearch(_HttpProvider):
     """Google results via https://serper.dev (free signup credits, no card)."""
@@ -170,7 +177,7 @@ class SerperSearch(_HttpProvider):
             headers={"X-API-KEY": self._api_key, "Content-Type": "application/json"},
         )
         results: list[SearchResult] = []
-        for item in (payload or {}).get("organic", [])[:num_results]:
+        for item in self._items(payload, "organic")[:num_results]:
             url = safe_url(item.get("link"))
             if not url:
                 continue
@@ -225,7 +232,7 @@ class TavilySearch(_HttpProvider):
             },
         )
         results: list[SearchResult] = []
-        for item in (payload or {}).get("results", [])[:num_results]:
+        for item in self._items(payload, "results")[:num_results]:
             url = safe_url(item.get("url"))
             if not url:
                 continue

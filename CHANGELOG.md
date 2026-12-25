@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from there the next time.
 - The tables of `python -m evals report` give model requests and searches per report with one decimal.
 
+### Fixed
+
+- A search provider that answers with something other than a list of results counts as failed, so the next provider is
+  asked. Until now such an answer ended in an error, and the second provider was never tried.
+- A finished report is no longer lost when the model, asked for the missing citations, writes a number such as "²".
+  The claim check reads such an answer as no verdict instead of stopping.
+- `--check-claims` leaves an interval such as [0, 1] in its sentence, and no longer takes it for a citation of source 1.
+
 ## [2.2.0] - 2026-12-25
 
 Reports keep the links to their sources, and the statements in them can be checked against the cited pages. The

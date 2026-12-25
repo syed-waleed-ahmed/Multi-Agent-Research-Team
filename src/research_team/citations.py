@@ -41,6 +41,12 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 REFERENCE_HEADING = re.compile(
     r"^\W*(?:\d+\W+)?(?:references|sources|bibliography|citations|further reading|links)\b", re.I
 )
+# These words need an interval after them: "on a scale of [1, 5]", "in the range [1, 5]".
+BEFORE_INTERVAL = re.compile(
+    r"(?:\b(?:scale|range|interval)s?\s+(?:of|from)"
+    r"|\b(?:in|within|over|on|to)\s+the\s+(?:range|interval)|∈)\s*$",
+    re.I,
+)
 
 _FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
 _NUMBER = r"\[{1,2}\d{1,3}(?:\s*,\s*\d{1,3})*\]{1,2}"
@@ -53,12 +59,6 @@ _SOURCE_NUMBERS = re.compile(
     re.DOTALL | re.MULTILINE,
 )
 _BRACKET = re.compile(_NUMBER)
-# These words need an interval after them: "on a scale of [1, 5]", "in the range [1, 5]".
-_BEFORE_INTERVAL = re.compile(
-    r"(?:\b(?:scale|range|interval)s?\s+(?:of|from)"
-    r"|\b(?:in|within|over|on|to)\s+the\s+(?:range|interval)|∈)\s*$",
-    re.I,
-)
 
 
 def _numbers(text: str) -> list[int]:
@@ -108,7 +108,7 @@ def _citations(markdown: str, known: Container[int]) -> Iterator[tuple[re.Match[
         for bracket in _BRACKET.finditer(markdown, match.start(), match.end()):
             numbers = _numbers(bracket.group(0))
             before = markdown[max(0, bracket.start() - 24) : bracket.start()]
-            interval = len(numbers) == 2 and _BEFORE_INTERVAL.search(before)
+            interval = len(numbers) == 2 and BEFORE_INTERVAL.search(before)
             if all(number in known for number in numbers) and not interval:
                 yield bracket, numbers
 
@@ -164,6 +164,12 @@ _QUESTION = (
 )
 
 
+def whole_number(value: Any) -> int | None:
+    """The number a model wrote as ``3`` or ``"3"``; None for anything else, such as ``"²"``."""
+    text = str(value).strip()
+    return int(text) if re.fullmatch(r"[0-9]{1,6}", text) else None
+
+
 def add_missing_citations(
     report: str, sources: Sequence[SearchResult], evidence: str, call: Call
 ) -> str:
@@ -215,12 +221,12 @@ def add_missing_citations(
     for entry in entries if isinstance(entries, list) else []:
         if not isinstance(entry, dict) or not isinstance(entry.get("sources"), list):
             continue
-        statement = str(entry.get("id", ""))
-        if not statement.isdigit() or not 1 <= int(statement) <= len(statements):
+        statement = whole_number(entry.get("id"))
+        if statement is None or not 1 <= statement <= len(statements):
             continue
-        named = [int(n) for n in map(str, entry["sources"]) if n.isdigit()]
-        numbers = [n for n in dict.fromkeys(named) if 1 <= n <= len(sources)]
-        index = statements[int(statement) - 1]
+        named = dict.fromkeys(map(whole_number, entry["sources"]))
+        numbers = [n for n in named if n is not None and 1 <= n <= len(sources)]
+        index = statements[statement - 1]
         if not numbers or "://" in lines[index]:
             continue
         line = lines[index].rstrip()

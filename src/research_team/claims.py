@@ -24,10 +24,12 @@ from typing import Any
 
 from .citations import (
     BARE_LINK,
+    BEFORE_INTERVAL,
     HEADING,
     NUMBERED_ENTRY,
     REFERENCE_HEADING,
     parse_json_object,
+    whole_number,
 )
 from .pages import Page
 from .report import LINK_TARGET, is_public_url
@@ -231,6 +233,10 @@ class _Citations:
     def _number(self, match: re.Match[str]) -> str:
         numbers = [int(number) for number in re.findall(r"\d+", match.group(1))]
         known = [self.numbered[number] for number in numbers if number in self.numbered]
+        if len(numbers) == 2 and (
+            len(known) < 2 or BEFORE_INTERVAL.search(match.string[: match.start()])
+        ):
+            return match.group(0)  # an interval such as [0, 1], as in link_source_numbers
         return "".join(self._mark(url) for url in known) or match.group(0)
 
     def _into_sentence(self, match: re.Match[str]) -> str:
@@ -421,8 +427,9 @@ def verdicts_by_id(answer: str) -> dict[int, dict[str, Any]]:
     entries = parse_json_object(answer).get("verdicts")
     found: dict[int, dict[str, Any]] = {}
     for entry in entries if isinstance(entries, list) else []:
-        if isinstance(entry, dict) and str(entry.get("id", "")).strip().isdigit():
-            found.setdefault(int(entry["id"]), entry)
+        number = whole_number(entry.get("id")) if isinstance(entry, dict) else None
+        if number is not None:
+            found.setdefault(number, entry)
     return found
 
 

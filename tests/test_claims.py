@@ -232,6 +232,23 @@ def test_an_index_into_an_array_is_not_a_citation():
     assert texts(markdown) == []
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The score lies in [0, 1] for every pair.",
+        "A judge answers on a scale of [1, 2] here.",
+        "Pick a weight in [1, 100] first.",
+    ],
+)
+def test_an_interval_is_part_of_the_statement_and_not_a_citation(sentence):
+    references = f"\n\n## References\n\n1. [README]({DOCS})\n2. A post, {OTHER}\n"
+
+    assert texts(sentence + references) == []
+    assert extract_cited_claims(f"{sentence[:-1]} [1].{references}") == [
+        CitedClaim(sentence, (DOCS,))
+    ]
+
+
 # --------------------------------------------------------------------------- #
 # Passages and quotes
 # --------------------------------------------------------------------------- #
@@ -395,7 +412,14 @@ def test_one_readable_page_is_enough_to_judge_a_claim():
 
 
 @pytest.mark.parametrize(
-    "answer", ["not json", '{"verdicts": "none"}', '{"verdicts": [{"id": 9}]}']
+    "answer",
+    [
+        "not json",
+        '{"verdicts": "none"}',
+        '{"verdicts": [{"id": 9}]}',
+        '{"verdicts": [{"id": "\u00b9", "verdict": "supported"}]}',
+        json.dumps({"verdicts": [{"id": "1" * 5000, "verdict": "supported"}]}),
+    ],
 )
 def test_an_unusable_answer_leaves_claims_unconfirmed(answer):
     check = check_claims(

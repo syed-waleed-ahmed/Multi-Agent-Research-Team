@@ -143,6 +143,23 @@ def test_http_errors_are_typed(status, error):
         provider.search("q", num_results=1)
 
 
+@pytest.mark.parametrize(("search", "key"), [(SerperSearch, "organic"), (TavilySearch, "results")])
+def test_an_answer_of_another_shape_is_a_failed_search(search, key):
+    """Only then does the next provider get its turn."""
+
+    def results(answer):
+        client = _client(lambda r: httpx.Response(200, json=answer))
+        return search("k", client=client).search("q", num_results=1)
+
+    for answer in ([{"title": "T"}], "busy", {key: "none"}, {key: {"title": "T"}}):
+        with pytest.raises(WorkflowError, match="unexpected answer"):
+            results(answer)
+    for nothing in ({}, {key: None}, {key: []}):
+        assert results(nothing) == []
+    page = {"title": "T", "link": "https://ok.example", "url": "https://ok.example"}
+    assert [found.title for found in results({key: ["ad", None, page]})] == ["T"]
+
+
 def test_fallback_search_moves_to_next_provider():
     failing = SerperSearch("k", client=_client(lambda r: httpx.Response(429)))
     working = TavilySearch(
