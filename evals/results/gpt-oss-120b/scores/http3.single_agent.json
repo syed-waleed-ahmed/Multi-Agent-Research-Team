@@ -1,0 +1,126 @@
+{
+  "topic_id": "http3",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "quic-udp",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "http2-stall",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "independent-streams",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "tls13",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "zero-rtt",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "migration",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Transport substitution: HTTP/3 runs over QUIC (UDP) instead of TCP, moving multiplexing, flow control, and loss recovery into the transport layer.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/html/rfc9114"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Built‑in TLS 1.3: QUIC encrypts all payloads from the first packet, removing the separate TLS handshake required by HTTP/2/TCP.",
+      "urls": [
+        "https://www.fastly.com/learning/what-is-http-3"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Zero‑RTT connection establishment: QUIC can resume a previous session with a single round‑trip (or 0‑RTT data) versus the two‑RTT handshake of TCP + TLS 1.2/1.3.",
+      "urls": [
+        "https://khimananda.com/blog/http-2-vs-http-3-and-quic"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Transport‑level HOL blocking eliminated: Because QUIC streams are independent, loss of a packet on one stream does not stall others, unlike TCP where a lost segment stalls the entire connection.",
+      "urls": [
+        "https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction",
+        "https://hosseinnejati.medium.com/http-2-http-3-and-quic-the-protocol-evolution-that-affects-your-architecture-b28b006b20e9"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Improved loss recovery: QUIC uses ACK frames with packet numbers and selective retransmission, achieving faster recovery than TCP’s cumulative ACKs.",
+      "urls": [
+        "https://datatracker.ietf.org/doc/html/rfc9114"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Better path migration: QUIC can continue a connection when the client’s IP changes (e.g., Wi‑Fi → cellular) without renegotiating, a capability TCP lacks.",
+      "urls": [
+        "https://navanathjadhav.medium.com/how-http-2-and-http-3-changed-backend-architecture-c0b89a3c5c31"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Performance gains: Real‑world measurements show 10‑30 % lower page load times on mobile networks and up to 50 % reduction in video start‑up latency when using HTTP/3.",
+      "urls": [
+        "https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction",
+        "https://khimananda.com/blog/http-2-vs-http-3-and-quic"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Deployment overhead: Servers need UDP firewalls opened, and middleboxes that drop UDP may block QUIC traffic; this can limit adoption in restrictive enterprise networks.",
+      "urls": [
+        "https://www.f5.com/glossary/quic-http3",
+        "https://ably.com/topic/http-2-vs-http-3"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "CPU cost: QUIC’s encryption on every packet raises CPU usage (≈5‑15 % higher) compared with TCP + TLS 1.2, though modern hardware acceleration mitigates the impact.",
+      "urls": [
+        "https://www.fastly.com/learning/what-is-http-3"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

@@ -1,0 +1,61 @@
+{
+  "topic_id": "trace-sampling",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5352,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "OpenTelemetry head sampling tail sampling distributed traces",
+    "head sampling vs tail sampling pros cons OpenTelemetry"
+  ],
+  "seconds": 9.7,
+  "active_seconds": 9.7,
+  "links": {
+    "matched": 8,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    2,
+    2
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "Sampling",
+      "url": "https://opentelemetry.io/docs/concepts/sampling/"
+    },
+    {
+      "title": "Tail Sampling with OpenTelemetry: Why it's useful, how to ...",
+      "url": "https://opentelemetry.io/blog/2022/tail-sampling/"
+    },
+    {
+      "title": "Sampling",
+      "url": "https://uptrace.dev/opentelemetry/sampling"
+    },
+    {
+      "title": "How we fixed head-based sampling in OpenTelemetry",
+      "url": "https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry"
+    },
+    {
+      "title": "Head-Based vs Tail-Based Sampling",
+      "url": "https://openobserve.ai/blog/head-and-tail-based-sampling/"
+    },
+    {
+      "title": "OpenTelemetry Sampling: Head vs Tail and What Each Saves",
+      "url": "https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/"
+    },
+    {
+      "title": "How to Choose Between Head-Based and Tail ...",
+      "url": "https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view"
+    },
+    {
+      "title": "OpenTelemetry Sampling: Head vs Tail-Based Tradeoffs",
+      "url": "https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs"
+    }
+  ],
+  "report": "# Head vs. Tail Sampling for Distributed Traces with OpenTelemetry  \n\n## Executive Summary  \nOpenTelemetry supports two fundamental sampling strategies for distributed tracing: **head‑sampling**, where the decision to keep or drop a trace is made early in the request lifecycle, and **tail‑sampling**, where the decision is deferred until the trace is complete and its spans can be evaluated collectively. Head‑sampling is cheap, stateless, and easy to configure, but it cannot base decisions on downstream outcomes such as errors or latency. Tail‑sampling can guarantee that important traces (e.g., errors, high latency) are retained, at the cost of additional buffering, latency, and infrastructure complexity. Modern OpenTelemetry deployments typically start with head‑sampling for baseline traffic reduction and add tail‑sampling for targeted enrichment of critical traces.\n\n## Key Findings  \n- **Head‑sampling is performed by SDK samplers** (e.g., `ParentBased`, `TraceIdRatioBased`) and can be applied at any point in the collection pipeline, making it inexpensive and deterministic [[1]](https://opentelemetry.io/docs/concepts/sampling/).  \n- **Tail‑sampling is implemented in the OpenTelemetry Collector** by buffering spans and applying filter rules after the trace finishes [[1]](https://opentelemetry.io/docs/concepts/sampling/) [[2]](https://opentelemetry.io/blog/2022/tail-sampling/).  \n- **Pros of head‑sampling**: low overhead, no need for a central buffer, works with any exporter, predictable sample rates [[1]](https://opentelemetry.io/docs/concepts/sampling/) [[5]](https://openobserve.ai/blog/head-and-tail-based-sampling/).  \n- **Cons of head‑sampling**: cannot guarantee capture of error or latency‑heavy traces because the decision is made before those outcomes are known [[5]](https://openobserve.ai/blog/head-and-tail-based-sampling/) [[6]](https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/).  \n- **Pros of tail‑sampling**: ability to sample based on full‑trace attributes (status, duration, custom tags), ensuring critical traces are kept [[2]](https://opentelemetry.io/blog/2022/tail-sampling/) [[5]](https://openobserve.ai/blog/head-and-tail-based-sampling/).  \n- **Cons of tail‑sampling**: requires additional memory for buffering, introduces processing latency, and needs a Collector deployment capable of handling the buffer size [[2]](https://opentelemetry.io/blog/2022/tail-sampling/) [[8]](https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs).  \n- **Hybrid approaches** are common: a coarse head‑sampler reduces overall volume, while a tail‑sampler refines the selection for high‑value traces [[6]](https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/) [[7]](https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view).  \n- **Recent improvements** (e.g., `tracestate` probability fields) address metadata loss in head‑sampling, improving downstream analysis without sacrificing simplicity [[4]](https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry).  \n\n## Recommended Approach  \n1. **Enable a simple head‑sampler** (e.g., `TraceIdRatioBased` at 10 % or a `ParentBased` sampler) in the application SDK to limit baseline traffic.  \n2. **Deploy an OpenTelemetry Collector with a tail‑sampling processor** that filters for:  \n   * error status (`status_code = ERROR`)  \n   * latency above a configurable threshold (e.g., > 500 ms)  \n   * custom attributes of interest (e.g., `http.route = \"/checkout\"`).  \n3. **Adjust the head‑sampling rate** based on observed collector load and cost targets; the tail‑sampler can safely increase the effective capture of critical traces without overwhelming storage.  \n4. **Monitor buffer usage** in the Collector and set a reasonable `memory_limit_mib` to avoid OOM; enable back‑pressure or drop policies if limits are exceeded.  \n\n## Technical Implementation Notes  \n\n### 1. Head Sampling in Python SDK  \n\n```python\n# head_sampling.py\nfrom opentelemetry import trace\nfrom opentelemetry.sdk.trace import TracerProvider, sampling\nfrom opentelemetry.sdk.resources import Resource\n\n# 10 % random sampling\nsampler = sampling.TraceIdRatioBased(0.10)\n\nprovider = TracerProvider(\n    sampler=sampler,\n    resource=Resource.create({\"service.name\": \"my-service\"})\n)\n\ntrace.set_tracer_provider(provider)\n\n# Example usage\ntracer = trace.get_tracer(__name__)\n\nwith tracer.start_as_current_span(\"process_request\"):\n    # business logic here\n    pass\n```\n\n*Uses the built‑in `TraceIdRatioBased` sampler, which is the recommended head‑sampler for most workloads [[1]](https://opentelemetry.io/docs/concepts/sampling/).*\n\n### 2. Tail Sampling Processor Configuration (Collector)  \n\n```yaml\n# collector-config.yaml\nreceivers:\n  otlp:\n    protocols:\n      grpc:\n\nexporters:\n  otlphttp:\n    endpoint: \"https://otlp.example.com/v1/traces\"\n\nprocessors:\n  tail_sampling:\n    decision_wait: 30s          # wait up to 30 s for the trace to finish\n    num_traces: 50000           # max traces to keep in memory\n    expected_new_traces_per_sec: 1000\n    policies:\n      - name: error_policy\n        type: string_attribute\n        string_attribute:\n          key: \"status.code\"\n          values: [\"ERROR\"]\n      - name: latency_policy\n        type: latency\n        latency:\n          threshold_ms: 500\n      - name: route_policy\n        type: string_attribute\n        string_attribute:\n          key: \"http.route\"\n          values: [\"/checkout\", \"/payment\"]\n\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      processors: [tail_sampling]\n      exporters: [otlphttp]\n```\n\n*The Collector’s `tail_sampling` processor implements the deferred decision logic described in the OpenTelemetry docs [[1]](https://opentelemetry.io/docs/concepts/sampling/) [[2]](https://opentelemetry.io/blog/2022/tail-sampling/).*\n\n### 3. Hybrid Sampling – Combining Head and Tail  \n\n```python\n# hybrid_sampling.py\nfrom opentelemetry.sdk.trace import TracerProvider, sampling\nfrom opentelemetry.sdk.resources import Resource\n\n# Coarse head sampling (20 %)\nhead_sampler = sampling.TraceIdRatioBased(0.20)\n\nprovider = TracerProvider(\n    sampler=head_sampler,\n    resource=Resource.create({\"service.name\": \"my-service\"})\n)\n\n# The Collector (configured as above) will apply the fine‑grained tail policies.\n```\n\n*Deploy the same SDK as in example 1; the Collector’s tail sampler refines the selection [[6]](https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/) [[7]](https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view).*\n\n## Risks, Limitations & Open Questions  \n\n- **Buffering overhead**: Tail‑sampling requires the Collector to hold all spans until the trace ends, which can increase memory usage dramatically for high‑throughput services [[8]](https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs).  \n- **Latency impact**: The `decision_wait` timeout adds latency to trace export; setting it too low may cause premature drops, too high may delay observability data [[2]](https://opentelemetry.io/blog/2022/tail-sampling/).  \n- **Sampling consistency**: When multiple services use different head‑samplers, the overall sample rate can become unpredictable; coordinated sampling policies are recommended [[5]](https://openobserve.ai/blog/head-and-tail-based-sampling/).  \n- **Metadata loss**: Early head‑sampling can strip downstream attributes unless `tracestate` probability fields are propagated (a recent fix in OpenTelemetry 1.24) [[4]](https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry).  \n- **Open question**: How to best tune hybrid ratios (head vs. tail) for cost‑optimal observability in multi‑tenant SaaS environments remains an area of active experimentation.  \n\n## References  \n- **[[1]](https://opentelemetry.io/docs/concepts/sampling/)** *Sampling* – OpenTelemetry Documentation (2025‑10‑16)  \n- **[[2]](https://opentelemetry.io/blog/2022/tail-sampling/)** *Tail Sampling with OpenTelemetry: Why it's useful, how to …* – OpenTelemetry Blog (2022‑09‑26)  \n- **[[3]](https://uptrace.dev/opentelemetry/sampling)** *Sampling* – Uptrace.dev guide on OpenTelemetry sampling (no date)  \n- **[[4]](https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry)** *How we fixed head‑based sampling in OpenTelemetry* – Elastic Observability Labs (2026‑03‑17)  \n- **[[5]](https://openobserve.ai/blog/head-and-tail-based-sampling/)** *Head‑Based vs Tail‑Based Sampling* – OpenObserve.ai (2026‑03‑17)  \n- **[[6]](https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/)** *OpenTelemetry Sampling: Head vs Tail and What Each Saves* – LeanOpsTech (2026‑08‑30)  \n- **[[7]](https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view)** *How to Choose Between Head‑Based and Tail‑Based Sampling* – OneUptime Blog (2026‑02‑06)  \n- **[[8]](https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs)** *OpenTelemetry Sampling: Head vs Tail‑Based Tradeoffs* – 72 Technologies (2026‑06‑07)",
+  "research_notes": ""
+}

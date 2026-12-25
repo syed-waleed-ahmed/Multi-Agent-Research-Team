@@ -1,0 +1,141 @@
+{
+  "topic_id": "stripe-idempotency",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "purpose",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "unique-key",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "saved-response",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "expiry",
+      "verdicts": [
+        "unconfirmed",
+        "unconfirmed",
+        "unconfirmed"
+      ]
+    },
+    {
+      "id": "same-parameters",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "post-only",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Stripe’s API treats a request that carries the same key within a limited window as a single operation and returns the original response.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "By generating a unique key per logical payment attempt, persisting it, and sending it in the `Idempotency-Key` header, you can handle network failures, time‑outs, or client‑side retries safely.",
+      "urls": [
+        "https://stripe.com/blog/idempotency",
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "The approach is simple to implement in Python using the official Stripe library, but it requires careful key lifecycle management and awareness of Stripe’s retry window (≈ 24 hours).",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests",
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Idempotency support is built‑in: Stripe automatically deduplicates requests that share an `Idempotency-Key` for object‑creation or update endpoints.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Key must be unique per logical operation: Re‑using a key for different payments will cause Stripe to return the earlier result, leading to incorrect behavior.",
+      "urls": [
+        "https://stripe.com/blog/idempotency"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Retry window: Stripe retains the key and its result for up to 24 hours; after that a new key is required.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests",
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Persist the key before the API call: Store the key (e.g., in a database) before sending the request so that a crash after the call does not lose the key and force a new one.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Not handling “ambiguous” errors (e.g., 500 with no response body) – you must query the object to confirm its state.",
+      "urls": [
+        "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Best‑practice patterns: generate a UUID v4, store it with the payment intent ID, and reuse it for any retry of that intent.",
+      "urls": [
+        "https://blog.redlinesoft.net/posts/idempotency-keys-agent-payment-loops/",
+        "https://dev.to/mukundakatta/make-your-agents-api-calls-idempotent-before-you-need-to-2994"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "24‑hour window: Stripe discards keys after ~24 hours; long‑running workflows must generate a new key after that period.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Verify support in the API reference.",
+      "urls": [
+        "https://docs.stripe.com/api/idempotent_requests"
+      ],
+      "verdict": "supported"
+    }
+  ],
+  "claims_skipped": 0
+}

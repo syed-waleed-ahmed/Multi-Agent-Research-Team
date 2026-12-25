@@ -1,0 +1,145 @@
+{
+  "topic_id": "lora",
+  "system": "three_agents",
+  "date": "2026-12-25",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "low-rank",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "frozen",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "fewer-parameters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "rank",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "merge",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "many-adapters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "LoRA adds two low‑rank matrices A (down‑projection) and B (up‑projection) to each selected weight matrix, forming `W + α·B·A` while keeping W frozen.",
+      "urls": [
+        "https://arxiv.org/abs/2106.09685"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Smaller r yields fewer parameters but may limit expressivity.",
+      "urls": [
+        "https://arxiv.org/abs/2106.09685"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Scaling factor (α) rescales the adapter output; common practice is `α = 1` or `α = 2·r`.",
+      "urls": [
+        "https://huggingface.co/learn/llm-course/en/chapter11/4"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Selecting a subset further reduces overhead.",
+      "urls": [
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "For a 7 B‑parameter model, an adapter with `r = 8` adds ≈0.1 % extra trainable parameters (~7 M).",
+      "urls": [
+        "https://pub.towardsai.net/how-does-lora-fine-tuning-adapt-large-language-models-efficiently-c44d514bc5c3"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "GPU memory consumption drops 30‑70 % and training speed can improve ~2× versus full fine‑tuning.",
+      "urls": [
+        "https://www.exxactcorp.com/blog/deep-learning/ai-fine-tuning-with-lora",
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "At inference the base model is loaded once and adapters are merged on‑the‑fly, allowing zero‑shot switching between tasks without re‑loading the full model.",
+      "urls": [
+        "https://huggingface.co/learn/llm-course/en/chapter11/4"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Common failure modes: too low rank (under‑fitting), mismatched α (unstable training), inappropriate layer selection, and checkpoint version mismatches.",
+      "urls": [
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Recent trends (2023‑2026) include library integration (🤗 Transformers, PEFT, vLLM), hybrid LoRA + AdapterFusion or Prompt‑Tuning, and 4‑bit quantized LoRA adapters for ultra‑light deployment.",
+      "urls": [
+        "https://huggingface.co/learn/llm-course/en/chapter11/4"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Older or consumer GPUs may see smaller improvements.",
+      "urls": [
+        "https://www.exxactcorp.com/blog/deep-learning/ai-fine-tuning-with-lora"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Rank Selection – The optimal rank is task‑specific; too low a rank can cause under‑fitting, while too high diminishes efficiency gains.",
+      "urls": [
+        "https://arxiv.org/abs/2106.09685"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Compatibility – Adapters trained on one checkpoint version may not be compatible with newer or differently‑quantized checkpoints.",
+      "urls": [
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

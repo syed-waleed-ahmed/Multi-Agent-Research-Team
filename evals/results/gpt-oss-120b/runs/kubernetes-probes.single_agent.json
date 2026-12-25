@@ -1,0 +1,48 @@
+{
+  "topic_id": "kubernetes-probes",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 3600,
+  "requests": 2,
+  "searches": 1,
+  "queries": [
+    "Kubernetes liveness readiness startup probe documentation"
+  ],
+  "seconds": 4.7,
+  "active_seconds": 4.7,
+  "links": {
+    "matched": 5,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    1,
+    1
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "Configure Liveness, Readiness and Startup Probes",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    },
+    {
+      "title": "Liveness, Readiness, and Startup Probes",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+    },
+    {
+      "title": "Kubernetes Liveness Probe vs Readiness Probe - Kevin Welter",
+      "url": "https://kevinwelter.com/en/blog/kubernetes-probes"
+    },
+    {
+      "title": "Liveness vs Readiness vs Startup Probes in Kubernetes",
+      "url": "https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/"
+    },
+    {
+      "title": "Kubernetes Probes: Startup, Liveness, Readiness",
+      "url": "https://www.vcluster.com/blog/kubernetes-probes-startup-liveness-readiness"
+    }
+  ],
+  "report": "# Configuring Liveness, Readiness, and Startup Probes in Kubernetes: Functions, Best Practices, and Common Pitfalls  \n\n## Executive Summary  \nKubernetes probes let you automate health‑checking of containers: **liveness** determines if a container should be restarted, **readiness** controls whether it receives traffic, and **startup** gives a container extra time to initialize before the other probes fire [[2]](https://kubernetes.io/docs/concepts/workloads/pods/probes/). Proper configuration improves reliability, but mis‑configuring probes (e.g., overly aggressive timeouts or sharing the same endpoint) can cause unnecessary restarts or traffic black‑holes [[3]](https://kevinwelter.com/en/blog/kubernetes-probes) [[4]](https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/). This report synthesizes the official documentation and recent expert guides, highlights typical mistakes, and provides concise YAML and Python examples for implementing robust probes.\n\n## Key Findings  \n- **Distinct purposes** – Liveness probes restart failed containers; readiness probes gate Service traffic; startup probes suppress liveness/readiness until the app is fully started [[2]](https://kubernetes.io/docs/concepts/workloads/pods/probes/).  \n- **Probe ordering** – When a startup probe is defined, Kubernetes **does not** run liveness or readiness probes until the startup probe succeeds [[2]](https://kubernetes.io/docs/concepts/workloads/pods/probes/).  \n- **Common mistake #1: identical endpoints** – Using the same HTTP path for liveness and readiness can cause a container to be marked “ready” only after it has already been restarted, defeating the purpose [[3]](https://kevinwelter.com/en/blog/kubernetes-probes).  \n- **Common mistake #2: too‑short timeouts** – Setting `initialDelaySeconds` or `periodSeconds` too low for slow‑starting apps leads to premature restarts, especially with liveness probes [[4]](https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/).  \n- **Common mistake #3: ignoring failure thresholds** – Default `failureThreshold: 3` may be insufficient for transient network glitches; adjusting it can reduce false positives [[1]](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/).  \n- **Best‑practice pattern** – Use a **startup probe** for long init phases, a **readiness probe** that checks business‑logic health (e.g., DB connection), and a **liveness probe** that checks a lightweight “heartbeat” endpoint [[1]](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) [[4]](https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/).  \n- **Trend: HTTP GET vs. Exec** – HTTP GET probes are preferred for microservices exposing health endpoints; Exec probes remain useful for non‑HTTP workloads (e.g., batch jobs) [[2]](https://kubernetes.io/docs/concepts/workloads/pods/probes/).  \n\n## Recommended Approach  \n1. **Add a startup probe** for any container that needs > 30 seconds to become healthy (e.g., Spring Boot, large Java apps).  \n2. **Define a lightweight readiness endpoint** (e.g., `/ready`) that verifies external dependencies without heavy computation.  \n3. **Define a minimal liveness endpoint** (e.g., `/healthz`) that simply returns `200 OK` if the process is alive.  \n4. **Tune timing parameters** (`initialDelaySeconds`, `periodSeconds`, `timeoutSeconds`, `failureThreshold`) based on observed start‑up and response times.  \n5. **Separate HTTP paths** for each probe to avoid cross‑interference.  \n6. **Monitor probe metrics** (e.g., `kube_pod_container_status_*` Prometheus metrics) to detect frequent restarts and adjust thresholds.\n\n## Technical Implementation Notes  \n\n### Example YAML (Kubernetes Pod)  \n\n```yaml\napiVersion: v1\nkind: Pod\nmetadata:\n  name: demo-app\nspec:\n  containers:\n  - name: demo\n    image: myregistry/demo:1.2.3\n    ports:\n    - containerPort: 8080\n    # 1️⃣ Startup probe – gives the app up to 2 minutes to start\n    startupProbe:\n      httpGet:\n        path: /startup\n        port: 8080\n      failureThreshold: 30        # 30 × 5s = 150s max\n      periodSeconds: 5\n    # 2️⃣ Readiness probe – checks DB connectivity\n    readinessProbe:\n      httpGet:\n        path: /ready\n        port: 8080\n      initialDelaySeconds: 10\n      periodSeconds: 10\n      timeoutSeconds: 2\n      failureThreshold: 3\n    # 3️⃣ Liveness probe – simple heartbeat\n    livenessProbe:\n      httpGet:\n        path: /healthz\n        port: 8080\n      initialDelaySeconds: 30\n      periodSeconds: 15\n      timeoutSeconds: 2\n      failureThreshold: 5\n```\n\n### Minimal Python Flask App Illustrating Separate Endpoints  \n\n```python\nfrom flask import Flask, jsonify\nimport time\nimport random\n\napp = Flask(__name__)\n\n# Simulate long start‑up (e.g., loading models)\nstartup_complete = False\ndef init_app():\n    global startup_complete\n    time.sleep(45)          # long init\n    startup_complete = True\nimport threading\nthreading.Thread(target=init_app).start()\n\n@app.route(\"/startup\")\ndef startup():\n    return (\"OK\" if startup_complete else \"Starting\"), 200 if startup_complete else 503\n\n@app.route(\"/ready\")\ndef ready():\n    # Example: check DB connection (simulated)\n    db_ok = random.choice([True, True, False])  # occasional failure\n    return (\"OK\" if db_ok else \"Service Unavailable\"), 200 if db_ok else 503\n\n@app.route(\"/healthz\")\ndef healthz():\n    # Simple liveness check – always OK if process runs\n    return \"OK\", 200\n\nif __name__ == \"__main__\":\n    app.run(host=\"0.0.0.0\", port=8080)\n```\n\n### Tips for Tuning  \n| Probe | Typical `initialDelaySeconds` | When to increase |\n|-------|------------------------------|------------------|\n| Startup | 0‑30 s (or longer for heavy init) | Large binaries, DB migrations |\n| Readiness | 5‑15 s | External services need warm‑up |\n| Liveness | 30‑60 s | Application may block briefly during GC |\n\n## Risks, Limitations & Open Questions  \n- **False positives**: Aggressive timeouts can cause unnecessary restarts, especially under transient network latency.  \n- **Resource overhead**: Frequent HTTP probes add load; for high‑traffic pods, consider longer `periodSeconds`.  \n- **Observability gaps**: Kubernetes does not expose detailed probe failure reasons; integrating custom logging inside health endpoints is advisable.  \n- **Open question**: How to best coordinate probes across multi‑container Pods where one container’s readiness depends on another’s state (e.g., sidecar patterns). Current docs provide limited guidance [[1]](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/).\n\n## References  \n- **[[1]](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)** *Configure Liveness, Readiness and Startup Probes* – Kubernetes documentation, Oct 28 2026.  \n- **[[2]](https://kubernetes.io/docs/concepts/workloads/pods/probes/)** *Liveness, Readiness, and Startup Probes* – Kubernetes concepts page, Oct 28 2026.  \n- **[[3]](https://kevinwelter.com/en/blog/kubernetes-probes)** *Kubernetes Liveness Probe vs Readiness Probe* – Kevin Welter blog, Nov 23 2026.  \n- **[[4]](https://kodekloud.com/blog/liveness-vs-readiness-vs-startup-probes/)** *Liveness vs Readiness vs Startup Probes in Kubernetes* – KodeKloud blog, Dec 2 2026.  \n- **[[5]](https://www.vcluster.com/blog/kubernetes-probes-startup-liveness-readiness)** *Kubernetes Probes: Startup, Liveness, Readiness* – vCluster blog, Feb 15 2021.",
+  "research_notes": ""
+}

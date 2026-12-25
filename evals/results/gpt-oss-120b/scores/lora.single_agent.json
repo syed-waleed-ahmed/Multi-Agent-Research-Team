@@ -1,0 +1,199 @@
+{
+  "topic_id": "lora",
+  "system": "single_agent",
+  "date": "2026-12-25",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "low-rank",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "frozen",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "fewer-parameters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "rank",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "merge",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "many-adapters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Low‑Rank Adaptation (LoRA) enables efficient fine‑tuning of very large language models (LLMs) by injecting a small set of trainable low‑rank matrices (“adapters”) while keeping the original model weights frozen.",
+      "urls": [
+        "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "This approach reduces memory consumption, speeds up training, and allows deployment of multiple task‑specific adapters without replicating the full model.",
+      "urls": [
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "The main hyper‑parameters are the rank `r`, the scaling factor `α`, and optional dropout; they control the capacity and strength of the adapter updates.",
+      "urls": [
+        "https://huggingface.co/blog/Neural-Hacker/lora",
+        "https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Adapters can be saved, shared, and loaded at inference time either statically (merged into the model) or dynamically (on‑the‑fly) using libraries such as Hugging Face PEFT, NVIDIA NIM, or the Databricks LoRA guide.",
+      "urls": [
+        "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora",
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms",
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Memory‑efficient fine‑tuning: LoRA adds only `2 × r × d` trainable parameters per target matrix (where `d` is the hidden dimension), often < 1 % of the full model size.",
+      "urls": [
+        "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Speed and cost: Training on a single GPU (e.g., V100) is feasible for 3‑B‑parameter models, cutting GPU hours by up to 70 % compared with full‑parameter fine‑tuning.",
+      "urls": [
+        "https://heidloff.net/article/fine-tuning-llm-lora-small-gpu/"
+      ],
+      "verdict": "unreadable",
+      "note": "no readable text"
+    },
+    {
+      "text": "`r` (rank) determines the dimensionality of the low‑rank decomposition; larger `r` increases expressive power but also memory use.",
+      "urls": [
+        "https://huggingface.co/blog/Neural-Hacker/lora",
+        "https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "`α` scales the adapter output (`α/r` factor); higher `α` amplifies the adapter’s effect without changing `r`.",
+      "urls": [
+        "https://huggingface.co/blog/Neural-Hacker/lora"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Dropout (often 0.1–0.2) can improve generalisation, especially on small datasets.",
+      "urls": [
+        "https://www.ibm.com/docs/en/watsonx/w-and-w/2.3.x?topic=methods-lora-fine-tuning"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Static merging – adapters are merged into the base model weights for a single‑task model, simplifying serving.",
+      "urls": [
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Dynamic loading – multiple adapters can be swapped at inference time, enabling multi‑task or per‑user customization without reloading the base model.",
+      "urls": [
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora",
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Choosing `r` too low leads to under‑fitting, especially for complex tasks; choosing it too high erodes LoRA’s memory advantage.",
+      "urls": [
+        "https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Mismatched `α` and `r` (e.g., `α` ≫ `r`) can cause unstable training or gradient explosion.",
+      "urls": [
+        "https://huggingface.co/blog/Neural-Hacker/lora"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Forgetting to set `target_modules` correctly (e.g., only linear layers) may leave large parts of the model unchanged, limiting performance.",
+      "urls": [
+        "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Set `α = 2 × r` as a default scaling (common practice in the literature).",
+      "urls": [
+        "https://huggingface.co/blog/Neural-Hacker/lora"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Task transferability: LoRA adapters trained on one domain may not generalise to very different tasks; empirical evaluation is required for each new use‑case.",
+      "urls": [
+        "https://www.databricks.com/blog/efficient-fine-tuning-lora-guide-llms"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Scaling to > 100 B models: While LoRA reduces memory, the sheer size of the base model can still exceed single‑GPU limits; multi‑GPU sharding or off‑loading strategies become necessary.",
+      "urls": [
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Hyper‑parameter sensitivity: Optimal `r` and `α` values vary with model architecture and dataset size; automated tuning tools are still emerging.",
+      "urls": [
+        "https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Security considerations: Loading third‑party adapters introduces a supply‑chain risk; verification of adapter provenance is recommended.",
+      "urls": [
+        "https://docs.nvidia.com/nim/large-language-models/advanced-use-cases/finetune-lora"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

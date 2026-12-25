@@ -1,0 +1,69 @@
+{
+  "topic_id": "stripe-idempotency",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5103,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "Stripe idempotency key retry payment request safe",
+    "stripe python create payment intent idempotency_key"
+  ],
+  "seconds": 5.2,
+  "active_seconds": 5.2,
+  "links": {
+    "matched": 5,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    3,
+    3
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "Idempotent requests | Stripe API Reference",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    {
+      "title": "Designing robust and predictable APIs with idempotency",
+      "url": "https://stripe.com/blog/idempotency"
+    },
+    {
+      "title": "Idempotency keys in Stripe: safe retries after lost responses",
+      "url": "https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659"
+    },
+    {
+      "title": "How do you handle Stripe Checkout idempotency keys for re-purchases ...",
+      "url": "https://www.reddit.com/r/stripe/comments/1q8oqo8/how_do_you_handle_stripe_checkout_idempotency/"
+    },
+    {
+      "title": "How Stripe Prevents Double Payment Using Idempotent API",
+      "url": "https://www.reddit.com/r/programming/comments/1cnvy7y/how_stripe_prevents_double_payment_using/"
+    },
+    {
+      "title": "Idempotency Keys in Agent Payment Loops: Retry Without Double-Charge",
+      "url": "https://blog.redlinesoft.net/posts/idempotency-keys-agent-payment-loops/"
+    },
+    {
+      "title": "Error when creating a payment intent in Stripe",
+      "url": "https://stackoverflow.com/questions/58929161/error-when-creating-a-payment-intent-in-stripe"
+    },
+    {
+      "title": "Forward card details to third-party API endpoints",
+      "url": "https://docs.stripe.com/payments/vault-and-forward"
+    },
+    {
+      "title": "How to Prevent “Duplicate Payments” Using Idempotency. - Medium",
+      "url": "https://smritiyadav.medium.com/how-to-prevent-duplicate-payments-using-idempotency-ca77150d94c2"
+    },
+    {
+      "title": "Make Your Agent's API Calls Idempotent Before You Need To",
+      "url": "https://dev.to/mukundakatta/make-your-agents-api-calls-idempotent-before-you-need-to-2994"
+    }
+  ],
+  "report": "# Safely Retrying Stripe Payment Requests with Idempotency Keys  \n\n## Executive Summary  \nIdempotency keys let you retry Stripe API calls (e.g., creating a PaymentIntent) without risking duplicate charges. Stripe’s API treats a request that carries the same key within a limited window as a single operation and returns the original response [[1]](https://docs.stripe.com/api/idempotent_requests). By generating a unique key per logical payment attempt, persisting it, and sending it in the `Idempotency-Key` header, you can handle network failures, time‑outs, or client‑side retries safely [[2]](https://stripe.com/blog/idempotency) [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659). The approach is simple to implement in Python using the official Stripe library, but it requires careful key lifecycle management and awareness of Stripe’s retry window (≈ 24 hours) [[1]](https://docs.stripe.com/api/idempotent_requests) [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659).\n\n## Key Findings  \n- **Idempotency support is built‑in**: Stripe automatically deduplicates requests that share an `Idempotency-Key` for object‑creation or update endpoints [[1]](https://docs.stripe.com/api/idempotent_requests).  \n- **Key must be unique per logical operation**: Re‑using a key for different payments will cause Stripe to return the earlier result, leading to incorrect behavior [[2]](https://stripe.com/blog/idempotency).  \n- **Retry window**: Stripe retains the key and its result for up to 24 hours; after that a new key is required [[1]](https://docs.stripe.com/api/idempotent_requests) [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659).  \n- **Persist the key before the API call**: Store the key (e.g., in a database) *before* sending the request so that a crash after the call does not lose the key and force a new one [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659).  \n- **Common pitfalls**:  \n  * Forgetting to include the header → duplicate charges.  \n  * Using a short‑lived random value that changes on each retry → defeats idempotency.  \n  * Not handling “ambiguous” errors (e.g., 500 with no response body) – you must query the object to confirm its state [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659).  \n- **Best‑practice patterns**: generate a UUID v4, store it with the payment intent ID, and reuse it for any retry of that intent [[6]](https://blog.redlinesoft.net/posts/idempotency-keys-agent-payment-loops/) [[10]](https://dev.to/mukundakatta/make-your-agents-api-calls-idempotent-before-you-need-to-2994).\n\n## Recommended Approach  \n1. **Generate a stable UUID** for each payment attempt **before** calling Stripe.  \n2. **Persist** the UUID together with any order metadata (e.g., in your orders table).  \n3. **Send** the UUID in the `Idempotency-Key` header when creating the `PaymentIntent`.  \n4. **On failure**, check the error type:  \n   * If it’s a network/timeout error, retry the same call with the same key.  \n   * If it’s an “ambiguous” error, retrieve the `PaymentIntent` by ID to verify its status.  \n5. **Expire** the stored key after 24 hours or once the payment succeeds/fails definitively.  \n\n## Technical Implementation Notes  \n\n### 1. Create a PaymentIntent with an Idempotency Key (Python)  \n\n```python\nimport uuid\nimport stripe\n\nstripe.api_key = \"sk_test_...\"\n\ndef create_payment_intent(amount_cents, currency, customer_id, order_id):\n    # 1️⃣ Generate a stable key per order\n    idempotency_key = str(uuid.uuid4())\n\n    # 2️⃣ Persist the key (example using a simple dict; replace with DB)\n    store_idempotency_key(order_id, idempotency_key)\n\n    try:\n        intent = stripe.PaymentIntent.create(\n            amount=amount_cents,\n            currency=currency,\n            customer=customer_id,\n            metadata={\"order_id\": order_id},\n            # 3️⃣ Pass the key in the header\n            idempotency_key=idempotency_key,\n        )\n        return intent\n    except stripe.error.StripeError as e:\n        # 4️⃣ Handle ambiguous errors by fetching the intent if an ID exists\n        if e.http_status == 500 and hasattr(e, \"json_body\"):\n            # No reliable response – caller may retry with same key\n            raise\n        else:\n            raise\n```\n\n*`store_idempotency_key`* should write the key to a durable store (SQL, Redis, etc.) linked to the order.\n\n### 2. Retry Logic Example  \n\n```python\ndef charge_order(order):\n    try:\n        return create_payment_intent(\n            amount_cents=order.amount,\n            currency=\"usd\",\n            customer_id=order.customer_id,\n            order_id=order.id,\n        )\n    except stripe.error.APIConnectionError:\n        # Network glitch – safe to retry with same key\n        key = retrieve_stored_key(order.id)\n        return stripe.PaymentIntent.create(\n            amount=order.amount,\n            currency=\"usd\",\n            customer=order.customer_id,\n            metadata={\"order_id\": order.id},\n            idempotency_key=key,\n        )\n```\n\n### 3. Verifying Result After an “Ambiguous” Failure  \n\n```python\ndef verify_intent(intent_id):\n    intent = stripe.PaymentIntent.retrieve(intent_id)\n    if intent.status in (\"succeeded\", \"requires_payment_method\"):\n        return intent\n    # otherwise treat as not completed\n```\n\n## Risks, Limitations & Open Questions  \n- **Key leakage**: If the idempotency key is logged or exposed, a malicious client could replay the request. Keep it secret on the server side.  \n- **24‑hour window**: Stripe discards keys after ~24 hours [[1]](https://docs.stripe.com/api/idempotent_requests); long‑running workflows must generate a new key after that period.  \n- **Non‑idempotent endpoints**: Not all Stripe endpoints support idempotency (e.g., some webhook‑related calls). Verify support in the API reference [[1]](https://docs.stripe.com/api/idempotent_requests).  \n- **Concurrent retries**: Simultaneous retries with the same key from different processes are safe (Stripe returns the same result) but can cause race conditions in your own state management.  \n- **Open question**: Stripe’s documentation does not specify the exact hash algorithm used for key deduplication; future changes could affect edge‑case behavior. Monitoring Stripe changelogs is advisable.\n\n## References  \n- [[1]](https://docs.stripe.com/api/idempotent_requests) **Idempotent requests | Stripe API Reference** – Stripe documentation on idempotency support.  \n- [[2]](https://stripe.com/blog/idempotency) **Designing robust and predictable APIs with idempotency** – Stripe blog post explaining why and how to use idempotency keys.  \n- [[3]](https://dev.to/axrisi/idempotency-keys-in-stripe-safe-retries-after-lost-responses-5659) **Idempotency keys in Stripe: safe retries after lost responses** – Dev.to article (Oct 2026) detailing key lifecycle and ambiguous error handling.  \n- [[6]](https://blog.redlinesoft.net/posts/idempotency-keys-agent-payment-loops/) **Idempotency Keys in Agent Payment Loops: Retry Without Double‑Charge** – Redlinesoft blog (Oct 2026) describing best‑practice key generation and persistence.  \n- [[10]](https://dev.to/mukundakatta/make-your-agents-api-calls-idempotent-before-you-need-to-2994) **Make Your Agent's API Calls Idempotent Before You Need To** – Dev.to post (May 2026) with general idempotency patterns applicable to Stripe.",
+  "research_notes": ""
+}

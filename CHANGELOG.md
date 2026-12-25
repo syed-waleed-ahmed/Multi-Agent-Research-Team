@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The results of the evaluation, in `docs/EVALUATION.md`, with every report and verdict in
+  `evals/results/gpt-oss-120b/`. On 12 topics it found no advantage of three agents over a single one.
+
+### Changed
+
+- `python -m evals score` keeps the judge's answers when the quota stops it in the middle of a report, and goes on
+  from there the next time.
+- The tables of `python -m evals report` give model requests and searches per report with one decimal.
+
 ## [2.2.0] - 2026-12-25
 
 Reports keep the links to their sources, and the statements in them can be checked against the cited pages. The

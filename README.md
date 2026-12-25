@@ -73,8 +73,9 @@ and 15,642 tokens.*
   rate limiting, typed code, and a CI pipeline with unit, integration and
   end-to-end tests.
 - **An evaluation you can run** — reports scored for coverage and citation
-  support, with a single agent as the baseline. See
-  [docs/EVALUATION.md](docs/EVALUATION.md).
+  support, with a single agent as the baseline. On 12 topics it found no
+  advantage of three agents over one, and weak citations in both:
+  [results](docs/EVALUATION.md#results).
 
 ## Live demo
 

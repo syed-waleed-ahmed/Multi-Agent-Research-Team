@@ -1,0 +1,57 @@
+{
+  "topic_id": "eu-ai-act",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5421,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "EU AI Act obligations that already apply and upcoming deadlines companies must prepare for",
+    "European Commission AI Act obligations that are already in force August 2026"
+  ],
+  "seconds": 7.3,
+  "active_seconds": 7.3,
+  "links": {
+    "matched": 7,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    2,
+    2
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "EU AI Act Timeline: 2026–2028 Deadlines & Requirements",
+      "url": "https://saviynt.com/blog/eu-ai-act-timeline"
+    },
+    {
+      "title": "AI Act | Shaping Europe's digital future - European Union",
+      "url": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai"
+    },
+    {
+      "title": "The EU AI Act: Requirements, Deadlines, and How to ...",
+      "url": "https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/"
+    },
+    {
+      "title": "Implementation Timeline | EU Artificial Intelligence Act",
+      "url": "https://artificialintelligenceact.eu/implementation-timeline/"
+    },
+    {
+      "title": "Key AI Act Deadlines Companies Can No Longer Ignore.",
+      "url": "https://harveys.hu/en/blog/the-cost-of-waiting-key-ai-act-deadlines-companies-can-no-longer-ignore/"
+    },
+    {
+      "title": "Timeline for the Implementation of the EU AI Act",
+      "url": "https://ai-act-service-desk.ec.europa.eu/en/ai-act/timeline/timeline-implementation-eu-ai-act"
+    },
+    {
+      "title": "EU AI Act Omnibus Agreement — Postponed High-Risk ...",
+      "url": "https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/"
+    }
+  ],
+  "report": "# EU AI Act – Current Obligations and Upcoming Compliance Dates  \n\n## Executive Summary  \nThe EU Artificial Intelligence Act (AI Act) entered into force on **1 August 2024** and became **applicable on 2 August 2026** for most provisions [[2]](https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai). As of that date, **Article 50 transparency obligations** are already enforceable, and two **prohibited‑AI practices** have been in effect since **2 December 2026** [[3]](https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/). Companies must still prepare for a series of later deadlines, notably the **high‑risk AI system obligations** (risk assessment, conformity assessment, post‑market monitoring) that start on **2 August 2026** and will be phased in through **2028** [[1]](https://saviynt.com/blog/eu-ai-act-timeline) [[4]](https://artificialintelligenceact.eu/implementation-timeline/). This report summarises which rules are live today, which are pending, and provides practical steps and code snippets to help organisations begin compliance work.\n\n## Key Findings  \n\n- **Act entry & applicability** – The AI Act was published on 1 Aug 2024 and became applicable on 2 Aug 2026 for most obligations [[2]](https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai).  \n- **Currently enforceable obligations (as of 2 Aug 2026)**  \n  - **Article 50 transparency** for “remote biometric identification systems” and “AI‑generated content” (synthetic media) [[3]](https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/) [[6]](https://ai-act-service-desk.ec.europa.eu/en/ai-act/timeline/timeline-implementation-eu-ai-act).  \n  - **Two prohibited AI practices** (e.g., real‑time remote biometric identification in public spaces, and AI systems that manipulate human behaviour to cause physical or psychological harm) took effect on 2 Dec 2026 [[3]](https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/).  \n- **High‑risk AI system regime** – Risk‑assessment, conformity‑assessment, documentation, and post‑market monitoring obligations start on 2 Aug 2026 and will be fully enforced by **2028** [[1]](https://saviynt.com/blog/eu-ai-act-timeline) [[4]](https://artificialintelligenceact.eu/implementation-timeline/).  \n- **AI‑literacy requirement** – Organisations must ensure “adequate AI knowledge” for users and overseers by **2 Feb 2025** [[5]](https://harveys.hu/en/blog/the-cost-of-waiting-key-ai-act-deadlines-companies-can-no-longer-ignore/).  \n- **General‑purpose AI (GPAI) models** – New obligations (e.g., licensing, transparency) are slated for **2027‑2028**, but preparatory steps should begin now [[1]](https://saviynt.com/blog/eu-ai-act-timeline).  \n- **Penalties** – Non‑compliance can lead to fines up to **€30 million** or **6 % of global turnover**, whichever is higher [[2]](https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai).  \n\n## Recommended Approach  \n\n1. **Map AI inventory** – Identify every AI system in use, classify them as *prohibited*, *high‑risk*, *transparency‑only*, or *low‑risk*.  \n2. **Implement Article 50 transparency** immediately for any synthetic‑media or biometric‑identification tools (e.g., add user‑facing notices, maintain model‑cards).  \n3. **Establish AI‑literacy programmes** before 2 Feb 2025 for staff who develop, deploy, or oversee AI.  \n4. **Build a compliance pipeline** for high‑risk systems: risk‑assessment templates, conformity‑assessment documentation, and post‑market monitoring logs.  \n5. **Monitor EU updates** – The timeline may shift (e.g., the “Omnibus Agreement” discussions) [[7]](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/); maintain a legal watch.  \n\n## Technical Implementation Notes  \n\nBelow are Python snippets that can be reused to satisfy two common obligations: (a) generating **Article 50 transparency notices** for synthetic media, and (b) logging **post‑market monitoring events** for high‑risk systems.\n\n```python\n# article_50_transparency.py\nimport json\nfrom datetime import datetime\n\ndef generate_transparency_notice(ai_system_name, model_version, purpose, data_sources):\n    \"\"\"\n    Creates a JSON‑LD notice required by Article 50.\n    \"\"\"\n    notice = {\n        \"@context\": \"https://schema.org/\",\n        \"@type\": \"AIApplication\",\n        \"name\": ai_system_name,\n        \"version\": model_version,\n        \"dateCreated\": datetime.utcnow().isoformat() + \"Z\",\n        \"purpose\": purpose,\n        \"dataSources\": data_sources,\n        \"transparencyStatement\": (\n            f\"The system {ai_system_name} (v{model_version}) generates synthetic \"\n            \"content for the purpose of {purpose}. It was trained on the listed data sources.\"\n        )\n    }\n    return json.dumps(notice, indent=2)\n\n# Example usage\nprint(generate_transparency_notice(\n    ai_system_name=\"SynthImageGen\",\n    model_version=\"1.3.0\",\n    purpose=\"marketing image creation\",\n    data_sources=[\"public domain image dataset\", \"licensed stock photos\"]\n))\n```\n\n```python\n# post_market_monitoring.py\nimport logging\nfrom datetime import datetime\n\n# Configure a simple file logger\nlogging.basicConfig(\n    filename='high_risk_ai_monitor.log',\n    level=logging.INFO,\n    format='%(asctime)s %(levelname)s %(message)s'\n)\n\ndef log_event(event_type, description, severity=\"INFO\"):\n    \"\"\"\n    Records a post‑market monitoring event.\n    event_type: e.g., 'performance_degradation', 'false_positive', 'user_complaint'\n    severity: INFO, WARNING, ERROR\n    \"\"\"\n    logger = logging.getLogger()\n    log_method = getattr(logger, severity.lower(), logger.info)\n    log_method(f\"{event_type.upper()}: {description}\")\n\n# Example usage\nlog_event(\n    event_type=\"performance_degradation\",\n    description=\"Image generation quality dropped below 85% similarity score on validation set.\",\n    severity=\"WARNING\"\n)\n```\n\n*These snippets are illustrative; organisations should adapt them to their internal data‑governance frameworks and ensure they meet the exact wording required by the Commission’s guidance.*\n\n## Risks, Limitations & Open Questions  \n\n- **Regulatory uncertainty** – The EU may amend deadlines (e.g., the “Omnibus Agreement” discussion) which could shift compliance dates [[7]](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/).  \n- **Interpretation of “high‑risk”** – The definition depends on intended use and sector‑specific annexes; mis‑classification can lead to over‑ or under‑compliance.  \n- **Technical feasibility** – Generating exhaustive model‑cards for large foundation models may be resource‑intensive.  \n- **Cross‑border enforcement** – Companies operating outside the EU but offering services to EU users still fall under the Act; jurisdictional boundaries can be blurry.  \n- **Data provenance** – Article 50 requires disclosure of training data sources; many commercial datasets lack clear licensing metadata.  \n\n## References  \n\n- [[1]](https://saviynt.com/blog/eu-ai-act-timeline) **EU AI Act Timeline: 2026–2028 Deadlines & Requirements** – Saviynt Blog (Nov 19 2026)  \n- [[2]](https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai) **AI Act | Shaping Europe's digital future** – European Commission (official page)  \n- [[3]](https://www.logicgate.ai/blog/the-eu-ai-act-requirements-deadlines-and-how-to-prepare/) **The EU AI Act: Requirements, Deadlines, and How to Prepare** – LogicGate Blog (Dec 2 2026)  \n- [[4]](https://artificialintelligenceact.eu/implementation-timeline/) **Implementation Timeline | EU Artificial Intelligence Act** – artificialintelligenceact.eu (Aug 1 2024)  \n- [[5]](https://harveys.hu/en/blog/the-cost-of-waiting-key-ai-act-deadlines-companies-can-no-longer-ignore/) **Key AI Act Deadlines Companies Can No Longer Ignore** – Harvey’s Blog (Jun 17 2026)  \n- [[6]](https://ai-act-service-desk.ec.europa.eu/en/ai-act/timeline/timeline-implementation-eu-ai-act) **Timeline for the Implementation of the EU AI Act** – EU AI‑Act Service Desk (official)  \n- [[7]](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-changes/) **EU AI Act Omnibus Agreement — Postponed High‑Risk …** – Gibson Dunn (May 27 2026)",
+  "research_notes": ""
+}

@@ -355,6 +355,21 @@ def test_the_summary_compares_the_systems_topic_by_topic(tmp_path):
     assert "3 topics" in text
 
 
+def test_small_averages_keep_a_decimal(tmp_path):
+    for topic in ("one", "two"):
+        for system in ("three_agents", "single_agent"):
+            saved_run(tmp_path, topic, system, ["covered"], ["supported"])
+    path = tmp_path / "runs" / "two.single_agent.json"
+    path.write_text(
+        json.dumps(json.loads(path.read_text("utf-8")) | {"requests": 3, "searches": 1}), "utf-8"
+    )
+
+    text = summary.render(tmp_path)
+
+    assert "| Model requests per report | 4.0 | 3.5 |" in text
+    assert "| Searches per report | 2.0 | 1.5 |" in text
+
+
 def test_the_summary_says_how_steady_the_judge_was(tmp_path):
     for system in ("three_agents", "single_agent"):
         saved_run(tmp_path, "one", system, ["covered"], ["supported"])

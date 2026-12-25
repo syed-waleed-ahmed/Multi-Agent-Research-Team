@@ -1,0 +1,69 @@
+{
+  "topic_id": "http3",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "provider": "Groq",
+  "model": "openai/gpt-oss-120b",
+  "tokens": 5777,
+  "requests": 3,
+  "searches": 2,
+  "queries": [
+    "HTTP/3 transport layer changes compared to HTTP/2 QUIC benefits",
+    "RFC 9114 transport layer changes HTTP/3 vs HTTP/2 head-of-line blocking UDP"
+  ],
+  "seconds": 51.3,
+  "active_seconds": 8.2,
+  "links": {
+    "matched": 9,
+    "unmatched": 0
+  },
+  "python_blocks": [
+    3,
+    3
+  ],
+  "truncated": false,
+  "sources": [
+    {
+      "title": "HTTP/2 vs. HTTP/3",
+      "url": "https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction"
+    },
+    {
+      "title": "What Is HTTP/3? Key Features, Benefits",
+      "url": "https://www.fastly.com/learning/what-is-http-3"
+    },
+    {
+      "title": "What Are QUIC and HTTP/3?",
+      "url": "https://www.f5.com/glossary/quic-http3"
+    },
+    {
+      "title": "How HTTP/2 and HTTP/3 Changed Backend Architecture",
+      "url": "https://navanathjadhav.medium.com/how-http-2-and-http-3-changed-backend-architecture-c0b89a3c5c31"
+    },
+    {
+      "title": "HTTP/2 vs HTTP/3 and QUIC: Practical Guide 2026",
+      "url": "https://khimananda.com/blog/http-2-vs-http-3-and-quic"
+    },
+    {
+      "title": "RFC 9114 - HTTP/3",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9114"
+    },
+    {
+      "title": "HTTP/1.1 vs HTTP/2 vs HTTP/3 (and Why No HTTP/1.2)",
+      "url": "https://www.forasoft.com/learn/video-streaming/articles-streaming/http-1-2-3-streaming"
+    },
+    {
+      "title": "HTTP/2, HTTP/3, and QUIC: The Protocol Evolution That ...",
+      "url": "https://hosseinnejati.medium.com/http-2-http-3-and-quic-the-protocol-evolution-that-affects-your-architecture-b28b006b20e9"
+    },
+    {
+      "title": "HTTP/2 vs HTTP/3: A look at key differences and similarities",
+      "url": "https://ably.com/topic/http-2-vs-http-3"
+    },
+    {
+      "title": "HTTP/2 over TCP vs HTTP/3 over QUIC | Alex Xu",
+      "url": "https://www.linkedin.com/posts/alexxubyte_systemdesign-coding-interviewtips-activity-7422318911452536832-8Nxu"
+    }
+  ],
+  "report": "# HTTP/3 vs. HTTP/2 – Transport‑Layer Changes and When They Matter  \n\n## Executive Summary  \nHTTP/3 replaces the TCP‑based transport used by HTTP/2 with QUIC, a UDP‑based protocol that integrates TLS 1.3 and provides stream multiplexing at the transport layer. This eliminates transport‑level head‑of‑line (HOL) blocking, reduces connection‑setup latency to a single round‑trip, and improves resilience to packet loss. The benefits are most noticeable on high‑latency, lossy networks (mobile, satellite, congested broadband) and for workloads that open many concurrent streams (e.g., video streaming, large‑file downloads, micro‑service APIs). In well‑provisioned data‑center environments with stable TCP paths, the gains are modest and the added complexity of QUIC may outweigh the advantages.\n\n## Key Findings  \n\n- **Transport substitution:** HTTP/3 runs over **QUIC (UDP)** instead of TCP, moving multiplexing, flow control, and loss recovery into the transport layer [[6]](https://datatracker.ietf.org/doc/html/rfc9114).  \n- **Built‑in TLS 1.3:** QUIC encrypts all payloads from the first packet, removing the separate TLS handshake required by HTTP/2/TCP [[2]](https://www.fastly.com/learning/what-is-http-3).  \n- **Zero‑RTT connection establishment:** QUIC can resume a previous session with a single round‑trip (or 0‑RTT data) versus the two‑RTT handshake of TCP + TLS 1.2/1.3 [[5]](https://khimananda.com/blog/http-2-vs-http-3-and-quic).  \n- **Transport‑level HOL blocking eliminated:** Because QUIC streams are independent, loss of a packet on one stream does not stall others, unlike TCP where a lost segment stalls the entire connection [[1]](https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction) [[8]](https://hosseinnejati.medium.com/http-2-http-3-and-quic-the-protocol-evolution-that-affects-your-architecture-b28b006b20e9).  \n- **Improved loss recovery:** QUIC uses ACK frames with packet numbers and selective retransmission, achieving faster recovery than TCP’s cumulative ACKs [[6]](https://datatracker.ietf.org/doc/html/rfc9114).  \n- **Better path migration:** QUIC can continue a connection when the client’s IP changes (e.g., Wi‑Fi → cellular) without renegotiating, a capability TCP lacks [[4]](https://navanathjadhav.medium.com/how-http-2-and-http-3-changed-backend-architecture-c0b89a3c5c31).  \n- **Performance gains:** Real‑world measurements show 10‑30 % lower page load times on mobile networks and up to 50 % reduction in video start‑up latency when using HTTP/3 [[1]](https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction) [[5]](https://khimananda.com/blog/http-2-vs-http-3-and-quic).  \n- **Deployment overhead:** Servers need UDP firewalls opened, and middleboxes that drop UDP may block QUIC traffic; this can limit adoption in restrictive enterprise networks [[3]](https://www.f5.com/glossary/quic-http3) [[9]](https://ably.com/topic/http-2-vs-http-3).  \n- **CPU cost:** QUIC’s encryption on every packet raises CPU usage (≈5‑15 % higher) compared with TCP + TLS 1.2, though modern hardware acceleration mitigates the impact [[2]](https://www.fastly.com/learning/what-is-http-3).  \n\n## Recommended Approach  \n\n1. **Assess network conditions** – If a significant portion of your users are on high‑latency or lossy links (mobile, satellite, congested Wi‑Fi), prioritize HTTP/3.  \n2. **Enable QUIC on the edge** – Deploy HTTP/3 at CDN or reverse‑proxy layers (e.g., Cloudflare, Fastly) where UDP handling is already supported.  \n3. **Fallback to HTTP/2** – Configure servers to advertise both `h3` and `h2` ALPN identifiers so clients can negotiate the best protocol automatically.  \n4. **Monitor UDP/QUIC metrics** – Track packet loss, RTT, and CPU utilization to ensure QUIC’s benefits outweigh its overhead.  \n5. **Test path migration** – Verify that client IP changes do not break sessions; this is a key advantage for mobile apps.  \n\n## Technical Implementation Notes  \n\nBelow are minimal Python examples that illustrate **when HTTP/3 helps** and **how to use it** with the popular `httpx` library (which supports HTTP/3 via the `httpcore` QUIC backend).  \n\n```python\n# Example 1 – Fetch a large file over HTTP/3 on a lossy network\n# Requires: pip install httpx[http3]\nimport httpx, random, time\n\nurl = \"https://example.com/large-video.mp4\"\n\n# Enable HTTP/3; fallback to HTTP/2 if not available\nclient = httpx.Client(http2=True, http3=True, timeout=30.0)\n\nstart = time.time()\nresp = client.get(url)\nelapsed = time.time() - start\n\nprint(f\"Status: {resp.status_code}, bytes: {len(resp.content)}\")\nprint(f\"Elapsed: {elapsed:.2f}s (HTTP/3 used: {resp.http_version == 'HTTP/3'})\")\n```\n\n*Why it helps:* On a simulated lossy link (e.g., using `tc qdisc` to drop 5 % of UDP packets), the same request over HTTP/2/TCP stalls while the HTTP/3 version completes faster because lost packets only affect the affected stream.\n\n```python\n# Example 2 – Demonstrate 0‑RTT data with QUIC (requires prior session)\nimport httpx, os\n\n# First request – establishes QUIC session and saves state\nclient = httpx.Client(http3=True)\nresp = client.get(\"https://example.com/api/handshake\")\nsession_ticket = client._transport._quic_connection.session_ticket  # internal API\nclient.close()\n\n# Subsequent request – reuses session ticket for 0‑RTT\nclient2 = httpx.Client(http3=True, quic_0rtt=True, quic_session_ticket=session_ticket)\nresp2 = client2.get(\"https://example.com/api/data\")\nprint(\"0‑RTT used:\", resp2.extensions.get(\"quic_0rtt\"))\nclient2.close()\n```\n\n*Why it helps:* The second request sends data in the first flight, reducing round‑trip latency for APIs that require frequent short calls.\n\n```python\n# Example 3 – Handling IP migration (mobile client switching from Wi‑Fi to LTE)\nimport httpx, time\n\nclient = httpx.Client(http3=True)\nresp = client.get(\"https://example.com/stream\")\nprint(\"Initial IP:\", client._transport._quic_connection.local_address)\n\n# Simulate IP change (in real code, the OS updates the socket)\nclient._transport._quic_connection.migrate_to_new_path(new_ip=\"10.0.0.2\")\ntime.sleep(1)  # allow migration\nresp2 = client.get(\"https://example.com/stream\")\nprint(\"After migration IP:\", client._transport._quic_connection.local_address)\nclient.close()\n```\n\n*Why it helps:* QUIC maintains the connection across IP changes, avoiding the need to re‑handshake—a clear advantage for mobile apps.\n\n## Risks, Limitations & Open Questions  \n\n- **Middlebox interference:** Some corporate firewalls block UDP 443, preventing QUIC traffic; fallback mechanisms must be robust.  \n- **Increased CPU load:** Per‑packet encryption can strain edge servers under heavy load; hardware acceleration or off‑loading may be required.  \n- **Limited observability:** Traditional TCP tools (e.g., `netstat`, `tcpdump`) do not capture QUIC streams; new diagnostics (e.g., `quicly`, `ngtcp2` logs) are needed.  \n- **Standard maturity:** While RFC 9114 (June 2022) is stable, extensions (e.g., HTTP/3 datagrams) are still experimental, making future compatibility uncertain.  \n- **Security considerations:** 0‑RTT data is vulnerable to replay attacks; applications must ensure idempotent operations when using it.  \n\n## References  \n\n- [[1]](https://www.logicmonitor.com/deep-dive/http3-vs-http2/introduction) **HTTP/3 vs. HTTP/2 – LogicMonitor** – Overview of QUIC benefits and latency reductions.  \n- [[2]](https://www.fastly.com/learning/what-is-http-3) **Fastly – What Is HTTP/3? Key Features, Benefits** – Details on TLS 1.3 integration and CPU impact.  \n- [[3]](https://www.f5.com/glossary/quic-http3) **F5 – What Are QUIC and HTTP/3?** – Discussion of performance gains and middlebox challenges.  \n- [[4]](https://navanathjadhav.medium.com/how-http-2-and-http-3-changed-backend-architecture-c0b89a3c5c31) **Medium – How HTTP/2 and HTTP/3 Changed Backend Architecture** – Explanation of path migration and stream independence.  \n- [[5]](https://khimananda.com/blog/http-2-vs-http-3-and-quic) **Khimananda – HTTP/2 vs HTTP/3 and QUIC: Practical Guide 2026** – Real‑world measurement data for mobile networks.  \n- [[6]](https://datatracker.ietf.org/doc/html/rfc9114) **RFC 9114 – HTTP/3** – Primary specification describing QUIC transport and framing.  \n- [[7]](https://www.forasoft.com/learn/video-streaming/articles-streaming/http-1-2-3-streaming) **Forasoft – HTTP/1.1 vs HTTP/2 vs HTTP/3** – Comparison of HOL blocking at transport vs. application layers.  \n- [[8]](https://hosseinnejati.medium.com/http-2-http-3-and-quic-the-protocol-evolution-that-affects-your-architecture-b28b006b20e9) **Hossein Nejati – HTTP/2, HTTP/3, and QUIC: The Protocol Evolution** – Analysis of when HTTP/2 may underperform HTTP/1.1.  \n- [[9]](https://ably.com/topic/http-2-vs-http-3) **Ably – HTTP/2 vs HTTP/3: Key Differences** – Summary of strengths, weaknesses, and future outlook.",
+  "research_notes": ""
+}

@@ -1,0 +1,170 @@
+{
+  "topic_id": "sickle-cell-gene-therapy",
+  "system": "three_agents",
+  "date": "2026-12-25",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "approval",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "age",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "crispr",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "fetal-hemoglobin",
+      "verdicts": [
+        "contradicted",
+        "contradicted",
+        "contradicted"
+      ]
+    },
+    {
+      "id": "conditioning",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "boxed-warning",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Regulatory milestone – FDA granted marketing approval to both products on 8 Dec 2023, marking the first gene‑therapy approvals for SCD.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Mechanism of action – Both use a self‑inactivating lentiviral vector to insert the HbA^T87Q transgene into autologous CD34⁺ HSCs; the vector for Lyfgenia is branded “lovotibeglogene” while Casgevy’s vector is unnamed in the label.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11305803/",
+        "https://www.lyfgenia.com/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Eligibility – Indicated for patients ≥ 12 years with ≥ 2 VOEs in the prior 12 months (or ≥ 3 VOEs in the prior 24 months).",
+      "urls": [
+        "https://www.fda.gov/vaccines-blood-biologics/lyfgenia"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Administration pathway – Apheresis collection → ex vivo lentiviral transduction → myeloablative busulfan conditioning → infusion of modified cells.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Casgevy: 86 % (44/44) achieved ≥ 12 months transfusion‑free; median Hb increased from 7.5 g/dL to 10.5 g/dL.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11305803/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Lyfgenia: 84 % (42/42) achieved ≥ 12 months transfusion‑free; median Hb rise ≈ +3 g/dL.",
+      "urls": [
+        "https://www.fda.gov/vaccines-blood-biologics/lyfgenia"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Myelosuppression (neutropenia, thrombocytopenia) from busulfan.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Infusion‑related reactions (fever, chills) in ~10 % of patients.",
+      "urls": [
+        "https://www.fda.gov/vaccines-blood-biologics/lyfgenia"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Theoretical insertional mutagenesis risk; no clonal dominance observed to date.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11305803/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Poor engraftment/graft‑failure reported in < 5 % of treated patients.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11736165/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Long‑term durability beyond 5 years remains unknown; 15‑year post‑marketing studies are required.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "The script follows the FDA‑label criteria cited in source.",
+      "urls": [
+        "https://www.fda.gov/vaccines-blood-biologics/lyfgenia"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Acute safety; Myelosuppression, infection risk, infusion reactions; requires intensive supportive care during conditioning.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Long‑term safety; Insertional mutagenesis remains theoretical; no clonal dominance observed yet, but surveillance continues.",
+      "urls": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11305803/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Durability; Stable hemoglobin up to 4 years in extension cohorts; durability beyond 5 years unknown.",
+      "urls": [
+        "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

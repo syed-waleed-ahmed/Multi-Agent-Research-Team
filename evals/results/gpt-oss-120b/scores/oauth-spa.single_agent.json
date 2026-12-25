@@ -1,0 +1,173 @@
+{
+  "topic_id": "oauth-spa",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "pkce",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "s256",
+      "verdicts": [
+        "unconfirmed",
+        "unconfirmed",
+        "unconfirmed"
+      ]
+    },
+    {
+      "id": "no-implicit",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "no-password-grant",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "redirect-uri",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "refresh-tokens",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "PKCE is mandatory for all public clients; the OAuth Working Group’s “Browser‑Based Apps” guidance explicitly requires it and discourages the Implicit flow.",
+      "urls": [
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Authorization Code flow with PKCE provides the same security as confidential‑client flows without needing a client secret.",
+      "urls": [
+        "https://curity.io/resources/learn/spa-best-practices/",
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Refresh‑token rotation (issuing a new refresh token on each use and invalidating the previous one) is the primary defense against stolen refresh tokens in SPAs and mobile apps.",
+      "urls": [
+        "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/",
+        "https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Sender‑constrained refresh tokens (bound to a client certificate or device identifier) are recommended where supported, especially for native mobile apps.",
+      "urls": [
+        "https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1",
+        "https://mojoauth.com/blog/refresh-token-rotation-consumer-mobile-app"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Backend‑for‑Frontend (BFF) pattern moves token handling to a server‑side component, keeping access and refresh tokens out of the browser’s JavaScript context.",
+      "urls": [
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Short‑lived access tokens (≤ 5 minutes) limit the window of abuse; combine with silent token renewal via the rotation endpoint.",
+      "urls": [
+        "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/",
+        "https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Secure storage: browsers should use `httpOnly` cookies for BFF‑based tokens; mobile apps should use OS keychains or secure enclaves.",
+      "urls": [
+        "https://dev.to/kimmaida/oauth-20-security-best-practices-for-developers-2ba5"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "CORS and CSP must be locked down to the exact origins that need access; open‑wildcard settings re‑introduce token leakage vectors.",
+      "urls": [
+        "https://curity.io/resources/learn/spa-best-practices/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Logout / revocation: implement token revocation endpoints and clear client‑side storage on sign‑out to prevent reuse.",
+      "urls": [
+        "https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Uses PKCE (`S256`) and no client secret, matching the current best practice for public clients.",
+      "urls": [
+        "https://curity.io/resources/learn/spa-best-practices/",
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "The server must be configured to issue a new refresh token on each call (rotation).",
+      "urls": [
+        "https://www.oauth.com/oauth2-servers/single-page-apps/security-considerations/",
+        "https://safeguard.sh/resources/blog/oauth-2-secure-defaults-pkce-scopes-refresh-token-rotation"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Keeps refresh tokens out of the browser JavaScript; the SPA only receives short‑lived access tokens via the BFF.",
+      "urls": [
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Refresh‑token rotation limits: Some authorization servers (e.g., older versions of Azure AD) do not support rotation for public clients, forcing developers to fall back to long‑lived refresh tokens.",
+      "urls": [
+        "https://levelup.gitconnected.com/best-oauth-security-practices-for-single-page-applications-2bb6b44d2890"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Sender‑constrained tokens: Not all providers expose APIs for binding refresh tokens to a device certificate, leaving rotation as the only mitigation.",
+      "urls": [
+        "https://help.salesforce.com/s/articleView?id=005466577&language=en_US&type=1"
+      ],
+      "verdict": "unreadable",
+      "note": "only an excerpt could be read"
+    },
+    {
+      "text": "Standard evolution: The OAuth Working Group is drafting “OAuth 2.1” which will deprecate the Implicit flow entirely and make PKCE mandatory; implementations should monitor the final specification for any required changes.",
+      "urls": [
+        "https://oauth.net/2/browser-based-apps/"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

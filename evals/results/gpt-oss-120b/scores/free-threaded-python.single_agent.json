@@ -1,0 +1,218 @@
+{
+  "topic_id": "free-threaded-python",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "since-313",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "supported-314",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "overhead",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "extensions",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "runtime-switch",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "locks",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "CPython has offered a free‑threaded build (GIL disabled) since the 3.13 release, allowing true multithreaded execution of pure‑Python code.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "The feature is now production‑ready in the mainline interpreter, but its adoption is limited by compatibility concerns with existing C‑API extension modules, which may automatically re‑enable the GIL when imported.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html",
+        "https://www.birjob.com/blog/python-free-threaded-gil-dead-production-ready"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Benchmarks show a modest single‑threaded slowdown (≈5‑10 %) and significant gains for I/O‑bound or highly concurrent workloads, while CPU‑bound pure‑Python code can see up to 2× speed‑up in ideal cases.",
+      "urls": [
+        "https://codspeed.io/blog/state-of-python-3-13-performance-free-threading",
+        "https://medium.com/towardsdev/python-killed-the-gil-go-still-wins-14735a67b5e0"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "To use free‑threaded Python safely, developers must verify that their dependencies either declare free‑threading support or are tolerant of the GIL being disabled, and may need to rebuild extensions with the `Py_MOD_FREETHREAD` flag or the `--disable-gil` configure option.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653",
+        "https://python-docs-es.readthedocs.io/es/3.14/howto/free-threading-python.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Official support: CPython 3.13+ includes a free‑threaded build; the documentation explains the GIL is disabled by default when the interpreter is built with `--disable-gil`.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html",
+        "https://python-docs-es.readthedocs.io/es/3.14/howto/free-threading-python.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Production readiness: The Python core team considers the feature production‑ready as of 2024‑2025, with real‑world deployments reported by early adopters.",
+      "urls": [
+        "https://www.birjob.com/blog/python-free-threaded-gil-dead-production-ready"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Single‑threaded code runs ~5‑10 % slower in free‑threaded mode due to added locking overhead.",
+      "urls": [
+        "https://medium.com/towardsdev/python-killed-the-gil-go-still-wins-14735a67b5e0"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "I/O‑bound and highly concurrent workloads see little to no penalty and can scale near linearly with thread count.",
+      "urls": [
+        "https://codspeed.io/blog/state-of-python-3-13-performance-free-threading",
+        "https://adarshd.substack.com/p/goodbye-gil-exploring-free-threaded"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Pure‑Python CPU‑bound loops can achieve up to 2× speed‑up when contention is low.",
+      "urls": [
+        "https://www.google.com/goto?url="
+      ],
+      "verdict": "unreadable",
+      "note": "HTTP 400"
+    },
+    {
+      "text": "Extensions that do not declare free‑threading support cause CPython to re‑enable the GIL for the whole process when imported.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html",
+        "https://www.birjob.com/blog/python-free-threaded-gil-dead-production-ready"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Authors can opt‑in by defining `Py_MOD_FREETHREAD` in their module definition or by using the new `Py_BUILD_CORE_MODULE` macro.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Many popular packages (NumPy, pandas, Cython‑generated modules) have released free‑threaded wheels for 3.13+, but some still lack support.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653",
+        "https://python-docs-es.readthedocs.io/es/3.14/howto/free-threading-python.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Configuration: The interpreter can be forced into free‑threaded mode at runtime with `PYTHON_GIL=0` or `-Xgil=0`; the environment variable is useful for testing existing codebases.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "The `--disable-gil` flag creates the free‑threaded interpreter as described in the official docs.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html",
+        "https://python-docs-es.readthedocs.io/es/3.14/howto/free-threading-python.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "The environment variable forces free‑threaded mode even if the interpreter was built with the GIL enabled.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Adding `m_free_threaded = 1` (or defining `Py_MOD_FREETHREAD`) signals CPython that the module works without the GIL.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "On a free‑threaded build, the 4‑thread run can approach ~4× the speed of the single‑thread run for CPU‑bound work with low contention.",
+      "urls": [
+        "https://codspeed.io/blog/state-of-python-3-13-performance-free-threading",
+        "https://www.google.com/goto?url="
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Extension‑module coverage: Not all widely used C extensions have released free‑threaded wheels; rebuilding them may be non‑trivial or impossible if source code is unavailable.",
+      "urls": [
+        "https://discuss.python.org/t/how-to-get-an-extension-module-working-w-free-threading/63653",
+        "https://python-docs-es.readthedocs.io/es/3.14/howto/free-threading-python.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Potential hidden GIL re‑enabling: Importing an unsupported module will re‑enable the GIL for the entire process, negating benefits and possibly causing subtle performance regressions.",
+      "urls": [
+        "https://docs.python.org/3/howto/free-threading-python.html",
+        "https://www.birjob.com/blog/python-free-threaded-gil-dead-production-ready"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Stability of the adaptive interpreter: The adaptive interpreter introduced in 3.11 is disabled in the free‑threaded build, which may affect some just‑in‑time optimizations.",
+      "urls": [
+        "https://discuss.python.org/t/about-free-threading-performance/54604"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Future changes: The Python core team continues to evolve the free‑threading implementation (e.g., plans to re‑enable the adaptive interpreter in later releases); keeping up‑to‑date with release notes is essential.",
+      "urls": [
+        "https://discuss.python.org/t/about-free-threading-performance/54604"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

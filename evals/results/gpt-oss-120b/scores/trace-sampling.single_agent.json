@@ -1,0 +1,173 @@
+{
+  "topic_id": "trace-sampling",
+  "system": "single_agent",
+  "date": "2026-12-25",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "head",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "tail",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "head-limit",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "tail-criteria",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "tail-cost",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "combine",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Head‑sampling is performed by SDK samplers (e.g., `ParentBased`, `TraceIdRatioBased`) and can be applied at any point in the collection pipeline, making it inexpensive and deterministic.",
+      "urls": [
+        "https://opentelemetry.io/docs/concepts/sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Tail‑sampling is implemented in the OpenTelemetry Collector by buffering spans and applying filter rules after the trace finishes.",
+      "urls": [
+        "https://opentelemetry.io/docs/concepts/sampling/",
+        "https://opentelemetry.io/blog/2022/tail-sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Pros of head‑sampling: low overhead, no need for a central buffer, works with any exporter, predictable sample rates.",
+      "urls": [
+        "https://opentelemetry.io/docs/concepts/sampling/",
+        "https://openobserve.ai/blog/head-and-tail-based-sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Cons of head‑sampling: cannot guarantee capture of error or latency‑heavy traces because the decision is made before those outcomes are known.",
+      "urls": [
+        "https://openobserve.ai/blog/head-and-tail-based-sampling/",
+        "https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Pros of tail‑sampling: ability to sample based on full‑trace attributes (status, duration, custom tags), ensuring critical traces are kept.",
+      "urls": [
+        "https://opentelemetry.io/blog/2022/tail-sampling/",
+        "https://openobserve.ai/blog/head-and-tail-based-sampling/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Cons of tail‑sampling: requires additional memory for buffering, introduces processing latency, and needs a Collector deployment capable of handling the buffer size.",
+      "urls": [
+        "https://opentelemetry.io/blog/2022/tail-sampling/",
+        "https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Hybrid approaches are common: a coarse head‑sampler reduces overall volume, while a tail‑sampler refines the selection for high‑value traces.",
+      "urls": [
+        "https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/",
+        "https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Recent improvements (e.g., `tracestate` probability fields) address metadata loss in head‑sampling, improving downstream analysis without sacrificing simplicity.",
+      "urls": [
+        "https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Uses the built‑in `TraceIdRatioBased` sampler, which is the recommended head‑sampler for most workloads.",
+      "urls": [
+        "https://opentelemetry.io/docs/concepts/sampling/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "The Collector’s `tail_sampling` processor implements the deferred decision logic described in the OpenTelemetry docs.",
+      "urls": [
+        "https://opentelemetry.io/docs/concepts/sampling/",
+        "https://opentelemetry.io/blog/2022/tail-sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Deploy the same SDK as in example 1; the Collector’s tail sampler refines the selection.",
+      "urls": [
+        "https://leanopstech.com/blog/opentelemetry-sampling-head-vs-tail/",
+        "https://oneuptime.com/blog/post/2026-02-06-head-based-vs-tail-based-sampling-opentelemetry/view"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Buffering overhead: Tail‑sampling requires the Collector to hold all spans until the trace ends, which can increase memory usage dramatically for high‑throughput services.",
+      "urls": [
+        "https://www.72technologies.com/blog/opentelemetry-tail-based-sampling-tradeoffs"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Latency impact: The `decision_wait` timeout adds latency to trace export; setting it too low may cause premature drops, too high may delay observability data.",
+      "urls": [
+        "https://opentelemetry.io/blog/2022/tail-sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Sampling consistency: When multiple services use different head‑samplers, the overall sample rate can become unpredictable; coordinated sampling policies are recommended.",
+      "urls": [
+        "https://openobserve.ai/blog/head-and-tail-based-sampling/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Metadata loss: Early head‑sampling can strip downstream attributes unless `tracestate` probability fields are propagated (a recent fix in OpenTelemetry 1.24).",
+      "urls": [
+        "https://www.elastic.co/observability-labs/blog/how-we-fixed-head-based-sampling-in-opentelemetry"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

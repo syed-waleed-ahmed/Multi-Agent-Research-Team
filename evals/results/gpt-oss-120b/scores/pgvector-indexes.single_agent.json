@@ -1,0 +1,145 @@
+{
+  "topic_id": "pgvector-indexes",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "speed-recall",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "build-cost",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "training-data",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "hnsw-parameters",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "lists-rule",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "probes",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Build speed & index size – IVFFlat builds quickly and produces a more compact index; HNSW builds slower and consumes more RAM, especially for large `M` values.",
+      "urls": [
+        "https://dev.to/philip_mcclarence_2ef9475/ivfflat-vs-hnsw-in-pgvector-which-index-should-you-use-305p"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Recall vs. speed – HNSW delivers higher recall for a given query latency, but its recall is tuned via `ef_construction` (build) and `ef_search` (query) parameters; IVFFlat’s recall is controlled by the `nprobe` query‑time parameter.",
+      "urls": [
+        "https://medium.com/@bavalpreetsinghh/pgvector-hnsw-vs-ivfflat-a-comprehensive-study-21ce0aaab931"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Update friendliness – HNSW supports incremental inserts and deletions without a full rebuild, making it suitable for frequently changing data; IVFFlat requires a full reindex or a costly `REFRESH` to incorporate new vectors.",
+      "urls": [
+        "https://blog.elevarq.com/hnsw-vs-ivfflat-pgvector"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Scalability – For datasets exceeding ~50 M vectors, IVFFlat’s lower memory usage and faster bulk build become decisive, while HNSW may run out of RAM or take prohibitively long to construct.",
+      "urls": [
+        "https://dev.to/philip_mcclarence_2ef9475/ivfflat-vs-hnsw-in-pgvector-which-index-should-you-use-305p"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Parameter tuning – Recommended defaults: `M = 16`, `ef_construction = 200` for HNSW; `lists = 1000` (or √N) and `probes = 10` for IVFFlat, then adjust based on recall benchmarks.",
+      "urls": [
+        "https://medium.com/@bavalpreetsinghh/pgvector-hnsw-vs-ivfflat-a-comprehensive-study-21ce0aaab931",
+        "https://blog.elevarq.com/hnsw-vs-ivfflat-pgvector"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Hybrid approaches – Some practitioners combine both indexes (e.g., HNSW for recent inserts, IVFFlat for the bulk) to balance update speed and query performance, though this adds operational complexity.",
+      "urls": [
+        "https://www.resumelens.org/blog/sql/sql-pgvector-advanced-similarity"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "`WITH (m = 16, ef_construction = 200)` sets HNSW graph connectivity and build effort.",
+      "urls": [
+        "https://medium.com/@bavalpreetsinghh/pgvector-hnsw-vs-ivfflat-a-comprehensive-study-21ce0aaab931"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "`SET ivfflat.probes = …` adjusts recall at query time for IVFFlat.",
+      "urls": [
+        "https://medium.com/@bavalpreetsinghh/pgvector-hnsw-vs-ivfflat-a-comprehensive-study-21ce0aaab931"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Memory pressure: HNSW’s graph can exceed available RAM on very large collections; monitoring is essential.",
+      "urls": [
+        "https://dev.to/philip_mcclarence_2ef9475/ivfflat-vs-hnsw-in-pgvector-which-index-should-you-use-305p"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Reindex cost: IVFFlat does not support efficient incremental updates; large insert batches may require costly `REINDEX CONCURRENTLY` or a full rebuild.",
+      "urls": [
+        "https://blog.elevarq.com/hnsw-vs-ivfflat-pgvector"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Parameter sensitivity: Optimal `M`, `ef_construction`, `lists`, and `nprobe` values vary by data distribution; there is no universal rule, so empirical testing is required.",
+      "urls": [
+        "https://medium.com/@bavalpreetsinghh/pgvector-hnsw-vs-ivfflat-a-comprehensive-study-21ce0aaab931"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Hybrid indexing: While combining HNSW and IVFFlat can yield benefits, best practices for synchronizing the two indexes are not well documented.",
+      "urls": [
+        "https://www.resumelens.org/blog/sql/sql-pgvector-advanced-similarity"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

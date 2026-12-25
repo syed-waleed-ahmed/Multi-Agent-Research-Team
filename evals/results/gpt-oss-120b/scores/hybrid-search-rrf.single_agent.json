@@ -1,0 +1,185 @@
+{
+  "topic_id": "hybrid-search-rrf",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "formula",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "k-default",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "k-effect",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "ranks-only",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "both-lists",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Reciprocal Rank Fusion (RRF) is a lightweight, score‑agnostic method for merging ranked lists from a sparse (BM25) retriever and a dense (vector) retriever into a single, higher‑quality ranking.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/",
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "It works by assigning each document a score based on its rank in each list, using the formula `score = Σ 1 / (k + rank)`, where k is a tunable constant (commonly 60) that controls the influence of lower‑ranked items.",
+      "urls": [
+        "https://bigdataboutique.com/blog/reciprocal-rank-fusion-how-it-works-and-when-to-use-it"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "RRF avoids costly score normalization, is easy to implement, and often improves recall and relevance in hybrid search pipelines.",
+      "urls": [
+        "https://spice.ai/learn/reciprocal-rank-fusion",
+        "https://www.mongodb.com/resources/basics/reciprocal-rank-fusion"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "RRF merges rankings without needing raw scores, making it robust to differing score scales of BM25 and vector similarity.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/",
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "The standard formula is `RRF_score(d) = Σ_i 1 / (k + rank_i(d))`, summed over all input lists; k is typically set to 60 but can be tuned per dataset.",
+      "urls": [
+        "https://bigdataboutique.com/blog/reciprocal-rank-fusion-how-it-works-and-when-to-use-it"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Empirical results from Redis, Elastic, MongoDB, and other vendors show consistent gains in top‑k relevance (e.g., 5‑10 % higher nDCG@10) when combining sparse and dense results with RRF.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/",
+        "https://www.mongodb.com/resources/basics/reciprocal-rank-fusion"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Parameter trade‑offs: larger k smooths the contribution of lower‑ranked documents, reducing the dominance of any single retriever; smaller k emphasizes top ranks, preserving strong signals.",
+      "urls": [
+        "https://bigdataboutique.com/blog/reciprocal-rank-fusion-how-it-works-and-when-to-use-it"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Implementation simplicity: RRF can be applied as a post‑processing step after independent BM25 and vector searches, requiring only the ranked doc IDs and their positions.",
+      "urls": [
+        "https://spice.ai/learn/reciprocal-rank-fusion",
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Scalability: Because RRF operates on ranks, it adds negligible computational overhead compared with re‑scoring or learning‑to‑rank approaches.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "If one retriever returns many irrelevant items, RRF may still promote them due to rank aggregation.",
+      "urls": [
+        "https://www.mongodb.com/resources/basics/reciprocal-rank-fusion"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "The method assumes comparable list lengths; very imbalanced result set sizes can bias the fusion.",
+      "urls": [
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "No built‑in mechanism for handling duplicate documents across lists; deduplication must be performed beforehand.",
+      "urls": [
+        "https://spice.ai/learn/reciprocal-rank-fusion"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "No raw scores are used; only ranks matter, matching the RRF definition.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/",
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Elasticsearch 8.x provides an `rrf` retriever that can be configured directly in the query DSL.",
+      "urls": [
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "This leverages Elasticsearch’s internal RRF implementation, removing the need for custom post‑processing.",
+      "urls": [
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Quality of individual retrievers: If either BM25 or the dense model is poorly tuned, RRF may propagate errors rather than improve results.",
+      "urls": [
+        "https://www.mongodb.com/resources/basics/reciprocal-rank-fusion"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Parameter sensitivity: The optimal k value can vary widely across domains; systematic tuning is required.",
+      "urls": [
+        "https://bigdataboutique.com/blog/reciprocal-rank-fusion-how-it-works-and-when-to-use-it"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Lack of learning: RRF is static; it cannot adapt to query‑specific relevance patterns like learned fusion models (e.g., BERT‑based re‑rankers).",
+      "urls": [
+        "https://spice.ai/learn/reciprocal-rank-fusion"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

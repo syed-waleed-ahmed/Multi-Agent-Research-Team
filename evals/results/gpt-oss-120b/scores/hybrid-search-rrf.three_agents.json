@@ -1,0 +1,135 @@
+{
+  "topic_id": "hybrid-search-rrf",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "formula",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "k-default",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "k-effect",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "ranks-only",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "both-lists",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "RRF formula and default k – RRF scores are computed as `1/(k + rank)` summed over all result lists; the original paper recommends `k=60` and this value is the default in most implementations.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/",
+        "https://bigdataboutique.com/blog/reciprocal-rank-fusion-how-it-works-and-when-to-use-it"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Native support – Elasticsearch (≥ 7.16), OpenSearch, and Redis expose an `rrf` retriever with a configurable `k` (default 60) that merges BM25 and vector results server‑side.",
+      "urls": [
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion",
+        "https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/rrf/",
+        "https://supermemory.ai/blog/hybrid-search-guide/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Performance lift – Community reports (e.g., Reddit) observe a typical 1–3 % improvement in MAP or nDCG when fusing BM25 and vector results with RRF, though gains vanish when the two modalities retrieve largely overlapping sets.",
+      "urls": [
+        "https://www.reddit.com/r/Rag/comments/1sjpl95/hybrid_search_bm25_vectors_rrf_barely_improved/"
+      ],
+      "verdict": "unreadable",
+      "note": "no readable text"
+    },
+    {
+      "text": "Latency trade‑off – Because RRF requires two separate retrieval passes, query latency can increase by ~1.5× compared with a single‑mode search.",
+      "urls": [
+        "https://airbyte.com/agentic-data/what-is-hybrid-search"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Some vendors allow tuning `k` down to 2 for more aggressive fusion.",
+      "urls": [
+        "https://supermemory.ai/blog/hybrid-search-guide/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Robustness to missing docs – If a document appears in only one list, its contribution is simply `1/(k + rank)` from that list, avoiding any need for score imputation.",
+      "urls": [
+        "https://spice.ai/learn/reciprocal-rank-fusion"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Alternative fusion – Linear convex combinations of normalized scores can outperform RRF when carefully tuned, but they require score normalization and extra hyper‑parameter search, making RRF the simpler default choice.",
+      "urls": [
+        "https://airbyte.com/agentic-data/what-is-hybrid-search"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Infrastructure requirements – Hybrid search with RRF needs both an inverted BM25 index and a dense‑vector ANN index, plus a merge step; all major platforms provide this out‑of‑the‑box.",
+      "urls": [
+        "https://www.elastic.co/what-is/reciprocal-rank-fusion",
+        "https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/rrf/",
+        "https://supermemory.ai/blog/hybrid-search-guide/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "RedisSearch does not expose a single `rrf` command, but the blog example shows how to run two `FT.SEARCH` calls (one BM25, one vector) and then apply the same Python fusion logic as above.",
+      "urls": [
+        "https://redis.io/blog/reciprocal-rank-fusion/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Diminishing returns – When BM25 and vector rankings overlap heavily, RRF adds little or no relevance gain.",
+      "urls": [
+        "https://www.reddit.com/r/Rag/comments/1sjpl95/hybrid_search_bm25_vectors_rrf_barely_improved/"
+      ],
+      "verdict": "unreadable",
+      "note": "no readable text"
+    },
+    {
+      "text": "Alternative fusion methods – Convex combinations of normalized scores can outperform RRF but require careful score scaling and additional hyper‑parameter search; the trade‑off between complexity and gain remains an open research question.",
+      "urls": [
+        "https://airbyte.com/agentic-data/what-is-hybrid-search"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}

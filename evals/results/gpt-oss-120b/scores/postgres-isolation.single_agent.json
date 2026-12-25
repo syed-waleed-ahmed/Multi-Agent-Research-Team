@@ -1,0 +1,159 @@
+{
+  "topic_id": "postgres-isolation",
+  "system": "single_agent",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "default",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "read-uncommitted",
+      "verdicts": [
+        "partial",
+        "partial",
+        "partial"
+      ]
+    },
+    {
+      "id": "snapshots",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "no-phantoms",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    },
+    {
+      "id": "retries",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "ssi",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "PostgreSQL implements the SQL standard isolation levels Read Committed, Repeatable Read, and Serializable (the latter two are true MVCC snapshots, while Read Committed re‑evaluates snapshots for each statement).",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Each level offers progressively stronger guarantees about visibility of concurrent changes, but also imposes different requirements on application code to handle phenomena such as non‑repeatable reads, phantom rows, and serialization failures.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html",
+        "https://www.thenile.dev/blog/transaction-isolation-postgres"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Read Committed (default) – each statement sees a snapshot of data committed before that statement starts; later statements in the same transaction can see newer rows, so non‑repeatable reads and phantom rows are possible.",
+      "urls": [
+        "https://www.postgresql.org/docs/7.2/xact-read-committed.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Repeatable Read – the transaction obtains a single snapshot at its first query; all subsequent reads see the same data, eliminating non‑repeatable reads and most phantom anomalies.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "PostgreSQL uses Serializable Snapshot Isolation (SSI) to detect dangerous patterns and may abort a transaction with a serialization failure, requiring the application to retry.",
+      "urls": [
+        "https://www.thenile.dev/blog/transaction-isolation-postgres",
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Performance impact grows with isolation level: Read Committed incurs the least overhead; Repeatable Read adds snapshot storage; Serializable adds conflict detection and possible retries, which can increase latency under high contention.",
+      "urls": [
+        "https://www.thenile.dev/blog/transaction-isolation-postgres"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "At Serializable, applications must be prepared to catch `SerializationFailure` (SQLSTATE 40001) and retry the whole transaction, as well as avoid long‑running transactions that increase abort rates.",
+      "urls": [
+        "https://www.thenile.dev/blog/transaction-isolation-postgres"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "PostgreSQL does not support “Read Uncommitted”; the level is treated as Read Committed, per the SQL standard and PostgreSQL documentation.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Guarantee: No lost update because the row is locked for the duration of the transaction.",
+      "urls": [
+        "https://www.postgresql.org/docs/7.2/xact-read-committed.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Guarantee: Both SELECTs see the same snapshot, eliminating non‑repeatable reads.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Guarantee: If concurrent transactions would produce a non‑serializable outcome, PostgreSQL aborts one with SQLSTATE 40001, and the retry loop ensures eventual success.",
+      "urls": [
+        "https://www.thenile.dev/blog/transaction-isolation-postgres"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Serialization abort frequency can rise sharply under high contention, leading to performance degradation; careful workload modeling is needed.",
+      "urls": [
+        "https://www.thenile.dev/blog/transaction-isolation-postgres"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Repeatable Read does not prevent write‑skew anomalies; detecting and handling them may require additional constraints or application‑level checks.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Future PostgreSQL releases may introduce new isolation features (e.g., snapshot‑based read‑only transactions) – current guidance applies to PostgreSQL 15 and earlier.",
+      "urls": [
+        "https://www.postgresql.org/docs/current/transaction-iso.html"
+      ],
+      "verdict": "unsupported"
+    }
+  ],
+  "claims_skipped": 0
+}

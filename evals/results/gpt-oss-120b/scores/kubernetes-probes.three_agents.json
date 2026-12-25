@@ -1,0 +1,152 @@
+{
+  "topic_id": "kubernetes-probes",
+  "system": "three_agents",
+  "date": "2026-12-24",
+  "judge": "qwen/qwen3.8-27b",
+  "points": [
+    {
+      "id": "liveness",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "readiness",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "startup",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "slow-start",
+      "verdicts": [
+        "covered",
+        "covered",
+        "covered"
+      ]
+    },
+    {
+      "id": "cascading",
+      "verdicts": [
+        "missing",
+        "missing",
+        "missing"
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Probe purposes are distinct – Liveness triggers a container restart; readiness removes the pod from Service endpoints without restarting; startup postpones liveness/readiness until the container has finished its long initialization.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Default timing – If not overridden, `periodSeconds` defaults to 10 s and `failureThreshold` to 3, meaning a probe must fail for ~30 s before action is taken.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Startup probe availability – Introduced in Kubernetes v1.16 (Mar 2019) and should be used for containers that need >30 s to become healthy.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Too‑tight timeouts or low `failureThreshold`* cause premature restarts during normal start‑up latency.",
+      "urls": [
+        "https://alexandre-vazquez.com/kubernetes-liveness-probe-anti-patterns/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Using liveness probes for readiness logic (e.g., checking external dependencies) leads to unnecessary restarts instead of simply keeping the pod out of service.",
+      "urls": [
+        "https://kevinwelter.com/en/blog/kubernetes-probes"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Missing or low `initialDelaySeconds`* for heavy‑initialisation containers (e.g., Java Spring Boot) results in false failures.",
+      "urls": [
+        "https://www.vcluster.com/blog/kubernetes-readiness-probes-examples-and-common-pitfalls"
+      ],
+      "verdict": "unconfirmed",
+      "note": "the quote is not on the page"
+    },
+    {
+      "text": "Health‑check endpoints that are not idempotent can create side effects each probe run.",
+      "urls": [
+        "https://blog.colinbreck.com/kubernetes-liveness-and-readiness-probes-how-to-avoid-shooting-yourself-in-the-foot/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Deploy a startup probe for any container that may need more than the default 30 s to start; set a high `failureThreshold` to cover worst‑case start‑up time.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Keep liveness focused on “is the process alive?” and readiness on “is the service ready to serve?",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/probes/"
+      ],
+      "verdict": "supported"
+    },
+    {
+      "text": "Pair probes with a `preStop` lifecycle hook to allow in‑flight requests to finish before a restart triggered by a failing liveness probe.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Continuously monitor probe metrics via `kubelet` logs or `kube‑state‑metrics`/Prometheus to detect frequent failures early.",
+      "urls": [
+        "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+      ],
+      "verdict": "partial"
+    },
+    {
+      "text": "Recent changes – The `ExecProbeTimeout` feature gate was removed in v1.27; timeout handling is now part of the core probe spec, simplifying configuration.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Idempotency requirement – Health‑check endpoints must be safe to call repeatedly; otherwise probes can cause side effects (e.g., creating DB connections).",
+      "urls": [
+        "https://blog.colinbreck.com/kubernetes-liveness-and-readiness-probes-how-to-avoid-shooting-yourself-in-the-foot/"
+      ],
+      "verdict": "unsupported"
+    },
+    {
+      "text": "Feature‑gate changes – The removal of `ExecProbeTimeout` in v1.27 simplifies config but may affect legacy manifests that relied on the gate.",
+      "urls": [
+        "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      ],
+      "verdict": "partial"
+    }
+  ],
+  "claims_skipped": 0
+}
