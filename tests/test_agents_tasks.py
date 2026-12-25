@@ -1,8 +1,8 @@
 """Tests for agent and task factories and prompt hardening.
 
-The CrewAI-backed tests construct real CrewAI objects and are skipped if CrewAI
-is unavailable. They make no network calls: the LLM is provided as a model-id
-string and no task is executed.
+They construct real CrewAI objects and are skipped if CrewAI is unavailable. They
+make no network calls: the LLM is provided as a model-id string and no task is
+executed.
 """
 
 from __future__ import annotations
@@ -11,7 +11,14 @@ import time
 
 import pytest
 
+from research_team import agents, tasks
+from research_team.config import AppConfig
+from research_team.search import SourceCollector, build_search_tool
 from research_team.tasks import REPORT_STYLES, sanitize_user_text
+
+pytest.importorskip("crewai")
+
+_STUB_LLM = "groq/openai/gpt-oss-20b"
 
 
 def test_sanitize_user_text_neutralises_delimiters_and_control_chars():
@@ -63,14 +70,6 @@ def test_html_and_type_names_stay_in_the_topic():
     topic = "When to use <dialog> instead of <div>, Vec<T> in Rust and List<User> in Java"
 
     assert sanitize_user_text(topic) == topic
-
-
-crewai = pytest.importorskip("crewai")
-
-from research_team import agents, tasks  # noqa: E402
-from research_team.config import AppConfig  # noqa: E402
-
-_STUB_LLM = "groq/openai/gpt-oss-20b"
 
 
 @pytest.fixture
@@ -146,8 +145,6 @@ def test_agent_factories_are_locked_down(config):
 
 
 def test_research_agent_uses_given_tool(config):
-    from research_team.search import SourceCollector, build_search_tool
-
     class Provider:
         name = "p"
 

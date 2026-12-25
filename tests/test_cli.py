@@ -8,6 +8,7 @@ from research_team import cli
 from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError, WorkflowError
 from research_team.logging_config import configure_logging, get_logger
+from research_team.pages import Page, PageReader
 
 
 def _fake_result(report="# Report") -> ResearchResult:
@@ -196,8 +197,6 @@ CITED = "- The default is 40. [docs](https://docs.example.org/guide)"
 @pytest.fixture
 def cited_run(monkeypatch, valid_env):
     """A finished run whose one cited page says what the report says."""
-    from research_team.pages import Page, PageReader
-
     _patch_workflow(
         monkeypatch,
         lambda *a, **k: ResearchResult(

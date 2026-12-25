@@ -10,11 +10,15 @@ from research_team.exceptions import (
     ProviderUnavailableError,
     RateLimitExceededError,
     WorkflowCancelledError,
+    WorkflowError,
 )
 from research_team.progress import EventType, RunControl, Stage
 from research_team.providers import (
     HOSTED_TIMEOUT_SECONDS,
     CallGuard,
+    _retry_after_seconds,
+    build_llm,
+    complete,
     provider_spec,
     resolve_providers,
 )
@@ -233,8 +237,6 @@ def test_a_retry_after_header_that_is_no_real_number_is_ignored():
     ],
 )
 def test_retry_hint_is_parsed_from_provider_message(message, expected):
-    from research_team.providers import _retry_after_seconds
-
     result = _retry_after_seconds(Exception(message))
     assert result == (pytest.approx(expected) if expected is not None else None)
 
@@ -340,7 +342,6 @@ def test_openai_compatible_and_ollama_specs():
 # --------------------------------------------------------------------------- #
 def test_build_llm_passes_explicit_credentials(base_config, monkeypatch):
     pytest.importorskip("crewai")
-    from research_team.providers import build_llm
 
     # A different key in the environment must NOT override the configured one.
     monkeypatch.setenv("GROQ_API_KEY", "env-key-should-be-ignored")
@@ -385,7 +386,6 @@ def test_guard_trips_after_terminal_error_until_next_stage():
 )
 def test_a_stalled_request_cannot_hold_a_run_forever(settings, provider, seconds):
     pytest.importorskip("crewai")
-    from research_team.providers import build_llm
 
     config = AppConfig(groq_api_key="gk", serper_api_key="sk", **settings)
 
@@ -399,7 +399,6 @@ def test_a_stalled_request_cannot_hold_a_run_forever(settings, provider, seconds
 # --------------------------------------------------------------------------- #
 def test_complete_sends_one_guarded_request_and_returns_the_text(monkeypatch):
     litellm = pytest.importorskip("litellm")
-    from research_team.providers import complete, provider_spec
 
     calls = []
     real = litellm.completion
@@ -432,7 +431,6 @@ def test_complete_sends_one_guarded_request_and_returns_the_text(monkeypatch):
 )
 def test_complete_switches_reasoning_off_where_the_model_allows_it(monkeypatch, model, effort):
     litellm = pytest.importorskip("litellm")
-    from research_team.providers import complete
 
     calls = []
     real = litellm.completion
@@ -456,8 +454,6 @@ def test_complete_switches_reasoning_off_where_the_model_allows_it(monkeypatch, 
 )
 def test_a_refused_request_is_an_empty_answer_or_a_typed_error(monkeypatch, message, expected):
     litellm = pytest.importorskip("litellm")
-    from research_team.exceptions import WorkflowError
-    from research_team.providers import complete
 
     def refuse(**params):
         raise litellm.BadRequestError(message=message, model="m", llm_provider="groq")

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ssl
+import threading
 import time
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
+from research_team.exceptions import ConfigError
 from research_team.web import repository as repo
 from research_team.web.db import Database, normalize_database_url
 from research_team.web.ratelimit import (
@@ -245,8 +247,6 @@ def test_client_hash_is_salted_and_not_reversible():
     ],
 )
 def test_invalid_web_settings_raise(overrides):
-    from research_team.exceptions import ConfigError
-
     with pytest.raises(ConfigError):
         WebSettings(**overrides)
 
@@ -275,8 +275,6 @@ def test_a_frontend_folder_without_a_build_is_not_served(monkeypatch, tmp_path):
 
 
 def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
-    import threading
-
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'shutdown.db'}"
     client = TestClient(make_app(FakeRunner(gate=gate), database_url=url))
@@ -296,8 +294,6 @@ def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
 
 
 def test_a_run_cancelled_just_before_a_shutdown_stays_cancelled(tmp_path):
-    import threading
-
     def until_shutdown():  # an agent step that ends after the server began to stop
         deadline = time.monotonic() + 5
         while client.app.state.web.jobs.healthy and time.monotonic() < deadline:
@@ -390,8 +386,6 @@ def test_a_job_that_could_not_be_claimed_is_picked_up_later(tmp_path, monkeypatc
 
 
 def test_shutdown_drains_running_job_to_completion(tmp_path):
-    import threading
-
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'drain.db'}"
     client = TestClient(

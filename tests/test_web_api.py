@@ -14,7 +14,9 @@ from research_team.exceptions import (
     RateLimitExceededError,
 )
 from research_team.web import repository as repo
-from tests.web_helpers import FakeRunner, make_app, wait_for_status
+from research_team.web.app import create_app
+from research_team.web.health import CheckResult, ProviderHealth
+from tests.web_helpers import FakeRunner, make_app, make_settings, wait_for_status
 
 TOPIC = {"topic": "Vector databases for retrieval augmented generation", "depth": "quick"}
 
@@ -59,8 +61,6 @@ def test_request_id_is_propagated_when_safe(client):
 
 
 def test_readiness_reports_checks(client, monkeypatch):
-    from research_team.web.health import CheckResult, ProviderHealth
-
     monkeypatch.setattr(
         ProviderHealth, "check", lambda self, config, model: CheckResult("llm:groq", True, "ok")
     )
@@ -70,9 +70,6 @@ def test_readiness_reports_checks(client, monkeypatch):
 
 
 def test_readiness_unavailable_without_engine_config():
-    from research_team.web.app import create_app
-    from tests.web_helpers import make_settings
-
     app = create_app(make_settings(), runner=FakeRunner())
     app.state.web.config = None
     with TestClient(app) as test_client:
