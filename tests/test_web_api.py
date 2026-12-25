@@ -13,6 +13,7 @@ from research_team.exceptions import (
     ProviderUnavailableError,
     RateLimitExceededError,
 )
+from research_team.web import repository as repo
 from tests.web_helpers import FakeRunner, make_app, wait_for_status
 
 TOPIC = {"topic": "Vector databases for retrieval augmented generation", "depth": "quick"}
@@ -250,6 +251,21 @@ def _events(client, job_id: str) -> list[dict]:
     stream = client.get(f"/api/v1/research/{job_id}/events").text
     data = [json.loads(line[5:]) for line in stream.splitlines() if line.startswith("data:")]
     return [event for event in data if "type" in event]
+
+
+def test_a_cancel_request_that_meets_the_start_of_a_job_is_not_lost(monkeypatch):
+    mark_running = repo.mark_running
+
+    with TestClient(make_app(FakeRunner(gate=threading.Event()))) as client:
+
+        def mark_running_and_cancel(session, job_id):
+            started = mark_running(session, job_id)
+            client.app.state.web.jobs.cancel(job_id)
+            return started
+
+        monkeypatch.setattr(repo, "mark_running", mark_running_and_cancel)
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"cancelled"})
 
 
 def test_a_cancelled_run_ends_with_run_cancelled():

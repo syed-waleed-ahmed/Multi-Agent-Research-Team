@@ -240,21 +240,18 @@ class JobManager:
             self._submitted.add(job_id)
         self._executor.submit(self._execute, job_id)
 
-    def cancel(self, job_id: str) -> str:
-        """Request cancellation; returns the resulting status string."""
+    def cancel(self, job_id: str) -> None:
+        """Cancel a queued job at once, or ask a running one to stop."""
         with self.db.session() as session:
             if repo.cancel_if_queued(session, job_id):
                 repo.add_event(
                     session, job_id, "run_cancelled", None, "Cancelled before it started", {}
                 )
-                return JobStatus.CANCELLED.value
-            job = repo.get_job(session, job_id)
-            status = job.status if job else JobStatus.FAILED.value
+                return
         with self._lock:
             control = self._controls.get(job_id)
         if control is not None:
             control.cancel()
-        return status
 
     def sweep(self, stale_after_seconds: float = _STALE_AFTER_SECONDS) -> int:
         """Fail orphaned running jobs and pick up queued jobs; returns jobs submitted.
@@ -287,6 +284,10 @@ class JobManager:
         if self._stopping.is_set():
             self._forget(job_id)  # leave it queued for the next instance
             return
+        # Before the job counts as running: a cancel request looks for this control.
+        control = RunControl(self.settings.job_timeout_seconds)
+        with self._lock:
+            self._controls[job_id] = control
         try:
             with self.db.session() as session:
                 if not repo.mark_running(session, job_id):
@@ -306,9 +307,6 @@ class JobManager:
             self._forget(job_id)
             return
 
-        control = RunControl(self.settings.job_timeout_seconds)
-        with self._lock:
-            self._controls[job_id] = control
         observer = JobObserver(self.db, job_id)
         try:
             config = self._config_factory()

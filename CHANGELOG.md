@@ -82,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switching the access log off, and `ACCESS_LOG=on` works like `true`.
 - `SEARCH_PROVIDERS` without a provider that has an API key is reported at the start. Every run failed instead, and
   the CLI ended with a traceback.
+- A cancel request that arrives in the moment a run starts is no longer lost. The run went on to its end while the
+  page said that it was being cancelled.
 
 ## [2.1.3] - 2026-12-22
 
