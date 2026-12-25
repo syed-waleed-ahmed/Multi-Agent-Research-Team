@@ -1,13 +1,9 @@
-# Normalize all text files to LF in the repository for consistent, cross-platform diffs.
+# Text files have LF in the repository and on every platform.
 * text=auto eol=lf
 
-# Explicitly treat common binary assets as binary (never normalized).
-*.png binary
+# Never converted or shown as text.
 *.jpg binary
-*.jpeg binary
-*.gif binary
-*.ico binary
-*.pdf binary
+*.png binary
 
-# Generated knowledge-graph output: keep it out of GitHub language statistics.
-graphify-out/** linguist-generated
+# Generated: left out of the language statistics and folded in diffs.
+package-lock.json linguist-generated=true

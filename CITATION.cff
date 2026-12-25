@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "Multi-Agent Research Team"
+abstract: >-
+  A team of three AI agents that researches a topic on the web, writes code examples
+  and delivers a cited Markdown report, as a web application and a command-line
+  program.
+authors:
+  - given-names: Syed Waleed
+    family-names: Ahmed
+license: MIT
+repository-code: "https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team"
+url: "https://multi-agent-research-team-aasz.onrender.com"
+keywords:
+  - multi-agent systems
+  - ai-agents
+  - research assistant
+  - CrewAI

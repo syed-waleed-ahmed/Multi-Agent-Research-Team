@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a problem with the web app, the API or the command line.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't paste API keys, session cookies or database addresses. Report a vulnerability
+        privately, as [SECURITY.md](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/blob/main/SECURITY.md) describes, not here.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - "Live demo"
+        - "Web app, run locally"
+        - "REST API"
+        - "Command line (multi-agent-research-team)"
+        - "Docker image or own deployment"
+        - "Documentation"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: |
+        What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: |
+        The topic and depth, and the command, the steps in the web app or the API request.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: |
+        On the command line: the log with `--verbose` and the exit code. In the web app: the message with
+        its **request id**, and errors in the browser console.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: |
+        Version (`multi-agent-research-team --version`, or the footer of the web app), Python version or
+        browser, operating system, model provider and model, and the database if it matters.
+    validations:
+      required: true
