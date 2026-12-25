@@ -125,6 +125,7 @@ All errors share one envelope:
 | --- | --- | --- |
 | 403 | `forbidden` | Missing/invalid `X-Owner-Token` on cancel |
 | 404 | `not_found` | Unknown job (or expired and deleted) |
+| 405 | `method_not_allowed` | The path exists, but not for this HTTP method |
 | 409 | `not_ready`, `already_finished` | Result not available yet · job already terminal |
 | 413 | `payload_too_large` | Body exceeds `MAX_REQUEST_BYTES` |
 | 422 | `invalid_request`, `invalid_topic`, `topic_too_long`, `instructions_too_long`, `invalid_model`, `invalid_idempotency_key` | Validation |

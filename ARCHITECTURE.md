@@ -48,6 +48,7 @@ flowchart TD
         providers[providers.py<br/><i>LLM registry · CallGuard</i>]
         search[search.py<br/><i>Serper/Tavily · sources</i>]
         report[report.py<br/><i>citation & code checks</i>]
+        citations[citations.py<br/><i>numbers to links</i>]
         claims[claims.py · pages.py<br/><i>claim check, CLI only</i>]
     end
     subgraph Platform
@@ -62,7 +63,7 @@ flowchart TD
     claims --> providers
     app --> jobs --> crew
     jobs --> dbm
-    crew --> agents & tasks & providers & search & report
+    crew --> agents & tasks & providers & search & report & citations
     providers --> config & compat & progress
     crew --> progress
 ```
@@ -76,6 +77,7 @@ never imports the web layer.
 | `providers.py` | Provider registry (all via LiteLLM, explicit credentials); `CallGuard` retries one request with backoff + jitter, honours `Retry-After`, checks cancellation. |
 | `search.py` | Search providers with fallback; untrusted-data framing; search budget; `SourceCollector` of every retrieved result. |
 | `report.py` | Citation-marker normalisation, link-vs-source check, Python syntax check, size limit, methodology and sources sections. |
+| `citations.py` | Turns the source numbers that agents write (`[3]`) into links, and asks once more for the sources of a report that cites none. |
 | `claims.py` | Collects a report's cited statements, picks the closest passages of the cited pages, asks a model for a verdict and looks its quotes up on the page. Used by `--check-claims` and by the evaluation. |
 | `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit. Never used by the web server. |
 | `progress.py` | `ProgressEvent` types and `RunControl` (cancellation + deadline). |
@@ -150,14 +152,13 @@ dataclasses built from environment variables.
   queues, timeouts, restart recovery, graceful shutdown (running jobs recorded
   as `interrupted`).
 * **Security & abuse protection** — see [SECURITY.md](SECURITY.md).
-* **Observability** — structured logs under the `research_team` logger
+* **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider
   cheaply (model list) and confirm the configured model is still served.
 * **Performance** — heavy imports are lazy; CrewAI runs in worker threads, never
   on the event loop; the SSE endpoint is async and polls the database once per
   second; finished jobs expire.
 * **Privacy** — salted IP hashes only; telemetry disabled.
-
 * **Report quality** — measured outside the app, in `evals/`; see
   [docs/EVALUATION.md](docs/EVALUATION.md).
 
@@ -165,7 +166,8 @@ dataclasses built from environment variables.
 
 * **Another LLM provider** — add it to `providers.provider_spec` (anything
   LiteLLM supports).
-* **Another search provider** — implement `SearchProvider.search()` in `search.py`.
+* **Another search provider** — implement `SearchProvider.search()` in `search.py`,
+  build it in `build_search_provider`, and add its key and name to `config.py`.
 * **Another agent/stage** — add a factory in `agents.py`/`tasks.py`, a `Stage`
   member in `progress.py`, and a call in `ResearchPipeline.run`; the UI picks up
   stages from the API.
