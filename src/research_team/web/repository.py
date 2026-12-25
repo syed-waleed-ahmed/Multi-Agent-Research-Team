@@ -20,6 +20,7 @@ from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import JobStatus, StageStatus
 
 ACTIVE_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
+INTERRUPTED_MESSAGE = "The server restarted while this job was running. Please retry."
 
 
 def utcnow() -> datetime:
@@ -179,6 +180,7 @@ def finish_job(
     error_code: str | None = None,
     error_message: str | None = None,
 ) -> None:
+    """End a running job. Its running stage ends too, so the UI never shows one as active."""
     job = session.get(ResearchJob, job_id)
     if job is None or job.status != JobStatus.RUNNING.value:
         return
@@ -238,27 +240,23 @@ def recover_interrupted(session: Session, stale_before: datetime | None = None) 
     A running job is orphaned when its worker stopped heartbeating: its
     heartbeat is missing or older than ``stale_before``. Jobs another live
     instance is still executing (fresh heartbeat, e.g. during a zero-downtime
-    deploy) are left alone. Stages that were running are marked failed too, so
-    the UI never shows a stage "running" on a job that has already ended.
+    deploy) are left alone.
     """
-    now = utcnow()
     orphaned = select(ResearchJob).where(ResearchJob.status == JobStatus.RUNNING.value)
     if stale_before is not None:
         orphaned = orphaned.where(
             (ResearchJob.heartbeat_at.is_(None)) | (ResearchJob.heartbeat_at < stale_before)
         )
-    for job in session.scalars(orphaned):
-        job.status = JobStatus.FAILED.value
-        job.finished_at = now
-        job.error_code = "interrupted"
-        job.error_message = "The server restarted while this job was running. Please retry."
-        job.stages = [
-            {**s, "status": StageStatus.FAILED.value, "finished_at": now.isoformat()}
-            if s["status"] == StageStatus.RUNNING.value
-            else s
-            for s in job.stages
-        ]
-    session.flush()
+    # The row lock keeps two instances from recording the same end twice.
+    for job in session.scalars(orphaned.with_for_update(skip_locked=True)).all():
+        add_event(session, job.id, "run_failed", None, INTERRUPTED_MESSAGE, {"code": "interrupted"})
+        finish_job(
+            session,
+            job.id,
+            JobStatus.FAILED,
+            error_code="interrupted",
+            error_message=INTERRUPTED_MESSAGE,
+        )
     return list(
         session.scalars(
             select(ResearchJob.id)

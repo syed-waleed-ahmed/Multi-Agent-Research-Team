@@ -328,7 +328,7 @@ class JobManager:
             status, code, message = _error_for(exc)
             if code == "cancelled" and job_id in self._interrupted:
                 status, code = JobStatus.FAILED, "interrupted"
-                message = "The server restarted while this job was running. Please retry."
+                message = repo.INTERRUPTED_MESSAGE
             if code in {"internal_error", "workflow_error", "invalid_request"}:
                 log.exception("Job %s failed (%s)", job_id, code)
             else:

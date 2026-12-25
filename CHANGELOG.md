@@ -66,6 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name into lower case, and a provider that distinguishes the two did not find the model.
 - A topic or a search query with square brackets, such as `[/etc/hosts]`, no longer ends a run with an error. The
   log took the brackets for formatting.
+- After a crash of the server, the activity log of a run that it interrupted ends with `run_failed`, like that of
+  any other failed run. Only the run's status said so.
 
 ## [2.1.3] - 2026-12-22
 

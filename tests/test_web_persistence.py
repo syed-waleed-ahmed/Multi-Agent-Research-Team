@@ -107,6 +107,13 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
             "pending",
             "pending",
         ]
+        # The activity log says how the run ended, like that of any other run.
+        db = Database(url)
+        with db.session() as session:
+            last = repo.list_events(session, "1" * 32)[-1]
+            assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
+            assert last.message == interrupted["error"]["message"]
+        db.dispose()
         resumed = wait_for_status(client, "2" * 32, {"succeeded"})
         assert resumed["result_available"] is True
     assert [call["topic"] for call in runner.calls] == ["recovery topic"]
