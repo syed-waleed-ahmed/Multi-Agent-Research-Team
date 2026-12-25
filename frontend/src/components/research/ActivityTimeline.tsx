@@ -59,11 +59,11 @@ function TimelineEntry({ item }: { item: TimelineItem }) {
       </time>
       <Icon aria-hidden="true" className={cn("mt-0.5 size-4", TONE_STYLES[item.tone])} />
       <div className="min-w-0">
-        <p className="text-sm break-words text-fg">
+        <p className="text-sm wrap-break-word text-fg">
           <span className="font-medium">{item.title}</span>
           {agent && <span className="text-fg-subtle"> {agent}</span>}
         </p>
-        {item.detail && <p className="text-sm break-words text-fg-muted">{item.detail}</p>}
+        {item.detail && <p className="text-sm wrap-break-word text-fg-muted">{item.detail}</p>}
       </div>
     </li>
   );
@@ -100,7 +100,7 @@ export function ActivityTimeline({ events, connection, active }: ActivityTimelin
           {items.length > 0 ? `${events.length} events, ${searches} web ${searches === 1 ? "search" : "searches"}` : ""}
         </p>
       </div>
-      <div ref={listRef} className="max-h-[26rem] overflow-y-auto px-4 py-3 sm:px-5">
+      <div ref={listRef} className="max-h-104 overflow-y-auto px-4 py-3 sm:px-5">
         {items.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-fg-muted">
             {connection === "connecting" || connection === "reconnecting" ? (

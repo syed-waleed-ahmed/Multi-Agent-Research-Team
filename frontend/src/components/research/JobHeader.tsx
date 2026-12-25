@@ -32,7 +32,7 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] break-words sm:text-[2.125rem]">
+        <h1 className="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] wrap-break-word sm:text-[2.125rem]">
           {job.topic}
         </h1>
         {onCancel && active && (
@@ -65,7 +65,7 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
       </dl>
 
       {job.options.instructions && (
-        <p className="max-w-[68ch] border-l-[3px] border-line-strong pl-3 text-sm leading-6 break-words text-fg-muted print:hidden">
+        <p className="max-w-[68ch] border-l-[3px] border-line-strong pl-3 text-sm leading-6 wrap-break-word text-fg-muted print:hidden">
           <span className="font-medium text-fg">Instructions:</span> {job.options.instructions}
         </p>
       )}

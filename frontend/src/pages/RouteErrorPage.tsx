@@ -14,7 +14,7 @@ export default function RouteErrorPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-page px-4">
       <div role="alert" className="max-w-md text-center">
-        <h1 className="text-[2rem] leading-tight font-extrabold tracking-[-0.025em]">Something went wrong</h1>
+        <h1 className="text-[2rem] leading-tight font-extrabold tracking-tight">Something went wrong</h1>
         <p className="mt-3 text-base leading-7 text-fg-muted">
           {status
             ? `The page could not be loaded (error ${status}).`

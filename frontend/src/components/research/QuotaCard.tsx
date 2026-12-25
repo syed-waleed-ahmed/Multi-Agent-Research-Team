@@ -15,7 +15,7 @@ function Meter({ used, limit, label }: { used: number; limit: number; label: str
           {used} of {limit}
         </span>
       </div>
-      <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-[2px] bg-surface-muted">
+      <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-xs bg-surface-muted">
         <div className={cn("h-full", tone)} style={{ width: `${Math.round(ratio * 100)}%` }} />
       </div>
     </div>

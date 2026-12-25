@@ -54,15 +54,15 @@ function SourceMargin({ sources, citedUrls }: { sources: SourceOut[]; citedUrls:
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="font-medium break-words text-fg underline decoration-transparent underline-offset-2 hover:decoration-accent-solid"
+                    className="font-medium wrap-break-word text-fg underline decoration-transparent underline-offset-2 hover:decoration-accent-solid"
                   >
                     {source.title || domain || source.url}
                     <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 ) : (
-                  <span className="font-medium break-words">{source.title || source.url}</span>
+                  <span className="font-medium wrap-break-word">{source.title || source.url}</span>
                 )}
-                <p className="mt-0.5 break-words text-fg-subtle">
+                <p className="mt-0.5 wrap-break-word text-fg-subtle">
                   {domain}
                   {cited.has(normalizeUrl(source.url)) ? (domain ? ", cited" : "Cited") : ""}
                 </p>

@@ -73,7 +73,7 @@ const STACK = [
   { name: "SQLite / Postgres", role: "Job and result storage" },
 ];
 
-const sectionHeading = "text-[1.75rem] leading-tight font-extrabold tracking-[-0.025em] sm:text-[2.25rem]";
+const sectionHeading = "text-[1.75rem] leading-tight font-extrabold tracking-tight sm:text-[2.25rem]";
 
 function HeroForm() {
   const navigate = useNavigate();
@@ -202,7 +202,7 @@ export default function LandingPage() {
             >
               Research any topic with a team of AI agents
             </h1>
-            <p className="mt-6 max-w-[36rem] text-lg leading-8 text-fg-muted">
+            <p className="mt-6 max-w-xl text-lg leading-8 text-fg-muted">
               A Research Agent searches the web and takes sourced notes, a Coding Agent writes practical examples, and
               a Manager Agent turns it all into a cited report. You watch every step as it happens.
             </p>
