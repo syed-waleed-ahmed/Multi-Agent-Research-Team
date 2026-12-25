@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-25
+
+Reports keep the links to their sources, and the statements in them can be checked against the cited pages. The
+evaluation in `evals/` is still running: its results will be added to `docs/EVALUATION.md`.
+
 ### Added
 
 - `--check-claims` in the CLI reads the pages a report cites and names the statements they do not support.
@@ -330,7 +335,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...v2.2.0
 [2.1.3]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.0...v2.1.1
