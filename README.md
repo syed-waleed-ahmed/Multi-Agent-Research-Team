@@ -85,6 +85,12 @@ wake the server, and each visitor gets 10 research runs per day. The interactive
 API documentation is at
 [`/api/docs`](https://multi-agent-research-team-aasz.onrender.com/api/docs).
 
+[![Play the demo video of Multi-Agent Research Team](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/multi-agent-research-team/#demo)
+
+*The live demo as a [silent video of 30 seconds](https://www.syedwaleedahmed.me/work/multi-agent-research-team/#demo):
+a topic, the three agents at work (39 seconds, played 7 times faster), the check
+of the report's links, and the report with its sources.*
+
 ## Screenshots
 
 The report of the run shown at the top: 10 sources were retrieved, and all 7
