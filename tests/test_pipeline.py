@@ -284,10 +284,17 @@ def test_an_unanswered_question_gets_one_more_search():
         {**TEXT, third: "HNSW recall depends on the data. " + "It is well known. " * 30}
     )
 
-    run = start(models, search=search, reader=reader, depth="standard")
+    events: list[ProgressEvent] = []
+    run = start(models, search=search, reader=reader, depth="standard", events=events)
     run.run()
 
     assert search.queries == ["ef_search", "ivfflat memory", "hnsw recall"]
+    found = [event.data for event in events if event.type is EventType.FINDINGS]
+    assert found == [
+        {"question": 0, "statements": ["It is 40."], "missing": "hnsw recall"},
+        {"question": 1, "statements": [], "missing": ""},
+        {"question": 0, "statements": [], "missing": "hnsw recall benchmark"},
+    ]
     assert models.kinds().count("research") == 3
     assert run.research.gaps == {0: "hnsw recall benchmark"}
 

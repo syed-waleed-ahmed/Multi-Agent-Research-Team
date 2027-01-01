@@ -136,7 +136,8 @@ curl -s localhost:8000/api/v1/research -H "X-Workspace-Key: $KEY"
 * Its runs stay for `WORKSPACE_RETENTION_DAYS` (90) instead of `JOB_RETENTION_DAYS` (7). A pinned
   run does not expire; `GET /api/v1/workspace` names how many can be pinned.
 * A workspace that nobody opens for `WORKSPACE_IDLE_DAYS` (180) is deleted.
-* A run can be opened by everyone who has its link, in a workspace or not.
+* A run can be opened by everyone who has its link, in a workspace or not. With the key of its
+  workspace, `GET /api/v1/research/{id}` also says where it is kept (`own`).
 * The list of runs is paged: pass `next` of one page as `after` of the next.
 * Figures in `analytics` are counted from the stored runs. A run answered with a recent report
   is counted under `reused` only. `cost` is `null` unless the operator has entered a price
@@ -189,7 +190,7 @@ data: {"status": "succeeded"}
 
 * Each event is a default `message` event whose JSON matches `EventOut`.
 * Event `type`s: `queued`, `run_started`, `stage_started`, `stage_completed`,
-  `stage_skipped`, `stage_failed`, `llm_call`, `search`, `page_read`, `quota_wait`,
+  `stage_skipped`, `stage_failed`, `llm_call`, `search`, `page_read`, `findings`, `quota_wait`,
   `retry`, `provider_fallback`, `run_completed`, `run_failed`, `run_cancelled`.
   New types can be added, so ignore the ones you do not know.
 * A cancelled job ends with `run_cancelled`, whether it was queued or running; a job

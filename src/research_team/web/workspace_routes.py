@@ -125,7 +125,7 @@ def claim_runs(body: RunClaim, request: Request, access: RequiredWorkspace) -> C
     state = get_state(request)
     tokens = {run.id: sha256(run.owner_token) for run in body.runs}
     if not tokens:
-        return ClaimOut(claimed=0)
+        return ClaimOut(claimed=[])
     with state.jobs.create_lock, state.db.session() as session:
         workspace = access.open(session, state.settings)
         expires_at = state.jobs.expires_at(in_workspace=True)

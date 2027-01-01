@@ -98,6 +98,8 @@ class EventType(str, Enum):
     LLM_CALL = "llm_call"
     SEARCH = "search"
     PAGE_READ = "page_read"
+    #: The Researcher has gone through the pages for one question.
+    FINDINGS = "findings"
     RETRY = "retry"
     #: The engine waits for tokens of the current minute before it sends a request.
     QUOTA_WAIT = "quota_wait"

@@ -70,6 +70,7 @@ from .schemas import (
     LimitsOut,
     MetaOut,
     ModelOut,
+    OwnRun,
     ReadinessCheck,
     ReadinessOut,
     ReportStyle,
@@ -517,16 +518,22 @@ def create_research(
     summary="Job details, including the result once finished",
     responses=route_errors(_JOB_ERRORS),
 )
-def get_research(job_id: str, request: Request) -> JobDetail:
-    state = get_state(request)
-    job, out = _load_job(state, job_id)
-    result = None
-    if out["result_available"]:
-        with state.db.session() as session:
-            row = repo.get_result(session, job_id)
-            if row is not None:
-                result = _result_out(job, row)
-    return JobDetail(**out, result=result)
+def get_research(job_id: str, request: Request, access: OptionalWorkspace) -> JobDetail:
+    with get_state(request).db.session() as session:
+        job = find_job(session, job_id)
+        row = repo.get_result(session, job_id) if job.status == JobStatus.SUCCEEDED.value else None
+        own = access.may_manage(session, job, None)
+        return JobDetail(
+            **job_out(session, job),
+            result=_result_out(job, row) if row else None,
+            own=OwnRun(
+                project_id=job.project_id,
+                pinned=job.pinned,
+                expires_at=None if job.pinned else repo.utc(job.expires_at),
+            )
+            if own
+            else None,
+        )
 
 
 @router.get(

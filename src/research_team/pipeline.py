@@ -485,6 +485,7 @@ class ResearchRun:
             research.gaps[position] = findings.missing
         else:
             research.gaps.pop(position, None)
+        self._on_findings(position, question, findings)
 
     def _nothing_found(self) -> NoSourcesError:
         if self._search_failed and not self.research.results:
@@ -563,6 +564,22 @@ class ResearchRun:
                 self._stage,
                 f"Searched: {query}" if ok else f"Search failed: {query}",
                 {"query": query, "results": max(count, 0), "ok": ok},
+            ),
+        )
+
+    def _on_findings(self, position: int, question: Question, findings: Findings) -> None:
+        count = len(findings.cards)
+        emit(
+            self.on_progress,
+            ProgressEvent(
+                EventType.FINDINGS,
+                self._stage,
+                f"{count} finding{'' if count == 1 else 's'} for: {question.text}",
+                {
+                    "question": position,
+                    "statements": [card.statement for card in findings.cards],
+                    "missing": findings.missing,
+                },
             ),
         )
 

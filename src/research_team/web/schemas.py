@@ -293,7 +293,7 @@ class WorkspaceOut(BaseModel):
 
 
 class ClaimOut(BaseModel):
-    claimed: int
+    claimed: list[str] = Field(..., description="Ids of the runs that are in the workspace now.")
 
 
 class SourceUse(BaseModel):
@@ -471,10 +471,22 @@ class ResultOut(BaseModel):
     created_at: datetime
 
 
+class OwnRun(BaseModel):
+    """Where a run is kept, for the workspace that it belongs to."""
+
+    project_id: str | None
+    pinned: bool
+    expires_at: datetime | None = Field(..., description="Null while it is pinned.")
+
+
 class JobDetail(JobOut):
     """A job plus its result (``null`` until the job has succeeded)."""
 
     result: ResultOut | None = None
+    own: OwnRun | None = Field(
+        default=None,
+        description="Only for the caller's own workspace, which can change and delete the run.",
+    )
 
 
 class EventOut(BaseModel):

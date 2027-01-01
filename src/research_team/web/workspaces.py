@@ -245,12 +245,12 @@ def count_pinned(session: Session, workspace_id: str) -> int:
 
 def claim_runs(
     session: Session, workspace_id: str, tokens: dict[str, str], expires_at: datetime
-) -> int:
-    """Move runs that were started without a workspace into one; returns how many.
+) -> list[str]:
+    """Move runs that were started without a workspace into one; returns their ids.
 
     ``tokens`` has the hash of the owner token for each id, which proves who started it.
     """
-    claimed = 0
+    claimed = []
     jobs = session.scalars(
         select(ResearchJob).where(
             ResearchJob.id.in_(list(tokens)), ResearchJob.workspace_id.is_(None)
@@ -260,7 +260,7 @@ def claim_runs(
         if secrets.compare_digest(tokens[job.id], job.owner_token_hash):
             job.workspace_id = workspace_id
             job.expires_at = expires_at
-            claimed += 1
+            claimed.append(job.id)
     return claimed
 
 

@@ -344,6 +344,19 @@ def test_two_workspaces_behind_one_address_do_not_share_a_run_at_work():
         gate.set()
 
 
+def test_only_the_workspace_of_a_run_sees_where_it_is_kept(client):
+    key = new_key()
+    job_id = finished(client, "A topic", key)
+    client.patch(f"{RESEARCH}/{job_id}", json={"pinned": True}, headers=key)
+
+    own = client.get(f"{RESEARCH}/{job_id}", headers=key).json()
+    shared = client.get(f"{RESEARCH}/{job_id}", headers=new_key()).json()
+
+    assert own["own"] == {"project_id": None, "pinned": True, "expires_at": None}
+    assert shared["own"] is None and client.get(f"{RESEARCH}/{job_id}").json()["own"] is None
+    assert shared["result"] == own["result"]
+
+
 # --- runs from before the workspace ----------------------------------------
 def test_earlier_runs_are_taken_over_with_their_owner_tokens(client):
     first, second = start(client, "First", {}), start(client, "Second", {})
@@ -358,11 +371,11 @@ def test_earlier_runs_are_taken_over_with_their_owner_tokens(client):
 
     answer = client.post("/api/v1/workspace/claim", json={"runs": runs}, headers=key)
 
-    assert answer.json() == {"claimed": 1}
+    assert answer.json() == {"claimed": [first["id"]]}
     assert topics(client, key) == ["First"]
     # A run has one workspace: its token does not move it to another.
     again = client.post("/api/v1/workspace/claim", json={"runs": runs[:1]}, headers=new_key())
-    assert again.json() == {"claimed": 0}
+    assert again.json() == {"claimed": []}
 
 
 # --- projects --------------------------------------------------------------
