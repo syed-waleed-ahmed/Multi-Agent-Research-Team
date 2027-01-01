@@ -11,7 +11,7 @@ interface SourcesListProps {
 }
 
 /**
- * Every source the Research Agent retrieved, with the query that found it.
+ * Every source that the search of an older run returned, with the query that found it.
  * The numbers are the ones shown after links in the report.
  */
 export function SourcesList({ sources, citedUrls, queries }: SourcesListProps) {

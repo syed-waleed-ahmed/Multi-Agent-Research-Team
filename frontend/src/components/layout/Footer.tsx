@@ -18,7 +18,7 @@ export function Footer() {
             Multi-Agent Research Team
           </div>
           <p className="mt-3 text-sm leading-6 text-fg-muted">
-            Three AI agents that research a topic on the web, write code examples and deliver a cited report.
+            A team of AI agents that reads web pages on a topic and writes a report you can check.
             Open source and built to run on free tiers.
           </p>
         </div>

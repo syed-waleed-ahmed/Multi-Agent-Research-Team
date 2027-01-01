@@ -63,7 +63,7 @@ export function ArchitectureDiagram() {
                     <ArrowRight className="size-4 max-sm:hidden" />
                   </li>
                 )}
-                <li className="rounded-[3px] border border-line-strong bg-surface px-3 py-2 text-center text-sm font-semibold text-fg sm:flex-1">
+                <li className="rounded-[3px] border border-line-strong bg-surface px-2 py-2 text-center text-sm font-semibold whitespace-nowrap text-fg sm:flex-auto">
                   {index + 1}. {name}
                 </li>
               </Fragment>

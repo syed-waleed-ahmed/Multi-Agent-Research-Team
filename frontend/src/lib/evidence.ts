@@ -52,7 +52,7 @@ export function quotedText(href: string, quotes: ReadonlyMap<string, string>): s
 /** The fact-checker's objection as sentences: "contradicted: X; not stated: Y". */
 export function describeProblem(problem: string): string {
   const text = problem
-    .replace(/(^|; )contradicted: /g, "$1The page says something else: ")
-    .replace(/(^|; )not stated: /g, "$1The page does not say: ");
+    .replace(/(^|; )contradicted: /g, "$1Contradicted by the page: ")
+    .replace(/(^|; )not stated: /g, "$1Not on the page: ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

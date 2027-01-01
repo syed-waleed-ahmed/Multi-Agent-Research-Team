@@ -21,8 +21,8 @@ required service has a free tier that needs no credit card.
 [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
-![A finished run: the five agents with their time, searches and pages read, and the
-result of the fact check above the report](docs/screenshots/report.png)
+![The top of a finished report: the result of the fact check, the summary with numbered
+citations, and the cited sources beside it](docs/screenshots/report.png)
 
 ## Contents
 

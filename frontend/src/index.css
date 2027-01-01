@@ -378,6 +378,8 @@
   .markdown th,
   .markdown td {
     padding: 0.55em 0.8em;
+    /* A narrow column keeps its words whole; the table scrolls sideways instead. */
+    overflow-wrap: break-word;
     border-bottom: 1px solid var(--line);
     text-align: left;
     vertical-align: top;

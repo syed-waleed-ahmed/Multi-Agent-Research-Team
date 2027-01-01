@@ -61,12 +61,12 @@ describe("a checked report", () => {
     expect(screen.getByRole("tab", { name: "Evidence (2)" })).toHaveFocus();
     const panel = screen.getByRole("tabpanel", { name: "Evidence (2)" });
     expect(panel).toHaveTextContent("First version: “The default is 400.”");
-    expect(panel).toHaveTextContent("The page says something else: The default is 400.");
+    expect(panel).toHaveTextContent("Contradicted by the page: The default is 400.");
     expect(within(panel).getAllByRole("link", { name: /The guide/ })[0]).toHaveAttribute("href", LINK);
     expect(panel).toHaveTextContent("Not answered by the pages: Why it is 40");
 
     fireEvent.click(within(panel).getByRole("button", { name: /^Removed/ }));
-    expect(panel).toHaveTextContent("The page does not say: Everyone uses it.");
+    expect(panel).toHaveTextContent("Not on the page: Everyone uses it.");
     expect(panel).not.toHaveTextContent("First version");
   });
 
