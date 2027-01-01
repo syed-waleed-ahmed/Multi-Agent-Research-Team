@@ -83,6 +83,9 @@ from, mostly official documentation, standards and regulators, and a phrase from
 
 The points were fixed before the reports they score were written.
 
+Prompts and limits are tuned on other topics: [`evals/dev_topics.json`](../evals/dev_topics.json) holds 8 development
+topics with 48 points, made in the same way (`--set dev`). The test topics are for the final measurement alone.
+
 ## The two systems
 
 | | Three agents | One agent |

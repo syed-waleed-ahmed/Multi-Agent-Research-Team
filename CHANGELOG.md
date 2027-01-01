@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Development topics for the evaluation (`evals/dev_topics.json`, `--set dev`). Prompts are tuned on them, so that the
+  12 test topics stay unseen until the final measurement.
+
+### Changed
+
+- Links to sources no longer carry tracking parameters such as `utm_source` and `srsltid`, and two addresses that
+  differ only in them count as one page.
+
+### Fixed
+
+- `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
+  frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
+- `--check-claims` no longer sends the request for one site over the connection of another site at the same address,
+  and gives up on a page that takes longer than 30 seconds.
+
 ## [2.3.0] - 2027-01-01
 
 ### Added

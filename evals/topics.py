@@ -1,4 +1,7 @@
-"""The test set: topics, and the points a good report on each one has to make.
+"""The topics, and the points a good report on each one has to make.
+
+There are two sets. Prompts and limits may be tuned on the development topics only;
+the test topics measure the result, so nothing may be fitted to them.
 
 Every point names the page it was taken from and a few words that stand on it
 (``anchor``). ``python -m evals check-topics`` reads the pages again and reports the
@@ -17,6 +20,7 @@ from research_team.claims import quote_in_text
 from research_team.pages import Page
 
 TOPICS_FILE = Path(__file__).with_name("topics.json")
+TOPIC_SETS = {"test": TOPICS_FILE, "dev": Path(__file__).with_name("dev_topics.json")}
 
 
 @dataclass(frozen=True)

@@ -34,6 +34,7 @@ from .citations import (
 from .pages import Page
 from .report import LINK_TARGET, is_public_url
 from .search import normalize_url, safe_url
+from .text import ABBREVIATION, STOPWORDS, sentences, words
 
 #: Sends a system and a user message to a model and returns its answer.
 Ask = Callable[[str, str], str]
@@ -116,8 +117,6 @@ _LABEL = re.compile(
 )
 # Words around a citation that say nothing themselves: "Source: ...", "(see also ...)".
 _CITATION_WORDS = re.compile(r"\b(?:sources?|references?|refs?|citations?|see|also|via)\b", re.I)
-_SENTENCE_END = re.compile(r"(?<=[.!?])[\"'”’)*_]*\s+(?=[\"'“‘(*_`\[]*[A-Z0-9\x00])")
-_ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|vs|etc|cf|approx|no|fig|dr|mr|ms|inc|u\.s)\.\W*$", re.I)
 _MARK = re.compile(r"\x00(\d+)\x00")
 # Citations between two sentences: "A is faster. [1] B is smaller."
 _MARKS_AFTER_SENTENCE = re.compile(
@@ -187,16 +186,6 @@ def _parse(markdown: str) -> tuple[list[_Block], dict[int, str]]:
     return blocks, numbered
 
 
-def _sentences(text: str) -> list[str]:
-    parts: list[str] = []
-    for part in _SENTENCE_END.split(text):
-        if parts and _ABBREVIATION.search(parts[-1]):
-            parts[-1] = f"{parts[-1]} {part}"
-        else:
-            parts.append(part)
-    return parts
-
-
 def _clean(text: str) -> str:
     text = _MARK.sub("", text)
     text = re.sub(r"\*\*|__|(?<!\w)[*_](?=\w)|(?<=[\w.!?])[*_](?!\w)", "", text)
@@ -244,7 +233,7 @@ class _Citations:
         end, marks = match.groups()
         if any(self.labels[int(index)] for index in _MARK.findall(marks)):
             return match.group(0)  # a link whose text starts the next sentence
-        if _ABBREVIATION.search(match.string[: match.end(1)]):
+        if ABBREVIATION.search(match.string[: match.end(1)]):
             return match.group(0)
         return f" {marks.strip()}{end}"
 
@@ -307,7 +296,7 @@ def extract_cited_claims(markdown: str) -> list[CitedClaim]:
             continue
         waiting: list[str] = []
         before = len(claims)
-        for sentence in [marked] if block.kind == "row" else _sentences(marked):
+        for sentence in [marked] if block.kind == "row" else sentences(marked):
             cited, text = citations.cited(sentence), citations.text(sentence)
             if not cited:
                 if text:
@@ -339,21 +328,6 @@ def _unique(urls: Sequence[str]) -> tuple[str, ...]:
 # --------------------------------------------------------------------------- #
 # Passages and quotes
 # --------------------------------------------------------------------------- #
-# Chinese and Japanese put no spaces between words, so each of their characters is a word.
-_CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
-# A superscript is a footnote mark, not a part of the word before it.
-_OUTSIDE_WORDS = rf"\W_{_CJK}\u00aa\u00b2\u00b3\u00b9\u00ba\u2070-\u209f"
-_WORD = re.compile(rf"[{_CJK}]|[^{_OUTSIDE_WORDS}]+(?:[._][^{_OUTSIDE_WORDS}]+)*")
-_STOPWORDS = frozenset(
-    "a an and are as at be by can for from has have in into is it its may more most not of on or "
-    "that the their then there these this to was were when which while will with you your".split()
-)
-
-
-def _words(text: str) -> list[str]:
-    return _WORD.findall(text.lower())
-
-
 def select_passages(
     claim: str, text: str, *, count: int = _PASSAGES_PER_CLAIM, size: int = _PASSAGE_CHARS
 ) -> list[str]:
@@ -362,9 +336,9 @@ def select_passages(
         return [text] if text else []
     step = size // 2
     windows = [text[start : start + size] for start in range(0, len(text), step)]
-    contents = [set(_words(window)) for window in windows]
+    contents = [set(words(window)) for window in windows]
     spread = Counter(word for content in contents for word in content)
-    terms = set(_words(claim)) - _STOPWORDS
+    terms = set(words(claim)) - STOPWORDS
     # Rare words say more than common ones, and a figure more than any word.
     weight = {
         term: math.log(1 + len(windows) / spread[term]) * (2 if term[0].isdigit() else 1)
@@ -384,9 +358,9 @@ def select_passages(
 
 def quote_in_text(quote: str, text: str) -> bool:
     """Whether the quoted words stand in the text, in order; an ellipsis may skip some."""
-    haystack = f" {' '.join(_words(text))} "
+    haystack = f" {' '.join(words(text))} "
     position = 0
-    pieces = [_words(piece) for piece in re.split(r"\.{3,}|…", quote)]
+    pieces = [words(piece) for piece in re.split(r"\.{3,}|…", quote)]
     pieces = [piece for piece in pieces if piece]
     if sum(len(piece) for piece in pieces) < 3:
         return False
