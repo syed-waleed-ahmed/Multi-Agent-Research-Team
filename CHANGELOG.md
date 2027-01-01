@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2027-01-01
+
 ### Added
 
 - `GET /api/v1/usage` reports the hourly limit too: `jobs_this_hour` and `jobs_per_ip_per_hour`.
@@ -393,7 +395,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...v2.2.0
 [2.1.3]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...v2.1.3
