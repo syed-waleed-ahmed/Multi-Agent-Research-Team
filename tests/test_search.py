@@ -313,6 +313,13 @@ def test_a_source_keeps_one_number_for_the_whole_run():
     assert [source.title for source in collector.sources] == ["A", "B", "C"]
 
 
+def test_links_carry_no_tracking_parameters():
+    url = "https://shop.example/a?id=7&srsltid=AfmBOoq&utm_source=x"
+
+    assert safe_url(url) == "https://shop.example/a?id=7"
+    assert safe_url("https://shop.example/a?gclid=1") == "https://shop.example/a"
+
+
 def test_tracking_parameters_do_not_make_another_page():
     plain = normalize_url("https://example.com/page?id=7")
 

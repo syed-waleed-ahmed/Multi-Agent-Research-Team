@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Development topics for the evaluation (`evals/dev_topics.json`, `--set dev`). Prompts are tuned on them, so that the
+  12 test topics stay unseen until the final measurement.
+
+### Changed
+
+- Links to sources no longer carry tracking parameters such as `utm_source` and `srsltid`, and two addresses that
+  differ only in them count as one page.
+
+### Fixed
+
+- `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
+  frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
+- `--check-claims` no longer sends the request for one site over the connection of another site at the same address,
+  and gives up on a page that takes longer than 30 seconds.
+
+## [2.3.0] - 2027-01-01
+
+### Added
+
 - `GET /api/v1/usage` reports the hourly limit too: `jobs_this_hour` and `jobs_per_ip_per_hour`.
 
 ### Changed
@@ -393,7 +412,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type`
   statements) so CI type-checking passes across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...v2.2.0
 [2.1.3]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.2...v2.1.3
