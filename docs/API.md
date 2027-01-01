@@ -16,7 +16,7 @@ source of truth.
 | GET | `/api/health` | Liveness | 200 |
 | GET | `/api/health/ready` | Readiness: database, configuration, job runner, LLM provider, search | 200 (`ready`/`degraded`) or 503 |
 | GET | `/api/v1/meta` | Models, depths, report styles, limits, persistence mode, version | 200 |
-| GET | `/api/v1/usage` | The caller's quota usage (by client IP) | 200 |
+| GET | `/api/v1/usage` | The caller's quota usage in the last hour and day (by client IP) | 200 |
 | POST | `/api/v1/research` | Submit a research job | 202 new · 200 existing/cached |
 | GET | `/api/v1/research/{id}` | Job + result (when succeeded) | 200 |
 | GET | `/api/v1/research/{id}/status` | Lightweight status for polling | 200 |
@@ -105,7 +105,8 @@ data: {"status": "succeeded"}
 
 ## Result object (`GET …/result`)
 
-`report_markdown` (the Manager Agent's report), `document_markdown` (report +
+`report_markdown` (the Manager Agent's report, with a reference list built from
+the sources it links to), `document_markdown` (report +
 retrieved sources + methodology — the download), `research_notes`,
 `code_examples`, `methodology_markdown`, `sources[]` (`title`, `url`,
 `snippet`, `published`, `provider`, `query`), `citation_check`
@@ -134,5 +135,6 @@ All errors share one envelope:
 | 500 | `internal_error` | Unexpected error (details only in server logs) |
 
 Failed jobs carry `error.code` ∈ `rate_limited`, `provider_unavailable`,
-`timeout`, `cancelled`, `interrupted`, `configuration`, `workflow_error`,
-`internal_error`, with a user-safe `message`.
+`no_sources`, `timeout`, `cancelled`, `interrupted`, `configuration`,
+`workflow_error`, `internal_error`, with a user-safe `message`. `no_sources`
+means that the web search failed or found nothing, so no report was written.

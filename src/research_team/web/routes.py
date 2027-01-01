@@ -33,7 +33,7 @@ import json
 import re
 import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -42,6 +42,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.types import Receive, Scope, Send
 
 from .. import __version__
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
@@ -325,9 +326,12 @@ def meta(request: Request) -> MetaOut:
 def usage(request: Request) -> UsageOut:
     state = _state(request)
     client = _client_hash(request, state)
-    day_ago = repo.utcnow() - timedelta(days=1)
+    now = repo.utcnow()
+    day_ago = now - timedelta(days=1)
     with state.db.session() as session:
         return UsageOut(
+            jobs_this_hour=repo.count_created(session, now - timedelta(hours=1), client),
+            jobs_per_ip_per_hour=state.settings.jobs_per_ip_per_hour,
             jobs_today=repo.count_created(session, day_ago, client),
             jobs_per_ip_per_day=state.settings.jobs_per_ip_per_day,
             global_jobs_today=repo.count_created(session, day_ago),
@@ -579,6 +583,26 @@ def download(
     )
 
 
+class _CountedStream(StreamingResponse):
+    """A stream that holds one of the visitor's places until the response is over.
+
+    The place is given back here and not by the generator: if the visitor leaves before
+    the first byte, the generator never starts, and neither would its ``finally``.
+    """
+
+    def __init__(
+        self, content: AsyncIterator[str], *, headers: dict[str, str], on_close: Callable[[], None]
+    ) -> None:
+        super().__init__(content, media_type="text/event-stream", headers=headers)
+        self._on_close = on_close
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._on_close()
+
+
 @router.get(
     "/research/{job_id}/events",
     summary="Live progress stream (Server-Sent Events)",
@@ -622,30 +646,27 @@ async def stream_events(
         nonlocal cursor
         deadline = time.monotonic() + state.settings.job_timeout_seconds + 300
         last_sent = time.monotonic()
-        try:
-            yield "retry: 3000\n\n"
-            while time.monotonic() < deadline:
-                if await request.is_disconnected():
-                    break
-                events, status = await run_in_threadpool(fetch, cursor)
-                for event in events:
-                    cursor = event.id
-                    yield f"id: {event.id}\ndata: {event.model_dump_json()}\n\n"
-                    last_sent = time.monotonic()
-                if not events and JobStatus(status).is_terminal:
-                    yield f"event: end\ndata: {json.dumps({'status': status})}\n\n"
-                    break
-                if time.monotonic() - last_sent > _SSE_HEARTBEAT_SECONDS:
-                    yield ": keep-alive\n\n"
-                    last_sent = time.monotonic()
-                await asyncio.sleep(_SSE_POLL_SECONDS)
-        finally:
-            state.streams.release(client)
+        yield "retry: 3000\n\n"
+        while time.monotonic() < deadline:
+            if await request.is_disconnected():
+                break
+            events, status = await run_in_threadpool(fetch, cursor)
+            for event in events:
+                cursor = event.id
+                yield f"id: {event.id}\ndata: {event.model_dump_json()}\n\n"
+                last_sent = time.monotonic()
+            if not events and JobStatus(status).is_terminal:
+                yield f"event: end\ndata: {json.dumps({'status': status})}\n\n"
+                break
+            if time.monotonic() - last_sent > _SSE_HEARTBEAT_SECONDS:
+                yield ": keep-alive\n\n"
+                last_sent = time.monotonic()
+            await asyncio.sleep(_SSE_POLL_SECONDS)
 
-    return StreamingResponse(
+    return _CountedStream(
         generate(),
-        media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+        on_close=lambda: state.streams.release(client),
     )
 
 

@@ -76,7 +76,7 @@ never imports the web layer.
 | `providers.py` | Provider registry (all via LiteLLM, explicit credentials); `CallGuard` retries one request with backoff + jitter, honours `Retry-After`, checks cancellation. |
 | `search.py` | Search providers with fallback; untrusted-data framing; search budget; `SourceCollector` of every retrieved result. |
 | `report.py` | Citation-marker normalisation, link-vs-source check, Python syntax check, size limit, methodology and sources sections. |
-| `citations.py` | Turns the source numbers that agents write (`[3]`) into links, and asks once more for the sources of a report that cites none. |
+| `citations.py` | Turns the source numbers that agents write (`[3]`) into links, asks once more for the sources of a report that cites none, and writes the reference list from the links and the search results. |
 | `claims.py` | Collects a report's cited statements, picks the closest passages of the cited pages, asks a model for a verdict and looks its quotes up on the page. Used by `--check-claims` and by the evaluation. |
 | `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit. Never used by the web server. |
 | `progress.py` | `ProgressEvent` types and `RunControl` (cancellation + deadline). |
@@ -149,7 +149,8 @@ dataclasses built from environment variables.
 
 * **Resilience** — per-call retries, per-stage provider fallback, bounded
   queues, timeouts, restart recovery, graceful shutdown (running jobs recorded
-  as `interrupted`).
+  as `interrupted`). A run that retrieves no source ends with `no_sources`
+  instead of a report from the model's memory.
 * **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
 * **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider

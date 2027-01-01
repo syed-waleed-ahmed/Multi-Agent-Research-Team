@@ -29,10 +29,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from .agents import coding_agent, manager_agent, research_agent
-from .citations import add_missing_citations, link_source_numbers
+from .citations import add_missing_citations, finish_report, link_source_numbers
 from .compat import configure_crewai_console
 from .config import AppConfig, get_config
 from .exceptions import (
+    NoSourcesError,
     ProviderUnavailableError,
     RateLimitExceededError,
     ResearchTeamError,
@@ -62,7 +63,6 @@ from .report import (
     build_sources_section,
     check_citations,
     check_python_blocks,
-    enforce_max_length,
     normalize_citation_markers,
 )
 from .search import SearchResult, SourceCollector, build_search_provider, build_search_tool
@@ -211,11 +211,13 @@ class ResearchPipeline:
         self._usage: dict[str, int] = {}
         self.stage_durations: dict[str, float] = {}
         self._notes = ""
+        self._search_failed = False
 
     # -- provider sessions -------------------------------------------------
     def _on_search(self, query: str, count: int) -> None:
         stage = self._session.guard.stage if self._session else None
         if count < 0:
+            self._search_failed = True
             message, data = f"Search failed: {query}", {"query": query, "results": 0, "ok": False}
         else:
             message, data = f"Searched: {query}", {"query": query, "results": count, "ok": True}
@@ -344,8 +346,12 @@ class ResearchPipeline:
             text = _linked(_task_text(output), self.collector.sources)
             if text and stage is Stage.SYNTHESIS:
                 text = self._with_citations(text, session)
-            if not text:
+            error: WorkflowError | None = None
+            if stage is Stage.RESEARCH and not self.collector.sources:
+                error = self._no_sources()
+            elif not text:
                 error = WorkflowError(f"{stage.agent_name} produced an empty response.")
+            if error is not None:
                 self._emit_stage_failed(stage, error, started)
                 raise error
             duration = time.perf_counter() - started
@@ -365,6 +371,15 @@ class ResearchPipeline:
                 ),
             )
             return text
+
+    def _no_sources(self) -> NoSourcesError:
+        """Ends the run: what an agent writes without sources is its memory, not research."""
+        if not self._search_failed:
+            return NoSourcesError()
+        return NoSourcesError(
+            public_message="Web search was not available, so there is nothing to base a report "
+            "on. Please try again later."
+        )
 
     def _with_citations(self, report: str, session: _ProviderSession) -> str:
         """One more request if the manager forgot to cite, on the client of the short answers."""
@@ -425,8 +440,8 @@ class ResearchPipeline:
         self._collect_usage()
         final_spec = self.providers[self._provider_index]
 
-        report, truncated = enforce_max_length(report_raw.strip(), max_report_chars)
         sources = self.collector.sources
+        report, truncated = finish_report(report_raw, sources, max_report_chars)
         queries = self.collector.queries
         citations = check_citations(report, sources)
         python_ok, python_total = check_python_blocks(report)

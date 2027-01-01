@@ -91,5 +91,6 @@ def test_the_baseline_gets_the_same_help_with_missing_links(monkeypatch):
     result = run_single_agent("Vector databases", config, ResearchOptions(depth="quick"))
 
     assert len(calls) == 3
-    assert result.report.endswith(f"without a link. [[1]]({SOURCE.url})")
+    assert f"without a link. [[1]]({SOURCE.url})\n" in result.report
+    assert result.report.endswith(f"## References\n\n- [[1]]({SOURCE.url}) Official guide")
     assert result.citation_check.matched == [SOURCE.url]

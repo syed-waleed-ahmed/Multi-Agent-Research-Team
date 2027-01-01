@@ -65,6 +65,18 @@ class ProviderUnavailableError(WorkflowError):
     public_message = "The AI provider is temporarily unavailable. Please try again later."
 
 
+class NoSourcesError(WorkflowError):
+    """Raised when the research stage ends without a single web source.
+
+    A report written anyway would be the model's memory presented as research.
+    """
+
+    public_message = (
+        "No web sources were found, so there is nothing to base a report on. "
+        "Try again, or word the topic differently."
+    )
+
+
 class WorkflowCancelledError(WorkflowError):
     """Raised when a run is cancelled cooperatively before it finishes."""
 

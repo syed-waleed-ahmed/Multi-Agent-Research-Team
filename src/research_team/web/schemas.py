@@ -239,6 +239,8 @@ class MetaOut(BaseModel):
 class UsageOut(BaseModel):
     """The caller's remaining quota (by client IP)."""
 
+    jobs_this_hour: int
+    jobs_per_ip_per_hour: int
     jobs_today: int
     jobs_per_ip_per_day: int
     global_jobs_today: int

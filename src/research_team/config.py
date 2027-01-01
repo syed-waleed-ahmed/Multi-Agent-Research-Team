@@ -35,7 +35,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing heavy deps
 # free tier each model has its own budget (checked 2026-12-22: 100 requests/day
 # and 8,000 tokens/minute), so openai/gpt-oss-20b is a useful faster alternative.
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-DEFAULT_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+DEFAULT_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
 DEFAULT_OLLAMA_MODEL = "llama3.1"

@@ -228,15 +228,19 @@ def build_methodology(
     return "\n".join(lines)
 
 
+def source_title(source: SearchResult) -> str:
+    """The title of a source as plain Markdown text; it is untrusted third-party text."""
+    return re.sub(r"([\\`*_\[\]<])", r"\\\1", source.title) or source.url
+
+
 def build_sources_section(sources: Sequence[SearchResult]) -> str:
     """Markdown list of every source the search tool actually returned."""
     if not sources:
         return "## Sources Retrieved During Research\n\n_No web sources were retrieved._"
     lines = ["## Sources Retrieved During Research", ""]
     for index, source in enumerate(sources, start=1):
-        title = source.title.replace("[", "(").replace("]", ")") or source.url
         suffix = f" — {source.published}" if source.published else ""
-        lines.append(f"{index}. [{title}]({source.url}){suffix}")
+        lines.append(f"{index}. [{source_title(source)}]({source.url}){suffix}")
     return "\n".join(lines)
 
 

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/v1/usage` reports the hourly limit too: `jobs_this_hour` and `jobs_per_ip_per_hour`.
+
+### Changed
+
+- A run that finds no web source ends with the error `no_sources` and says whether the search failed or found
+  nothing. Such a run used to produce a report from the model's memory.
+- The reference list of a report is built from the links in its text and the titles in the search results. Models
+  wrote this list themselves, and the evaluation has a report in which one invented the title of a paper.
+- The model list of the web app no longer offers `qwen/qwen3.8-27b` by default: its 1,000 output tokens a minute on
+  Groq's free tier are too few for a report. `ALLOWED_MODELS` can still name it.
+
+### Fixed
+
+- A search provider that finds nothing no longer ends the search: the next provider is asked.
+- A visitor who leaves before a progress stream starts gives its place back. Each such visit used to cost one of the
+  visitor's stream places until the server restarted.
+
 ### Security
 
 - The frontend's `minimatch` override floor is 11.0.25, so every 11.x copy resolves outside
