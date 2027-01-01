@@ -47,6 +47,12 @@ class Models:
                 "code_example_helps": False,
             },
             "research": research,
+            "code": {
+                "language": "sql",
+                "code": "SELECT 1;",
+                "explanation": "One.",
+                "findings": [1],
+            },
             "write": "# Report\n\n## Summary\n\nThe default of ef_search is 40 [E1].",
             "check": check,
             "repair": {"corrections": []},
@@ -60,6 +66,7 @@ class Models:
         kind = {
             "_PlanAnswer": "plan",
             "_FindingsAnswer": "research",
+            "_CodeAnswer": "code",
             "_CheckAnswer": "check",
             "_CorrectionsAnswer": "repair",
         }.get(schema, "write")

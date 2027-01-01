@@ -7,6 +7,7 @@ sentence (a text fragment, https://wicg.github.io/scroll-to-text-fragment/).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote, urldefrag
@@ -20,8 +21,8 @@ from .verification import Outcome
 
 #: Words of a quote that start and end its text fragment.
 _FRAGMENT_WORDS = 5
-#: Mark of a statement for which the Fact-checker gave no verdict.
-NOT_CHECKED = "*(not checked)*"
+#: The section a code example is put in front of.
+_LAST_SECTION = re.compile(r"^## [^\n]*(?:limit|open question)", re.I | re.M)
 
 _KIND_NAMES = {
     SourceKind.PAPER: "research paper",
@@ -87,6 +88,40 @@ class Bibliography:
             suffix = f" ({details})" if details else ""
             lines.append(f"- [[{number}]]({source.url}) {source_title(source)}{suffix}")
         return "\n".join(lines)
+
+
+def write_example(research: Research, bibliography: Bibliography) -> str:
+    """The Coder's example as a section of the report."""
+    example = research.example
+    if example is None:
+        return ""
+    cards = {card.number: card for card in research.cards}
+    quotes = [
+        cited for number in example.cards if number in cards for cited in cards[number].quotes
+    ]
+    tested = "Its syntax was checked; it was not run." if example.is_python else "It was not run."
+    return (
+        f"## Code example\n\n{example.explanation} {bibliography.cite(quotes)}\n\n"
+        f"```{example.language}\n{example.code}\n```\n\n"
+        f"*Written for this report after the cited sources. {tested}*"
+    )
+
+
+def insert_example(report: str, example: str) -> str:
+    """Put the example before the last section, which says what stays open."""
+    if not example:
+        return report
+    last = _LAST_SECTION.search(report)
+    if last is None:
+        return f"{report.rstrip()}\n\n{example}\n"
+    return f"{report[: last.start()]}{example}\n\n{report[last.start() :]}"
+
+
+def source_list(research: Research, bibliography: Bibliography) -> list[SearchResult]:
+    """The pages that were read: the cited ones in the order of their numbers, then the rest."""
+    cited = {normalize_url(source.url) for source in bibliography.sources}
+    others = [s.result for s in research.sources if normalize_url(s.url) not in cited]
+    return [*bibliography.sources, *others]
 
 
 def write_evidence(research: Research) -> str:
@@ -181,7 +216,6 @@ def write_methodology(
     models: Sequence[str],
     search_provider: str,
     stage_durations: dict[str, float],
-    code_checked: bool | None = None,
 ) -> str:
     """How the report came about, from what the engine recorded."""
     verification = research.verification
@@ -207,9 +241,6 @@ def write_methodology(
         lines.append(
             f"- **Not checked:** {count(Outcome.UNCHECKED)} statements, marked in the report"
         )
-    if code_checked is not None:
-        result = "passed a syntax check" if code_checked else "is not Python and was not checked"
-        lines.append(f"- **Code example:** {result}; it was not run")
     if stage_durations:
         timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
         lines.append(f"- **Time:** {timing}")

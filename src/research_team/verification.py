@@ -24,6 +24,8 @@ from .roles import CheckItem, CheckResult, Correction, RepairItem
 
 log = get_logger("verification")
 
+#: Mark of a statement for which the Fact-checker gave no verdict.
+NOT_CHECKED = "*(not checked)*"
 CHECK_BATCH = 8
 REPAIR_BATCH = 6
 #: What one report may cost. A report has about 30 statements; these stop a runaway one.
@@ -120,6 +122,9 @@ def verify_draft(
         if case.outcome is Outcome.REMOVED:
             case.statement.remove()
             log.info("Removed from the report: %s (%s)", case.text, case.problem)
+    for case in cases:
+        if case.outcome is Outcome.UNCHECKED:
+            case.statement.note = NOT_CHECKED
     return Verification(
         [
             CheckedStatement(

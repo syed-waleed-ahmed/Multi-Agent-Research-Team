@@ -39,3 +39,24 @@ def sentences(text: str) -> list[str]:
             parts.append(part)
             start = following
     return [part for part in [*parts, text[start:]] if part.strip()]
+
+
+# --------------------------------------------------------------------------- #
+# Text from users
+# --------------------------------------------------------------------------- #
+# The tags that delimit the data in the prompts, and the roles of a chat. Any other
+# tag belongs to the text: a topic may be about <dialog>, Vec<T> or List<User>.
+_DELIMITER = re.compile(
+    r"< ?/? ?(?:(?i:topic|user_instructions|untrusted_search_results)"
+    r"|instructions?|system|developer|assistant|user)(?![\w-])[^<>]*>"
+)
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitize_user_text(value: str | None, max_chars: int = 2000) -> str:
+    """Neutralise user input before it is embedded in a prompt."""
+    text = " ".join(_CONTROL_CHARS.sub("", value or "").split())
+    text = " ".join(_DELIMITER.sub("", text).split())
+    if _DELIMITER.search(text):  # put together by the removal: </to</topic>pic>
+        text = " ".join(re.sub("[<>]", "", text).split())
+    return text[:max_chars]

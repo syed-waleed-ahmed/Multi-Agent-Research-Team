@@ -39,6 +39,7 @@ from .retrieval import (
 from .roles import (
     CheckItem,
     CheckResult,
+    CodeExample,
     Correction,
     Findings,
     Plan,
@@ -49,6 +50,7 @@ from .roles import (
     correct_statements,
     plan_research,
     topic_as_plan,
+    write_code_example,
     write_report,
 )
 from .search import SearchProvider, SearchResult, build_search_provider
@@ -98,6 +100,7 @@ class Research:
     #: What the Researcher looked for and did not find, by question.
     gaps: dict[int, str] = field(default_factory=dict)
     index: PassageIndex = field(default_factory=PassageIndex)
+    example: CodeExample | None = None
     draft: Draft = field(default_factory=lambda: Draft(()))
     verification: Verification = field(default_factory=Verification)
 
@@ -209,7 +212,8 @@ class ResearchRun:
             tavily_api_key=config.tavily_api_key,
             order=config.search_providers,
         )
-        self.reader = reader or PageReader(max_bytes=MAX_PAGE_BYTES)
+        self._own_reader = None if reader else PageReader(max_bytes=MAX_PAGE_BYTES)
+        self.reader: Reader = reader or self._own_reader or PageReader()
         self.team = team or Team(config, model, control=self.control, on_progress=on_progress)
         self.research = Research()
         self.stage_durations: dict[str, float] = {}
@@ -220,9 +224,17 @@ class ResearchRun:
         """All steps in order; :attr:`research` keeps what was reached if one fails."""
         self._step(Stage.PLANNING, self._plan)
         self._step(Stage.RESEARCH, self._collect)
+        if self.research.plan.code:
+            self._step(Stage.CODING, self._code)
         self._step(Stage.WRITING, self._write)
         self._step(Stage.CHECKING, self._check)
         return self.research
+
+    def close(self) -> None:
+        """Close the connections that this run opened."""
+        self.team.close()
+        if self._own_reader is not None:
+            self._own_reader.close()
 
     # -- steps -------------------------------------------------------------
     def _plan(self) -> dict[str, object]:
@@ -260,6 +272,19 @@ class ResearchRun:
             "unread": len(research.unread),
             "cards": len(research.cards),
         }
+
+    def _code(self) -> dict[str, object]:
+        try:
+            self.research.example = self.team.ask(
+                "strong",
+                Stage.CODING,
+                lambda client: write_code_example(
+                    client, self.topic, self.research.cards, instructions=self.instructions
+                ),
+            )
+        except UnusableAnswerError as exc:
+            log.warning("The report gets no code example: %s", exc)
+        return {"examples": int(self.research.example is not None)}
 
     def _write(self) -> dict[str, object]:
         text = self.team.ask(

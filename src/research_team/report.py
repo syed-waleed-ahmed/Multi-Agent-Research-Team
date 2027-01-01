@@ -47,6 +47,8 @@ _NUMBER_AS_LINK_TEXT = re.compile(r"(?<!\[)\[(\d{1,3})\](?=\()")
 _EMPTY_CITATION_MARKER = re.compile(r"【[\t\x20-\x7e\u00a0-\u024f\u2000-\u206f]{0,40}】")
 _TRAILING_PUNCTUATION = ".,;:!?*_"
 
+#: Default maximum size of the final report.
+DEFAULT_MAX_REPORT_CHARS = 60_000
 TRUNCATION_NOTICE = "\n\n> _Report truncated: it exceeded the maximum allowed length._\n"
 
 

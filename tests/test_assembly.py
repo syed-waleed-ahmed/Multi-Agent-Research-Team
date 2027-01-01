@@ -1,0 +1,198 @@
+"""Tests for the text around a report: links, references, example, methodology, evidence."""
+
+from __future__ import annotations
+
+import json
+from urllib.parse import unquote
+
+import pytest
+
+from research_team.assembly import (
+    Bibliography,
+    evidence_data,
+    insert_example,
+    quote_link,
+    source_list,
+    write_evidence,
+    write_example,
+    write_methodology,
+)
+from research_team.evidence import Card, Quote
+from research_team.pipeline import Research
+from research_team.retrieval import Source, SourceKind
+from research_team.roles import CodeExample, Plan, Question
+from research_team.search import SearchResult
+from research_team.verification import CheckedStatement, Outcome, Verification
+
+
+def page(url: str, *sentences: str, title: str = "Guide", published: str | None = None) -> Source:
+    return Source(
+        SearchResult(title=title, url=url, snippet="", published=published),
+        SourceKind.DOCUMENTATION,
+        sentences,
+    )
+
+
+def quote(source: Source, place: int) -> Quote:
+    return Quote(source, place, place + 1, source.sentences[place])
+
+
+A = page("https://a.example/guide", "The default is 40.", "Higher values are slower.")
+B = page("https://b.example/post", "It was released in 2023.", title="News *today*")
+
+
+def directive(link: str) -> str:
+    return unquote(link.partition("#:~:")[2])
+
+
+def test_a_link_opens_the_page_at_the_quoted_sentence():
+    assert quote_link(A.url, [quote(A, 0)]) == (
+        "https://a.example/guide#:~:text=The%20default%20is%2040."
+    )
+
+
+def test_a_long_quote_is_found_by_its_first_and_last_words():
+    long = page("https://a.example/", " ".join(f"w{n}" for n in range(40)))
+
+    assert directive(quote_link(long.url, [quote(long, 0)])) == (
+        "text=w0 w1 w2 w3 w4,w35 w36 w37 w38 w39"
+    )
+
+
+def test_signs_with_a_meaning_in_the_link_are_escaped():
+    odd = page("https://a.example/x#part", "Read-only, (fast) & 1-2% [3].")
+
+    link = quote_link(odd.url, [quote(odd, 0)])
+
+    assert link == (
+        "https://a.example/x#:~:text=Read%2Donly%2C%20%28fast%29%20%26%201%2D2%25%20%5B3%5D."
+    )
+
+
+def test_sources_are_numbered_in_the_order_of_their_citation():
+    books = Bibliography()
+
+    assert books.cite([quote(B, 0)]).startswith("[[1]](https://b.example/post#")
+    # Two quotes of one page are one link that marks both.
+    both = books.cite([quote(A, 0), quote(A, 1), quote(B, 0)])
+    assert both.count("](") == 2
+    assert directive(both.split(")")[0]) == (
+        "text=The default is 40.&text=Higher values are slower."
+    )
+    assert books.references({}) == (
+        "## References\n\n"
+        "- [[1]](https://b.example/post) News \\*today\\*\n"
+        "- [[2]](https://a.example/guide) Guide"
+    )
+
+
+def test_references_say_what_kind_of_source_it_is_and_when_it_appeared():
+    dated = page("https://www.a.example/guide/", "Text.", published="2026-03-01")
+    books = Bibliography()
+    books.cite([quote(dated, 0)])
+
+    assert books.references({"a.example/guide": SourceKind.DOCUMENTATION}).endswith(
+        "Guide (documentation, 2026-03-01)"
+    )
+
+
+def test_a_report_without_citations_gets_no_empty_list():
+    assert Bibliography().references({}) == ""
+
+
+def research() -> Research:
+    cards = [
+        Card(1, 0, "The default is 40.", (quote(A, 0),)),
+        Card(2, 1, "It is from 2023.", (quote(B, 0),)),
+    ]
+    return Research(
+        plan=Plan((Question("What is the default?", "default"), Question("When?", "release"))),
+        queries=["default", "release"],
+        sources=[B, A],
+        unread=[(SearchResult(title="Lost", url="https://c.example/", snippet=""), "HTTP 404")],
+        cards=cards,
+        gaps={1: "release notes"},
+        verification=Verification(
+            [
+                CheckedStatement("The default is 40.", Outcome.SUPPORTED, (1,), "Summary"),
+                CheckedStatement("It is the best.", Outcome.REMOVED, (2,), problem="not stated"),
+                CheckedStatement("It is new.", Outcome.UNCHECKED, (2,)),
+            ],
+            {card.number: card for card in cards},
+        ),
+    )
+
+
+def test_the_evidence_can_be_read_by_question():
+    text = write_evidence(research())
+
+    assert text.startswith(
+        "### What is the default?\n\n- The default is 40.\n  > The default is 40."
+    )
+    assert "([News \\*today\\*](https://b.example/post#:~:text=" in text
+    assert text.endswith("- Not found: release notes")
+
+
+def test_the_evidence_as_data_connects_statements_findings_and_pages():
+    books = Bibliography()
+    books.cite([quote(A, 0)])
+
+    data = evidence_data(research(), books)
+
+    assert json.loads(json.dumps(data)) == data
+    statement = data["statements"][0]
+    assert (statement["outcome"], statement["section"]) == ("supported", "Summary")
+    (found,) = [f for f in data["findings"] if f["id"] in statement["findings"]]
+    assert found["quotes"][0]["url"] == A.url
+    assert {source["url"]: source["number"] for source in data["sources"]} == {
+        A.url: 1,
+        B.url: None,
+        "https://c.example/": None,
+    }
+    assert data["sources"][-1]["problem"] == "HTTP 404"
+    assert data["questions"][1] == {"text": "When?", "query": "release", "gap": "release notes"}
+
+
+def test_cited_pages_come_first_in_the_source_list():
+    books = Bibliography()
+    books.cite([quote(A, 0)])
+
+    assert [source.url for source in source_list(research(), books)] == [A.url, B.url]
+
+
+def test_the_methodology_counts_what_happened():
+    text = write_methodology(
+        research(), models=["m-120b", "m-20b"], search_provider="serper", stage_durations={"a": 2.4}
+    )
+
+    assert "- **Models:** `m-120b`, `m-20b`" in text
+    assert "- **Web searches:** 2 with serper" in text
+    assert "- **Pages:** 2 of 3 could be read" in text
+    assert "2 statements compared with their sources: 1 supported, 0 corrected, 1 removed" in text
+    assert "- **Not checked:** 1 statements" in text
+    assert "1. What is the default? (`default`)" in text
+
+
+@pytest.mark.parametrize(
+    ("language", "tested"),
+    [("python", "Its syntax was checked; it was not run."), ("sql", "It was not run.")],
+)
+def test_a_code_example_says_that_it_was_not_run(language, tested):
+    found = research()
+    found.example = CodeExample(language, "x = 1", "Sets the default.", (1, 7))
+
+    section = write_example(found, Bibliography())
+
+    assert section.startswith("## Code example\n\nSets the default. [[1]](https://a.example/guide#")
+    assert f"```{language}\nx = 1\n```" in section
+    assert tested in section
+
+
+def test_the_example_stands_before_the_open_questions():
+    report = "# T\n\n## Findings\n\nA.\n\n## Limits and open questions\n\n- B.\n"
+
+    text = insert_example(report, "## Code example\n\nC.")
+
+    assert text.index("Findings") < text.index("Code example") < text.index("Limits")
+    assert insert_example("# T\n\nA.\n", "## Code example").endswith("A.\n\n## Code example\n")
+    assert insert_example(report, "") == report
