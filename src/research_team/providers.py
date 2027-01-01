@@ -81,6 +81,11 @@ _LABELS = {
 }
 
 
+def is_reasoning_model(model: str) -> bool:
+    """Whether ``model`` takes a reasoning effort."""
+    return any(marker in model.lower() for marker in _REASONING_MODEL_MARKERS)
+
+
 def provider_spec(name: str, config: AppConfig, model: str | None = None) -> ProviderSpec:
     """Build the :class:`ProviderSpec` for provider ``name``."""
     missing = config.missing_credentials(name)
@@ -435,7 +440,7 @@ def build_llm(
         "max_tokens": max_tokens or config.max_tokens,
         **_connection_options(spec, config),
     }
-    if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):
+    if is_reasoning_model(spec.model):
         kwargs["reasoning_effort"] = config.reasoning_effort
 
     llm = _guarded_llm_class()(**kwargs)
@@ -482,7 +487,7 @@ def complete(
     }
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
-    if any(marker in spec.model.lower() for marker in _REASONING_MODEL_MARKERS):
+    if is_reasoning_model(spec.model):
         # Qwen can answer without reasoning, and on Groq's free tier it has to: its limit
         # of 1,000 output tokens a minute (seen 2026-12-23) is gone after a few thoughts.
         effort = "none" if "qwen3" in spec.model.lower() else config.reasoning_effort

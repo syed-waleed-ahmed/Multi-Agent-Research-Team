@@ -43,6 +43,7 @@ dependencies = [
   "crewai>=1.15,<2.0.0",
   "litellm>=1.59.0",
   "httpx>=0.27",
+  "pydantic>=2.7",
   "python-dotenv>=1.0.1",
   "rich>=13.7.0",
 ]
