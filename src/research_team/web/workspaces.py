@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Integer, delete, func, select, tuple_, update
+from sqlalchemy import ColumnElement, Integer, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -209,12 +209,12 @@ def list_runs(
     """
     conditions = wanted.conditions(workspace_id)
     total = _count(session, ResearchJob, *conditions)
-    order = tuple_(ResearchJob.created_at, ResearchJob.id)
     if after:
         last = session.get(ResearchJob, after)
         if last is None or last.workspace_id != workspace_id:
             return [], total
-        conditions.append(order < tuple_(last.created_at, last.id))
+        created, at = ResearchJob.created_at, last.created_at
+        conditions.append((created < at) | ((created == at) & (ResearchJob.id < last.id)))
     runs = session.scalars(
         select(ResearchJob)
         .where(*conditions)
