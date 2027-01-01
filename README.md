@@ -1,11 +1,11 @@
 # Multi-Agent Research Team
 
-Give it a topic, and three AI agents research the web, write code examples and
-deliver a cited Markdown report, while you watch each of them work. It runs as
-a web app (FastAPI and React) and as a CLI, built with
-[CrewAI](https://github.com/crewAIInc/crewAI), [Groq](https://console.groq.com/)
-and [Serper](https://serper.dev/). Every required service has a free tier that
-needs no credit card.
+Give it a topic, and a team of AI agents plans the research, reads web pages and
+writes a report in which every statement links to the sentence it rests on. A
+separate agent checks each statement against that sentence before you see the
+report. It runs as a web app (FastAPI and React) and as a CLI, on
+[Groq](https://console.groq.com/) and [Serper](https://serper.dev/). Every
+required service has a free tier that needs no credit card.
 
 [![CI](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team)
@@ -21,13 +21,8 @@ needs no credit card.
 [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
-![A completed research run on the live deployment: the three agents, each with
-its time, web searches and model requests, and the results bar with the model,
-duration and tokens](docs/screenshots/live-run.jpg)
-
-*A run on the live deployment (2026-12-22, Groq `openai/gpt-oss-120b` and Serper):
-the three agents finished in 1 min 16 s, with 2 web searches, 7 model requests
-and 15,642 tokens.*
+![A finished run: the five agents with their time, searches and pages read, and the
+result of the fact check above the report](docs/screenshots/report.png)
 
 ## Contents
 
@@ -51,31 +46,29 @@ and 15,642 tokens.*
 
 ## Features
 
-- **Three cooperating agents** — a Research Agent (web search, sourced notes), a
-  Coding Agent (code examples, syntax-checked, never run) and a Manager Agent (review and synthesis).
-- **Live agent monitoring** — every status change, search query, model request,
-  retry and provider fallback is streamed from the backend over Server-Sent
-  Events. Nothing is simulated.
-- **Checked links** — every link in a report is checked against the URLs the
-  search tool actually retrieved; links that were not retrieved are flagged.
-  Sources are labelled as search results, never as "verified".
-- **Claim check (CLI)** — `--check-claims` opens the cited pages after a run and
-  names the statements they do not support.
-- **Practical output** — technical report, executive brief or tutorial styles;
-  research notes and code examples shown separately; Python blocks are
-  syntax-checked (never executed); a factual methodology section.
-- **Downloads** — Markdown, JSON, and print / save as PDF; copy to clipboard.
-- **Built for free tiers** — per-call retries with backoff and jitter (honouring
-  `Retry-After`), per-stage provider fallback, result caching, per-IP and global
-  quotas, a bounded queue, and clear messages when a limit is reached.
-- **Operations** — persisted jobs with restart recovery, cancellation,
-  migrations (SQLite or Postgres), readiness probes, CSP and security headers,
-  rate limiting, typed code, and a CI pipeline with unit, integration and
-  end-to-end tests.
-- **An evaluation you can run** — reports scored for coverage and citation
-  support, with a single agent as the baseline. On 12 topics it found no
-  advantage of three agents over one, and weak citations in both:
-  [results](docs/EVALUATION.md#results).
+- **Evidence first.** The Writer never sees a web page. It gets a list of findings,
+  each with sentences that code copied from the page, and cites one of them for every
+  statement.
+- **Every statement is checked.** The Fact-checker compares each one with the
+  sentences it cites. What does not hold is corrected once or removed, and what could
+  not be checked is marked in the text.
+- **Links to the sentence.** A citation opens the page and makes the browser scroll to
+  the quoted words.
+- **Nothing hidden.** The Evidence tab lists each statement with its quotes, what was
+  corrected and why, and the questions that the pages did not answer.
+- **Live progress.** Every search, page, model request, wait and fallback comes from the
+  engine over Server-Sent Events. Nothing is simulated.
+- **Fixed limits.** A run has a fixed order of steps and a fixed number of searches and
+  pages, so it always ends and nothing on a web page can add a step.
+- **Built for free tiers.** The engine reads the provider's quota headers and waits
+  before a limit is hit. It retries only the failed request, falls back to another model,
+  caches results, and limits runs per visitor and per day.
+- **Three report types.** Technical report, executive brief or tutorial, as Markdown,
+  JSON, or print and PDF.
+- **Ready to operate.** Jobs survive a restart and can be cancelled, with SQLite or
+  Postgres, migrations, readiness checks and security headers.
+- **An evaluation you can run.** Reports are scored for the points they cover and for
+  whether the cited page supports them: [results](docs/EVALUATION.md#results).
 
 ## Live demo
 
@@ -85,55 +78,53 @@ wake the server, and each visitor gets 10 research runs per day. The interactive
 API documentation is at
 [`/api/docs`](https://multi-agent-research-team-aasz.onrender.com/api/docs).
 
-[![Play the demo video of Multi-Agent Research Team](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/multi-agent-research-team/#demo)
-
-*The live demo as a [silent video of 30 seconds](https://www.syedwaleedahmed.me/work/multi-agent-research-team/#demo):
-a topic, the three agents at work (39 seconds, played 7 times faster), the check
-of the report's links, and the report with its sources.*
-
 ## Screenshots
 
-The report of the run shown at the top: 10 sources were retrieved, and all 7
-links in the report were found among them.
+The images on this page come from the scripted test engine of the end-to-end tests, so
+the report in them is sample text.
 
-![The report of that run: the citation check matching 7 of 7 links to the
-retrieved sources, the report's opening, and the numbered list of retrieved
-sources beside it](docs/screenshots/report-real.jpg)
-
-The images below come from the **deterministic test engine** used by the
-end-to-end tests, so their content is sample output:
-
-| Landing page | Live agent monitoring | Report with a flagged link |
-| --- | --- | --- |
-| ![Landing page](docs/screenshots/landing.png) | ![Agents running](docs/screenshots/workspace-running.png) | ![Report with citation warning](docs/screenshots/report.png) |
+| Landing page | A run at work |
+| --- | --- |
+| ![Landing page](docs/screenshots/landing.png) | ![Agents at work](docs/screenshots/workspace-running.png) |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    topic([Topic + options]) --> R
-    subgraph pipeline[Sequential pipeline]
-        R[Research Agent<br/>web search · sourced notes] --> C[Coding Agent<br/>code examples]
-        C --> M[Manager Agent<br/>review · synthesis]
-        R -. notes + retrieved sources .-> M
-    end
-    M --> report([Report + sources +<br/>citation check + methodology])
+    topic([Topic + options]) --> P[Planner<br/>questions · searches]
+    P --> S[Search and read<br/>code only]
+    S --> R[Researcher<br/>findings with quotes]
+    R -. open question .-> S
+    R --> C[Coder<br/>only if planned]
+    C --> W[Writer<br/>report from findings]
+    W --> F[Fact-checker<br/>confirm · correct · remove]
+    F --> report([Report + evidence])
 ```
 
-1. **Research.** The Research Agent searches the web (2–6 queries depending on
-   depth) and writes notes that cite their sources. Search results are treated
-   as untrusted data.
-2. **Code.** The Coding Agent turns the notes into short code examples with
-   setup instructions; the engine syntax-checks them and never runs them.
-3. **Synthesis.** The Manager Agent reviews both, drops unsupported claims, and
-   writes the final report. It cites a retrieved source by its number, and the
-   engine turns the number into the link. If the report cites nothing, the engine
-   asks once more which source each statement came from.
-4. **Checks.** The engine compares the report's links with the retrieved
-   sources and flags any that were not retrieved, syntax-checks Python code,
-   and appends the sources and a factual methodology. This shows where a link
-   came from, not that the page supports the sentence; in the CLI,
-   `--check-claims` looks at that too.
+1. **Plan.** The Planner splits the topic into questions, each with a web search, and
+   decides whether a code example would help.
+2. **Search and read.** Code runs the searches, merges their results, opens the pages and
+   numbers their sentences. It opens only addresses that a search returned.
+3. **Findings.** For each question the Researcher picks sentences by their number, and
+   code copies the words. A model never types a quote or a link. What the pages do not
+   answer is noted, and deeper runs search for it once more.
+4. **Code, if planned.** The Coder writes a short example from the findings. Python code is
+   checked for syntax and never run.
+5. **Write.** The Writer sees the findings and nothing else. A statement that cites none is
+   taken out, except in the last section, which names what stayed open.
+6. **Check.** The Fact-checker compares every statement with the sentences it cites and the
+   text around them. A statement that fails is corrected once with other passages from the
+   pages that were read, and checked again. If it fails again, it is removed.
+
+| Depth | Questions | Pages read, at most |
+| --- | --- | --- |
+| `quick` | 2 | 4 |
+| `standard` | 4 and 1 follow-up | 10 |
+| `deep` | 6 and 2 follow-ups | 16 |
+
+The check shows that a page says what the report says. It does not show that the page is
+right, and it is done by a language model that can be wrong. Open the links before you rely
+on an important statement.
 
 ## Architecture
 
@@ -143,8 +134,9 @@ flowchart LR
   cli[CLI] --> engine
   api --- middleware[Security middleware]
   runner --- db[(SQLite / Postgres)]
-  engine --> llm["Groq / fallbacks (LiteLLM)"]
+  engine --> llm["Groq / fallbacks"]
   engine --> search[Serper / Tavily]
+  engine --> pages[Public web pages]
 ```
 
 The research engine is a reusable library with one entry point,
@@ -157,7 +149,7 @@ component and sequence diagrams, and
 
 | Layer | Technology |
 | --- | --- |
-| Agents | CrewAI 1.x, LiteLLM |
+| Agents | Own pipeline and client for OpenAI-compatible APIs (httpx, Pydantic); no agent framework |
 | LLM | Groq `openai/gpt-oss-120b` (default); Gemini, OpenRouter, Ollama, OpenAI-compatible as fallbacks |
 | Web search | Serper (Google results), Tavily fallback |
 | Backend | Python 3.10+, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, SQLite / PostgreSQL (pg8000) |
@@ -196,7 +188,7 @@ All settings come from environment variables (or `.env`). The essentials:
 | `GROQ_API_KEY` | yes* | | Groq API key (*unless another `LLM_PROVIDER` is used) |
 | `SERPER_API_KEY` | yes* | | Serper key (*or `TAVILY_API_KEY`) |
 | `GROQ_MODEL` | no | `openai/gpt-oss-120b` | Groq model id |
-| `GROQ_MAX_TOKENS` / `SYNTHESIS_MAX_TOKENS` | no | `2048` / `3072` | Output budgets (agents / final report) |
+| `SYNTHESIS_MAX_TOKENS` | no | `5000` | Longest report, in tokens |
 | `GROQ_MAX_RETRIES` | no | `3` | Retries for a single failed model request |
 | `REASONING_EFFORT` | no | `low` | Reasoning budget for reasoning models |
 | `LLM_PROVIDER` / `LLM_FALLBACK_PROVIDERS` | no | `groq` / – | Primary provider and ordered fallbacks |
@@ -211,7 +203,7 @@ Abuse-protection limits (`JOBS_PER_IP_PER_DAY`, `GLOBAL_JOBS_PER_DAY`,
 ## Using the CLI
 
 ```bash
-multi-agent-research-team --topic "Async Python patterns" --depth quick
+multi-agent-research-team --topic "SQLite WAL mode: limits and when to use it" --depth quick
 multi-agent-research-team --topic "Vector databases for RAG" --style executive_brief -o reports/rag.md
 multi-agent-research-team --topic "..." --model openai/gpt-oss-20b --temperature 0.4
 python -m research_team --topic "..."        # same thing
@@ -219,28 +211,27 @@ python -m research_team --topic "..."        # same thing
 
 The report goes to **stdout**; progress, logs and errors go to **stderr**, so
 `... --quiet > report.md` captures only the report. `-o` saves the full
-document (report, retrieved sources, methodology).
+document (report, the pages that were read, methodology).
 
 | Flag | Description |
 | --- | --- |
 | `--topic` | Required. Research topic or question. |
-| `--depth` | `quick` (2 searches), `standard` (4), `deep` (6). |
+| `--depth` | `quick`, `standard` or `deep`: [questions and pages](#how-it-works). |
 | `--style` | `technical_report`, `executive_brief`, `tutorial`. |
 | `--instructions` | Extra guidance, e.g. audience or focus. |
 | `-o, --output` | Save the full Markdown document to a file. |
-| `--check-claims` | After the run, open the cited pages and check whether they support the cited statements. |
+| `--check-claims` | After the run, check the finished report once more with a second model. |
 | `--check-model` | Model for `--check-claims` (default: the run's own model). |
 | `--provider`, `--model` | LLM provider and model. |
-| `--temperature`, `--max-tokens`, `--max-rpm`, `--max-retries` | Model tuning. |
-| `--timeout`, `--workflow-timeout` | Per-agent and whole-run time limits (seconds). |
+| `--temperature`, `--max-tokens`, `--max-retries` | Model tuning. |
+| `--timeout`, `--workflow-timeout` | Time limits for one model request and for the whole run (seconds). |
 | `-v`, `-q`, `--log-level` | Verbosity. |
 | `--version` | Print the version. |
 
-`--check-claims` opens the cited pages from your computer and makes a few more
-model requests. The result is printed to stderr and added to the `-o` document. A
-second model decides from the passages closest to each statement, and its quotes
-are looked up on the page, so treat the result as a list of places to check, not
-as proof. If the check fails, the report is still delivered.
+The report is always checked while it is made. `--check-claims` adds an independent second
+look: it opens the cited pages again and lets a model of your choice (`--check-model`) judge
+each cited statement. The result is printed to stderr and added to the `-o` document. If the
+second look fails, the report is still delivered.
 
 Exit codes: `0` success · `1` workflow failure (rate limit, cancellation,
 timeout), or the report could not be saved · `2` configuration error ·
@@ -300,11 +291,12 @@ cd frontend && npm run test       # frontend unit/component tests
 cd frontend && npm run test:e2e   # Playwright end-to-end journey
 ```
 
-The backend suite drives **real CrewAI agents** with scripted LiteLLM responses,
-runs the web API against an in-memory database, and covers retries, fallbacks,
-cancellation, quotas, restart recovery and security headers. End-to-end tests
-run the real API with a deterministic test engine. CI also runs Ruff, mypy,
-ESLint, TypeScript checks, dependency audits, and a Docker build smoke test.
+The backend suite runs the whole pipeline with scripted model answers, search results and
+pages, and the web API against an in-memory database. It covers retries, fallbacks, waits for
+quota, cancellation, restart recovery, hostile page content and security headers. The
+end-to-end tests run the real app and the real pipeline in the same scripted world. CI also
+runs Ruff, mypy, ESLint, TypeScript checks, dependency audits and a smoke test of the Docker
+image.
 
 These tests do not measure how good the reports are. That is what the
 [evaluation](docs/EVALUATION.md) is for; it needs API keys and is not part of CI.
@@ -313,23 +305,25 @@ These tests do not measure how good the reports are. That is what the
 
 ```text
 ├── src/research_team/
-│   ├── cli.py              # CLI
-│   ├── crew.py             # staged three-agent pipeline
-│   ├── agents.py, tasks.py # agent factories, hardened prompts
-│   ├── providers.py        # LLM providers, per-call retries (CallGuard)
-│   ├── search.py           # Serper/Tavily, source collection, search tool
-│   ├── report.py           # citation and code checks, methodology
-│   ├── citations.py        # source numbers to links, missing citations
-│   ├── claims.py, pages.py # claim check of the CLI: reads the cited pages
-│   ├── progress.py         # progress events, cancellation, deadlines
-│   ├── config.py, exceptions.py, logging_config.py, compat.py
-│   └── web/                # FastAPI app, routes, jobs, DB, migrations, security
-├── frontend/               # React + TypeScript website
-├── tests/                  # backend tests; tests/e2e/server.py (E2E test server)
-├── evals/                  # report quality: topics, single-agent baseline, scoring
-├── docs/                   # architecture, deployment, API, evaluation, screenshots
-├── Dockerfile, render.yaml # deployment
-└── constraints/security.txt # lowest versions with security fixes
+│   ├── cli.py                     # CLI
+│   ├── workflow.py                # the one entry point: run_research_workflow()
+│   ├── pipeline.py                # order of the steps, limits, fallback to other models
+│   ├── roles.py                   # what each agent is asked and what it may answer
+│   ├── retrieval.py, pages.py     # search, ranking, reading pages, picking passages
+│   ├── evidence.py, draft.py      # findings with quotes; the report as statements
+│   ├── verification.py            # check, correct, remove
+│   ├── assembly.py, report.py     # links, references, methodology
+│   ├── llm.py, providers.py       # client for the chat APIs, quota, retries
+│   ├── search.py                  # Serper and Tavily
+│   ├── claims.py                  # second look at a finished report (CLI, evaluation)
+│   ├── progress.py                # the team, progress events, cancellation
+│   ├── config.py, exceptions.py, logging_config.py, text.py
+│   └── web/                       # FastAPI app, routes, jobs, database, migrations
+├── frontend/                      # React and TypeScript website
+├── tests/                         # backend tests; tests/e2e/server.py for the browser tests
+├── evals/                         # report quality: topics, scoring, results
+├── docs/                          # architecture, deployment, API, evaluation, screenshots
+└── Dockerfile, render.yaml        # deployment
 ```
 
 ## Contributing

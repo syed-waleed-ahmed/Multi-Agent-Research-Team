@@ -419,7 +419,17 @@ class ResearchRun:
                 public_message="Web search was not available, so there is nothing to base a "
                 "report on. Please try again later."
             )
-        return NoSourcesError()
+        if not self.research.results:
+            return NoSourcesError()
+        if not self.research.sources:
+            return NoSourcesError(
+                public_message="The search found pages, but none of them could be read. "
+                "Try again, or word the topic differently."
+            )
+        return NoSourcesError(
+            public_message="The pages that were read do not answer the questions about this "
+            "topic. Word it differently, or try a deeper run."
+        )
 
     def _step(self, stage: Stage, work: Callable[[], dict[str, object]]) -> None:
         self.control.check()

@@ -303,11 +303,23 @@ def gap_after(answer: Callable[[str], dict[str, Any]]) -> Callable[[str], dict[s
 def test_a_run_without_a_readable_page_ends_without_a_report():
     models = Models()
 
-    with pytest.raises(NoSourcesError):
+    with pytest.raises(NoSourcesError) as caught:
         start(models, reader=Reader({})).run()
+
+    assert "none of them could be read" in caught.value.public_message
 
     # No question was asked about pages that do not exist, and nothing was written.
     assert models.kinds() == ["plan"]
+
+
+def test_a_run_whose_pages_answer_nothing_ends_without_a_report():
+    models = Models(research={"findings": [], "missing": "everything"})
+
+    with pytest.raises(NoSourcesError) as caught:
+        start(models).run()
+
+    assert "do not answer the questions" in caught.value.public_message
+    assert "write" not in models.kinds()
 
 
 def test_a_topic_that_cannot_be_planned_is_researched_as_it_is():

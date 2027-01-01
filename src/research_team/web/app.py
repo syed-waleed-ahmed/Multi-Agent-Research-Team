@@ -36,8 +36,8 @@ log = get_logger("web")
 _DESCRIPTION = """
 Public API of the **Multi-Agent Research Team** platform.
 
-Submit a topic, follow three AI agents (Research → Coding → Manager) in real time
-over Server-Sent Events, and download the final Markdown report.
+Submit a topic, follow a team of AI agents in real time over Server-Sent Events, and get a
+Markdown report together with its evidence: each statement with the quoted words on the page.
 
 All limits are enforced per client IP and globally to protect shared free-tier
 quotas; see `GET /api/v1/meta` for the active values.

@@ -23,7 +23,7 @@ fallbacks).
 | Fallback search | Tavily free plan | Free API quota | No | Optional |
 | Fallback LLMs | Gemini, OpenRouter, Ollama, OpenAI-compatible | Free quota / self-hosted | No | Optional |
 | CI | GitHub Actions | Free for public repositories | No | Yes |
-| Application stack | CrewAI, LiteLLM, FastAPI, React … | Free open-source software | — | Yes |
+| Application stack | FastAPI, React … | Free open-source software | — | Yes |
 
 Nothing in the default configuration can start billing you: there is no paid
 add-on, no metered integration, and no trial presented as permanent.
@@ -43,7 +43,7 @@ Source: <https://render.com/docs/free> (official docs, read 2026-11-15).
 | Restarts | "Render might restart a Free web service at any time" |
 | Shutdown window | On deploys the old instance keeps serving for 60 s, then gets SIGTERM and is killed 30 s later. `maxShutdownDelaySeconds` is rejected on Free ("max shutdown delay is not supported for free tier services", observed 2026-11-16), so the app's graceful shutdown is sized to fit 30 s |
 | Bandwidth | Counts against the workspace's monthly included bandwidth; **if no payment method is on file, Render suspends Free services instead of billing** |
-| RAM / CPU | Not stated on that page. Widely reported as 512 MB RAM / 0.1 CPU (third-party). The app measured ~310 MB RSS with the full agent stack loaded, so the default is **one concurrent job** |
+| RAM / CPU | Not stated on that page. Widely reported as 512 MB RAM / 0.1 CPU (third-party). The app takes about 75 MB after its start and holds the text of up to 16 pages during a run, and the free quota serves one run at a time, so the default is **one concurrent job** |
 | Credit card | The Free docs do not state that a card is required for Free instances |
 | Free Postgres | Render's own Free Postgres **expires 30 days after creation** (deleted after a 14-day grace period) — therefore **not used**; Neon is recommended instead |
 
@@ -70,8 +70,8 @@ the BSD-licensed `pg8000` driver with verified TLS.
 ### GitHub Actions: CI
 
 Standard GitHub-hosted runners are free for public repositories. The CI
-pipeline needs **no secrets**: tests use scripted model responses and a
-deterministic fake engine.
+pipeline needs **no secrets**: tests use scripted model answers, search
+results and pages.
 
 ### Evaluated and rejected
 
@@ -147,7 +147,6 @@ rate-limited or unavailable after retries, or asks for a longer wait than
 
 | Layer | Packages (license) |
 | --- | --- |
-| Agents & LLM access | CrewAI (MIT), LiteLLM (MIT) |
 | API & server | FastAPI (MIT), Starlette (BSD-3), Uvicorn (BSD-3), Pydantic (MIT) |
 | Persistence | SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3), SQLite (public domain) |
 | HTTP & CLI | httpx (BSD-3), Rich (MIT), python-dotenv (BSD-3) |
@@ -156,8 +155,6 @@ rate-limited or unavailable after retries, or asks for a longer wait than
 | Python tooling | pytest (MIT), Ruff (MIT), mypy (MIT) |
 
 The psycopg drivers (LGPL) were deliberately avoided in favour of `pg8000`.
-CrewAI pulls in further transitive dependencies (for example `lancedb`); see
-[SECURITY.md](../SECURITY.md) for how their advisories are handled.
 
 ## Realistic capacity of the free deployment
 
@@ -181,7 +178,7 @@ total of 20 stays below what the two Groq models allow, so on a busy day a visit
 reads that the day's capacity is used up instead of seeing a run fail.
 This is a **portfolio-scale demo**, not a high-traffic service.
 
-**Upgrade path (all optional):** a paid Groq tier or another LiteLLM provider
+**Upgrade path (all optional):** a paid Groq tier or another provider
 (raise TPM), a larger instance (raise `MAX_CONCURRENT_JOBS`), a managed
 Postgres plan, or a separate worker process. No code changes are required for
 any of these.
