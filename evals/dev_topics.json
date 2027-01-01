@@ -1,0 +1,109 @@
+{
+  "checked": "2027-01-01",
+  "topics": [
+    {
+      "id": "sqlite-wal",
+      "kind": "comparison",
+      "topic": "SQLite write-ahead logging (WAL) compared with the rollback journal: concurrency, limits and when to use each",
+      "points": [
+        {"id": "concurrency", "text": "In WAL mode readers do not block writers and a writer does not block readers.", "source": "https://www.sqlite.org/wal.html", "anchor": "readers do not block writers and a writer does not block readers"},
+        {"id": "one-writer", "text": "WAL still allows only one writer at a time.", "source": "https://www.sqlite.org/wal.html", "anchor": "there can only be one writer at a time"},
+        {"id": "same-host", "text": "All processes using a WAL database must be on the same host, so WAL does not work over a network filesystem.", "source": "https://www.sqlite.org/wal.html", "anchor": "WAL does not work over a network filesystem"},
+        {"id": "checkpoint", "text": "By default SQLite runs a checkpoint automatically once the WAL file reaches 1000 pages.", "source": "https://www.sqlite.org/wal.html", "anchor": "the WAL file is 1000 pages or larger"},
+        {"id": "long-readers", "text": "A long-running read transaction can keep a checkpoint from making progress, so the WAL file can grow.", "source": "https://www.sqlite.org/wal.html", "anchor": "a long-running read transaction can prevent a checkpointer from making progress"},
+        {"id": "persistent", "text": "WAL mode is persistent: a database stays in WAL mode after it is closed and opened again.", "source": "https://www.sqlite.org/wal.html", "anchor": "PRAGMA journal_mode=WAL is persistent"}
+      ]
+    },
+    {
+      "id": "asyncio-taskgroup",
+      "kind": "how-to",
+      "topic": "Running several coroutines at once in Python with asyncio.TaskGroup and asyncio.gather: error handling, cancellation and common mistakes",
+      "points": [
+        {"id": "group-cancels", "text": "When a task in a TaskGroup fails, the remaining tasks of the group are cancelled.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "the remaining tasks in the group are cancelled"},
+        {"id": "exception-group", "text": "A TaskGroup raises the failures of its tasks together in an ExceptionGroup.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "those exceptions are combined in an ExceptionGroup"},
+        {"id": "gather-continues", "text": "With gather() and return_exceptions=False, the first exception is raised and the other awaitables keep running.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "won't be cancelled and will continue to run"},
+        {"id": "return-exceptions", "text": "With return_exceptions=True, gather() returns exceptions in the result list like successful results.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "exceptions are treated the same as successful results"},
+        {"id": "references", "text": "A reference to a task made with create_task() has to be kept, because the event loop holds only weak references and the task may be garbage collected.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "only keeps weak references to tasks"},
+        {"id": "since-311", "text": "asyncio.TaskGroup was added in Python 3.11.", "source": "https://docs.python.org/3/library/asyncio-task.html", "anchor": "Added in version 3.11: asyncio.TaskGroup"}
+      ]
+    },
+    {
+      "id": "post-quantum-standards",
+      "kind": "current-state",
+      "topic": "NIST's post-quantum cryptography standards: which are final, what each one is for, and the timeline for moving away from RSA and elliptic curves",
+      "points": [
+        {"id": "three-final", "text": "NIST published its first three final post-quantum standards, FIPS 203, 204 and 205, in August 2024.", "source": "https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards", "anchor": "Released August 13, 2024"},
+        {"id": "ml-kem", "text": "FIPS 203 specifies ML-KEM, based on CRYSTALS-Kyber, for general encryption (key establishment).", "source": "https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards", "anchor": "based on the CRYSTALS-Kyber algorithm, which has been renamed ML-KEM"},
+        {"id": "ml-dsa", "text": "FIPS 204 specifies ML-DSA, based on CRYSTALS-Dilithium, as the primary standard for digital signatures.", "source": "https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards", "anchor": "intended as the primary standard for protecting digital signatures"},
+        {"id": "slh-dsa", "text": "FIPS 205 specifies the hash-based SLH-DSA as a backup in case ML-DSA proves vulnerable.", "source": "https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards", "anchor": "intended as a backup method in case ML-DSA proves vulnerable"},
+        {"id": "2035", "text": "NIST plans to deprecate and remove quantum-vulnerable algorithms from its standards by 2035, with high-risk systems moving earlier.", "source": "https://csrc.nist.gov/projects/post-quantum-cryptography", "anchor": "remove quantum-vulnerable algorithms from its standards by 2035"},
+        {"id": "next", "text": "Falcon and HQC are also selected, and their standardization is still under way.", "source": "https://csrc.nist.gov/projects/post-quantum-cryptography", "anchor": "HQC key encapsulation mechanism were selected for ongoing standardization"}
+      ]
+    },
+    {
+      "id": "csrf-defences",
+      "kind": "security",
+      "topic": "Protecting a web application against cross-site request forgery: tokens, SameSite cookies and Fetch Metadata headers",
+      "points": [
+        {"id": "synchronizer", "text": "Applications that keep state on the server should use the synchronizer token pattern.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "Stateful software should use the synchronizer token pattern"},
+        {"id": "signed-double-submit", "text": "Stateless applications can use a double-submit cookie, which should be signed and bound to the user's session.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "explicitly ties tokens to the user's authenticated session"},
+        {"id": "fetch-metadata", "text": "Servers can block cross-site state-changing requests by checking the Sec-Fetch-Site header.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "most importantly Sec-Fetch-Site"},
+        {"id": "samesite-depth", "text": "SameSite is defence in depth and does not replace a CSRF defence in most deployments.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "it does not replace a proper CSRF defense in most deployments"},
+        {"id": "no-get", "text": "State must not be changed by GET requests; SameSite=Lax does not stop those.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "Do not use GET requests for state changing operations"},
+        {"id": "xss", "text": "Cross-site scripting defeats every CSRF protection.", "source": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html", "anchor": "can defeat all CSRF mitigation techniques"}
+      ]
+    },
+    {
+      "id": "bloom-filters",
+      "kind": "concept",
+      "topic": "Bloom filters: how they work, how to choose their size, and where they fail",
+      "points": [
+        {"id": "no-false-negatives", "text": "A Bloom filter can report false positives but never false negatives.", "source": "https://en.wikipedia.org/wiki/Bloom_filter", "anchor": "False positive matches are possible, but false negatives are not"},
+        {"id": "no-removal", "text": "Elements cannot be removed from a plain Bloom filter; a counting Bloom filter allows it.", "source": "https://en.wikipedia.org/wiki/Bloom_filter", "anchor": "Elements can be added to the set, but not removed"},
+        {"id": "more-items", "text": "The more items are added, the higher the probability of false positives.", "source": "https://en.wikipedia.org/wiki/Bloom_filter", "anchor": "the more items added, the larger the probability of false positives"},
+        {"id": "bits", "text": "A 1% false positive rate needs fewer than 10 bits per element, whatever the size of the elements.", "source": "https://en.wikipedia.org/wiki/Bloom_filter", "anchor": "fewer than 10 bits per element are required for a 1% false positive probability"},
+        {"id": "hash-functions", "text": "The best number of hash functions follows from the size: k = (m / n) ln 2, for example 7 at a 1% error rate.", "source": "https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/", "anchor": "error rate requires 7 hash functions"},
+        {"id": "use", "text": "It saves costly lookups, because a negative answer is certain.", "source": "https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/", "anchor": "a negative answer will prevent more costly operations"}
+      ]
+    },
+    {
+      "id": "lecanemab",
+      "kind": "non-technical",
+      "topic": "Leqembi (lecanemab) for early Alzheimer's disease: what it does, who it is approved for and its known risks",
+      "points": [
+        {"id": "plaques", "text": "Leqembi is an antibody that reduces amyloid beta plaques in the brain.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "works by reducing amyloid plaques that form in the brain"},
+        {"id": "approval", "text": "The FDA turned its accelerated approval of January 2023 into a traditional approval in July 2023, after a confirmatory trial.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "to traditional approval following a determination that a confirmatory trial verified clinical benefit"},
+        {"id": "population", "text": "Treatment should start at the stage of mild cognitive impairment or mild dementia.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "initiated in patients with mild cognitive impairment or mild dementia stage"},
+        {"id": "trial", "text": "In the trial with 1,795 patients, decline over 18 months was smaller than with placebo.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "reduction of decline from baseline to 18 months"},
+        {"id": "aria", "text": "It can cause amyloid-related imaging abnormalities (ARIA): swelling or small bleeds in the brain, in rare cases serious or fatal.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "ARIA can also infrequently present with serious and life-threatening brain edema"},
+        {"id": "apoe", "text": "People with two copies of the ApoE e4 gene variant have a higher risk of ARIA, so testing should come before treatment.", "source": "https://www.fda.gov/news-events/press-announcements/fda-converts-novel-alzheimers-disease-treatment-traditional-approval", "anchor": "should be performed before starting treatment with Leqembi"}
+      ]
+    },
+    {
+      "id": "eu-common-charger",
+      "kind": "current-state",
+      "topic": "The EU common charger rules: which devices must use USB-C, since when, and what comes next",
+      "points": [
+        {"id": "since-2024", "text": "Phones, tablets, cameras, headphones and other handheld devices have had to comply since 28 December 2024.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "since 28 December 2024"},
+        {"id": "laptops", "text": "The rules apply to laptops since 28 April 2026.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "apply to laptops since 28 April 2026"},
+        {"id": "unbundling", "text": "Consumers can buy a new device without a charger.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "purchase a new electronic device without a new charger"},
+        {"id": "fast-charging", "text": "Fast charging is harmonised, so that a compatible charger charges at the same speed whatever its brand.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "ensures that charging speed is the same when using any compatible charger"},
+        {"id": "wireless", "text": "Wireless charging has no mandatory requirements yet; the Commission has asked for a standard.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "premature to set out mandatory requirements"},
+        {"id": "power-supplies", "text": "From 14 December 2028, ecodesign rules require external power supplies to have at least one USB-C port.", "source": "https://single-market-economy.ec.europa.eu/sectors/electrical-and-electronic-engineering-industries-eei/radio-equipment-directive-red/one-common-charging-solution-all_en", "anchor": "It will apply as of 14 December 2028"}
+      ]
+    },
+    {
+      "id": "antikythera",
+      "kind": "history",
+      "topic": "The Antikythera mechanism: what it could calculate, how it worked and how old it is",
+      "points": [
+        {"id": "analogue-computer", "text": "It is the oldest known example of an analogue computer.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "oldest known example of an analogue computer"},
+        {"id": "discovery", "text": "It was found in 1901 in a shipwreck off the Greek island of Antikythera.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "retrieved from a shipwreck off the coast of the Greek island Antikythera in 1901"},
+        {"id": "eclipses", "text": "It predicted eclipses with a dial for the Saros cycle of 223 lunar months.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "very close to 223 synodic months"},
+        {"id": "gears", "text": "Thirty bronze gears survive, and scans suggest that it had more.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "30 of which are still visible"},
+        {"id": "moon", "text": "It modelled the changing speed of the Moon with epicyclic gearing.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "earliest extant use of epicyclic gearing"},
+        {"id": "date", "text": "Its date is disputed: estimates run from about 205 BC to about 87 BC.", "source": "https://en.wikipedia.org/wiki/Antikythera_mechanism", "anchor": "variously dated to about 87 BC"}
+      ]
+    }
+  ]
+}

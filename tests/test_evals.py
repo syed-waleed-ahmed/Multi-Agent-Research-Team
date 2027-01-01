@@ -7,7 +7,7 @@ import json
 import pytest
 
 from evals import runner, scoring, summary
-from evals.topics import Point, Topic, find_missing_anchors, load_topics
+from evals.topics import TOPIC_SETS, Point, Topic, find_missing_anchors, load_topics
 from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError
 from research_team.pages import Page
@@ -27,13 +27,13 @@ TOPIC = Topic(
 
 
 # --------------------------------------------------------------------------- #
-# The test set
+# The topics
 # --------------------------------------------------------------------------- #
-def test_the_test_set_is_complete_and_every_point_has_a_source():
-    topics = load_topics()
+@pytest.mark.parametrize(("name", "count"), [("test", 12), ("dev", 8)])
+def test_every_set_is_complete_and_every_point_has_a_source(name, count):
+    topics = load_topics(TOPIC_SETS[name])
 
-    assert len(topics) == 12
-    assert len({topic.id for topic in topics}) == 12
+    assert len({topic.id for topic in topics}) == len(topics) == count
     for topic in topics:
         assert len(topic.points) >= 5, topic.id
         assert len({point.id for point in topic.points}) == len(topic.points)
@@ -43,8 +43,19 @@ def test_the_test_set_is_complete_and_every_point_has_a_source():
             assert 2 <= len(point.anchor.split()) <= 15, point.id
 
 
-def test_the_topics_do_not_give_their_own_points_away():
-    for topic in load_topics():
+def test_tuning_topics_and_test_topics_have_no_source_in_common():
+    """A prompt fitted to a test topic's page would make the scores worthless."""
+    test, dev = (load_topics(path) for path in TOPIC_SETS.values())
+
+    assert not {t.id for t in test} & {t.id for t in dev}
+    assert not {p.source for t in test for p in t.points} & {
+        p.source for t in dev for p in t.points
+    }
+
+
+@pytest.mark.parametrize("path", TOPIC_SETS.values(), ids=list(TOPIC_SETS))
+def test_the_topics_do_not_give_their_own_points_away(path):
+    for topic in load_topics(path):
         for point in topic.points:
             assert point.text.rstrip(".").lower() not in topic.topic.lower()
 
