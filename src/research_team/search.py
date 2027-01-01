@@ -107,12 +107,23 @@ def safe_url(value: Any) -> str | None:
     return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, parts.query, ""))
 
 
+# Parameters that only tell a site where a visitor came from.
+_TRACKING = re.compile(
+    r"(?:utm_\w+|gclid|fbclid|msclkid|mc_cid|mc_eid|igshid|srsltid)(?:=|$)", re.I
+)
+
+
 def normalize_url(url: str) -> str:
-    """Canonical form used to compare URLs (scheme/host case, trailing slash, www)."""
+    """Canonical form used to compare URLs.
+
+    Scheme, host case, ``www.``, a trailing slash and tracking parameters do not make
+    another page.
+    """
     parts = urlsplit(url.strip())
     host = (parts.hostname or "").lower().removeprefix("www.")
     path = parts.path.rstrip("/") or "/"
-    return f"{host}{path}" + (f"?{parts.query}" if parts.query else "")
+    query = "&".join(part for part in parts.query.split("&") if not _TRACKING.match(part))
+    return f"{host}{path}" + (f"?{query}" if query else "")
 
 
 # --------------------------------------------------------------------------- #
