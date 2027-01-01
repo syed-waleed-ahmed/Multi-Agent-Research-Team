@@ -188,6 +188,8 @@ def test_the_answer_comes_without_thoughts_and_with_its_usage():
         httpx.ConnectError("down"),
         httpx.Response(200, text="<html>gateway</html>"),
         httpx.Response(200, json={"choices": []}),
+        # Groq, when it cannot take the output of gpt-oss apart. The request itself is fine.
+        error(400, "Parsing failed. The model generated output that could not be parsed."),
         {"error": {"code": 502, "message": "the host failed"}},
         {"choices": [{"error": {"code": 503, "message": "busy"}, "finish_reason": "error"}]},
     ],

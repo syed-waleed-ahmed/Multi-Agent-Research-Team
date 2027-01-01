@@ -45,6 +45,9 @@ _BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
 }
 _INVALID_JSON = re.compile(r"json_validate_failed|does not match|validate[ _]json", re.I)
+#: Groq could not take the output of the model apart (seen with gpt-oss on 2027-01-02). It
+#: says so with a 400, but the request is fine and is answered the next time.
+_GARBLED_OUTPUT = re.compile(r"output_parse_failed|output that could not be parsed", re.I)
 _THINKING = re.compile(r"<think>.*?(?:</think>|\Z)", re.DOTALL)
 #: Groq books about this much output when it admits a request, whatever its token budget
 #: is (measured on 2027-01-01), and the rest once the answer is written.
@@ -92,7 +95,7 @@ def _failure(status: int, message: str, response: httpx.Response) -> RequestErro
         return RateLimitedError(text, response)
     if status in _REJECTED:
         return RejectedError(text, response)
-    if status in _INVALID:
+    if status in _INVALID and not _GARBLED_OUTPUT.search(message):
         return InvalidRequestError(text, response)
     return TransientError(text, response)
 
