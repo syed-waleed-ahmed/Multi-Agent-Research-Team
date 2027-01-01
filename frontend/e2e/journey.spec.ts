@@ -37,7 +37,7 @@ test("full journey: landing → live agents → report, sources, copy and downlo
 
   // Citation check flags the link that search never returned.
   const citation = page.getByTestId("citation-panel");
-  await expect(citation).toContainText("1 of 2 links in the report were found");
+  await expect(citation).toContainText("1 of 2 links in the report lead to pages that the web search returned");
   await expect(citation).toContainText("Not found in retrieved search results — verify before relying on them");
   await expect(citation.getByRole("link", { name: "https://unverified.example.net/page" })).toBeVisible();
 
