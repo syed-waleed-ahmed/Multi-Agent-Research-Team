@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { agentCard, expectAllAgents, startFromWorkspace } from "./helpers";
+import { agentCard, expectTeamFinished, startFromWorkspace } from "./helpers";
 
 /**
  * Documentation screenshots (`npm run screenshots`). They are taken against the
@@ -21,8 +21,8 @@ test("landing page (light)", async ({ page }) => {
 
 test("workspace with agents mid-run", async ({ page }) => {
   await startFromWorkspace(page, "How do vector databases power retrieval-augmented generation? [slow]");
-  await expect(agentCard(page, "Research Agent")).toHaveAttribute("data-status", "completed", { timeout: 20_000 });
-  await expect(agentCard(page, "Coding Agent")).toHaveAttribute("data-status", "running");
+  await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", "completed", { timeout: 20_000 });
+  await expect(agentCard(page, "Researcher")).toHaveAttribute("data-status", "running");
   await page.waitForTimeout(1200); // let the elapsed timer tick so the screenshot shows live timing
   await page.screenshot({ path: `${OUT}workspace-running.png` });
   await page.getByRole("button", { name: "Cancel run" }).click();
@@ -31,7 +31,7 @@ test("workspace with agents mid-run", async ({ page }) => {
 
 test("completed report", async ({ page }) => {
   await startFromWorkspace(page, "Retrieval-augmented generation with vector databases");
-  await expectAllAgents(page, "completed");
+  await expectTeamFinished(page);
   const results = page.getByRole("region", { name: "Results" });
   await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
   await results.evaluate((element) => element.scrollIntoView({ block: "start" }));

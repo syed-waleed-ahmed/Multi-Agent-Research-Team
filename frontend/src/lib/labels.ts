@@ -136,7 +136,7 @@ const JOB_ERROR_INFO: Record<string, { title: string; hint: string | null }> = {
   },
   provider_unavailable: {
     title: "AI provider unavailable",
-    hint: "The language-model provider rejected or could not serve the request. This is usually temporary.",
+    hint: null,
   },
   no_sources: {
     title: "No sources to work with",

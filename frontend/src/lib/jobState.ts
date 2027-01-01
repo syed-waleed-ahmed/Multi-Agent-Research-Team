@@ -283,10 +283,12 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
       const delay = num(data.delay_seconds);
       const attempt = num(data.attempt);
       const max = num(data.max_retries);
+      const limited = data.rate_limited === true;
       const parts = [
-        data.rate_limited === true ? "Rate limited by the provider" : null,
+        limited ? "Rate limited by the provider" : null,
         delay !== null ? `waiting ${delay}s` : null,
-        attempt !== null && max !== null ? `retry ${attempt} of ${max}` : null,
+        // Waits for a rate limit end with a time budget, not with a number of attempts.
+        attempt !== null && max !== null && !limited ? `retry ${attempt} of ${max}` : null,
       ].filter(Boolean);
       return {
         kind: "retry",

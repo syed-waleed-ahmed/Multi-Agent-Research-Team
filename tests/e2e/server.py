@@ -11,7 +11,7 @@ A marker in the topic selects what happens:
 * ``[code]``: the plan asks for a code example, so the Coder works too
 * ``[slow]``: every model request takes more than a second (lets tests cancel a running job)
 * ``[rate-limit]``: a short wait, then a used-up daily quota
-* ``[provider-down]``: the provider rejects every request
+* ``[provider-down]``: the provider answers every request with a server error
 
 Usage: ``python tests/e2e/server.py`` (env: ``E2E_PORT``, default 8765).
 """
@@ -89,7 +89,7 @@ class Models:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests += 1
         if "[provider-down]" in self.topic:
-            return httpx.Response(401, json={"error": {"message": "scripted outage"}})
+            return httpx.Response(503, json={"error": {"message": "scripted outage"}})
         if "[rate-limit]" in self.topic:
             wait = "1" if self.requests == 1 else "7200"
             return httpx.Response(
@@ -261,7 +261,9 @@ def main() -> None:
         result_cache_ttl_hours=0,
         ip_hash_salt="e2e",
     )
-    config = AppConfig(groq_api_key="e2e-not-a-real-key", serper_api_key="e2e-not-a-real-key")
+    config = AppConfig(
+        groq_api_key="e2e-not-a-real-key", serper_api_key="e2e-not-a-real-key", max_retries=1
+    )
     app = create_app(settings, config=config, runner=scripted_runner)
     uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("E2E_PORT", "8765")), log_level="warning")
 

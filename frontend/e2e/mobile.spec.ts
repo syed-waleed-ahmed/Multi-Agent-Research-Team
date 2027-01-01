@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectAllAgents, hasHorizontalOverflow, startFromWorkspace, uniqueTopic } from "./helpers";
+import { expectTeamFinished, hasHorizontalOverflow, startFromWorkspace, uniqueTopic } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
 
@@ -23,8 +23,12 @@ test("a full run and its report fit a 360px screen", async ({ page }) => {
   await startFromWorkspace(page, uniqueTopic("Mobile layout check for a long research topic name"));
   expect(await hasHorizontalOverflow(page)).toBe(false);
 
-  await expectAllAgents(page, "completed");
+  await expectTeamFinished(page);
   await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
+  expect(await hasHorizontalOverflow(page)).toBe(false);
+
+  await page.getByRole("tab", { name: /^Evidence/ }).click();
+  await expect(page.getByRole("tabpanel", { name: /^Evidence/ })).toContainText("First version");
   expect(await hasHorizontalOverflow(page)).toBe(false);
 
   await page.getByRole("tab", { name: /^Sources/ }).click();
