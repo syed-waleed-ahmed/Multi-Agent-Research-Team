@@ -12,12 +12,13 @@ from research_team.pages import Page
 from research_team.progress import RunControl
 from research_team.retrieval import (
     Lead,
+    Passage,
+    PassageIndex,
     Source,
     SourceKind,
     merge_rankings,
     read_leads,
     reading_order,
-    relevant_passages,
     search_all,
     site_of,
     source_kind,
@@ -293,6 +294,10 @@ def test_cancelling_a_run_stops_the_reading():
 
 
 # --- passages ----------------------------------------------------------------- #
+def select(question: str, *sources: Source, **options) -> list[Passage]:
+    return PassageIndex(sources).select(question, **options)
+
+
 def test_passages_answer_the_question_and_know_where_they_stand():
     page = source(
         *["The weather was pleasant and the meeting went on for hours."] * 12,
@@ -301,10 +306,8 @@ def test_passages_answer_the_question_and_know_where_they_stand():
         *["Lunch was served in the garden behind the main building."] * 12,
     )
 
-    passages = relevant_passages("What is the default ef_search value?", [page])
+    (found,) = select("What is the default ef_search value?", page)
 
-    assert len(passages) == 1
-    found = passages[0]
     assert "The default value of ef_search is 40." in found.sentences
     assert page.sentences[found.start : found.start + len(found.sentences)] == found.sentences
 
@@ -313,15 +316,21 @@ def test_a_weak_match_is_left_out_next_to_a_strong_one():
     strong = source("The IVFFlat index needs training data before lists are built.")
     weak = source("An index of all our blog posts.", url="https://b.example/")
 
-    passages = relevant_passages("When does an IVFFlat index need training data?", [strong, weak])
+    passages = select("When does an IVFFlat index need training data?", strong, weak)
 
     assert [found.source for found in passages] == [strong]
 
 
-def test_singular_and_plural_match():
-    page = source("Build indexes after loading the rows.")
-
-    assert relevant_passages("index row", [page])
+@pytest.mark.parametrize(
+    ("question", "text"),
+    [
+        ("index row", "Build indexes after loading the rows."),
+        ("concurrent reads", "Concurrency is high because readers never wait."),
+        ("how queries are cached", "The cache keeps the last query."),
+    ],
+)
+def test_other_forms_of_a_word_match(question, text):
+    assert select(question, source(text))
 
 
 def test_the_budget_holds_and_one_page_does_not_take_all_of_it():
@@ -329,20 +338,63 @@ def test_the_budget_holds_and_one_page_does_not_take_all_of_it():
         sentences = [f"Vector index recall figure {name}{n} was measured again." for n in range(80)]
         return source(*sentences, url=f"https://{name}.example/")
 
-    passages = relevant_passages("vector index recall", [page("a"), page("b")], max_chars=3_000)
+    passages = select("vector index recall", page("a"), page("b"), max_chars=3_000)
 
-    size = sum(len(" ".join(found.sentences)) for found in passages)
-    assert size <= 3_000
+    assert sum(len(" ".join(found.sentences)) for found in passages) <= 3_000
     assert {found.source.url for found in passages} == {"https://a.example/", "https://b.example/"}
 
 
 def test_neighbouring_passages_are_joined():
     sentences = [f"Vector index recall figure {n} was measured again here." for n in range(30)]
 
-    passages = relevant_passages("vector index recall", [source(*sentences)], max_chars=1_500)
-
-    assert len(passages) == 1
+    assert len(select("vector index recall", source(*sentences), max_chars=1_500)) == 1
 
 
 def test_nothing_is_selected_when_no_page_mentions_the_question():
-    assert relevant_passages("quantum chromodynamics", [source("Lunch was served.")]) == []
+    assert select("quantum chromodynamics", source("Lunch was served.")) == []
+    assert select("anything") == []
+
+
+def test_the_next_question_gets_other_passages():
+    sentences = [f"Vector index recall figure {n} was measured again here." for n in range(60)]
+    index = PassageIndex([source(*sentences)])
+
+    first = index.select("vector index recall", max_chars=1_500)
+    second = index.select("vector index recall", max_chars=1_500)
+
+    shown = [{line for found in part for line in found.sentences} for part in (first, second)]
+    assert all(shown)
+    assert not shown[0] & shown[1]
+    assert index.select("vector index recall", max_chars=1_500, again=True) == first
+
+
+def test_a_table_of_contents_ranks_below_the_text_it_lists():
+    contents = ["WAL concurrency", "WAL limits", "WAL checkpoint", "WAL limits and concurrency"] * 8
+    text = "The limits of WAL concurrency are one writer at a time and no network drives at all."
+    page = source(*contents, text)
+
+    found = select("WAL concurrency limits", page, max_chars=700)
+
+    assert text in found[0].sentences
+
+
+def test_the_page_a_search_engine_ranks_first_wins_between_equals():
+    pages = [
+        source(
+            "A checkpoint runs after one thousand pages were written.", url=f"https://{n}.example/"
+        )
+        for n in "abc"
+    ]
+
+    passages = PassageIndex(pages).select(
+        "When does a checkpoint run?", ranking=["https://c.example/"], max_chars=100
+    )
+
+    assert [found.source.url for found in passages] == ["https://c.example/"]
+
+
+def test_pages_of_a_second_round_are_searched_too():
+    index = PassageIndex([source("Lunch was served.")])
+    index.add([source("A checkpoint runs after one thousand pages.", url="https://b.example/")])
+
+    assert index.select("When does a checkpoint run?")[0].source.url == "https://b.example/"

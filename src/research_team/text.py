@@ -10,6 +10,8 @@ _SENTENCE_GAP = re.compile(
 )
 ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|vs|etc|cf|approx|no|fig|dr|mr|ms|inc|u\.s)\.\W*$", re.I)
 
+_LIST_NUMBER = re.compile(r"\(?\d{1,3}[.)]")
+
 # Chinese and Japanese put no spaces between words, so each of their characters is a word.
 _CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
 # A superscript is a footnote mark, not a part of the word before it.
@@ -32,7 +34,8 @@ def sentences(text: str) -> list[str]:
     start = 0
     for gap in _SENTENCE_GAP.finditer(text):
         end, following = gap.span(1) if gap.group(1) else gap.span(2)
-        if not ABBREVIATION.search(text[start:end]):
-            parts.append(text[start:end])
+        part = text[start:end]
+        if not ABBREVIATION.search(part) and not _LIST_NUMBER.fullmatch(part.strip()):
+            parts.append(part)
             start = following
     return [part for part in [*parts, text[start:]] if part.strip()]

@@ -226,6 +226,7 @@ class _TextExtractor(HTMLParser):
         self.parts: list[str] = []
         self._skipping: str | None = None
         self._depth = 0
+        self._code = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self._skipping == "p" and tag in _BLOCKS:
@@ -235,6 +236,7 @@ class _TextExtractor(HTMLParser):
         elif tag in _SKIPPED or (tag not in _VOID and _is_hidden(tag, attrs)):
             self._skipping, self._depth = tag, 1
         elif tag in _BLOCKS:
+            self._code += tag == "pre"
             self.parts.append("\n")
         elif tag in {"td", "th"}:
             self.parts.append(" ")
@@ -245,11 +247,13 @@ class _TextExtractor(HTMLParser):
             if self._depth <= 0:
                 self._skipping = None
         elif tag in _BLOCKS:
+            self._code = max(0, self._code - (tag == "pre"))
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         if not self._skipping:
-            self.parts.append(data)
+            # Outside code, a line break in the source is a space to the reader.
+            self.parts.append(data if self._code else re.sub(r"\s+", " ", data))
 
 
 def _tidy(text: str) -> str:

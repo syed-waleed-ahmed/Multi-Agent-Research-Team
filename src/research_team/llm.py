@@ -29,7 +29,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .config import AppConfig
-from .exceptions import ResearchTeamError, WorkflowError
+from .exceptions import ResearchTeamError, UnusableAnswerError, WorkflowError
 from .logging_config import get_logger
 from .progress import EventType, ProgressEvent, RunControl, emit
 from .providers import CallGuard, ProviderSpec, is_reasoning_model, request_timeout
@@ -312,7 +312,9 @@ class ChatClient:
                 log.warning("%s answered %s in a wrong shape: %s", self.spec.model, purpose, exc)
             note = f"Your last answer could not be used: {problem}. Answer with the JSON only."
             conversation = [*messages, {"role": "user", "content": note}]
-        raise WorkflowError(f"{self.spec.model} gave no valid answer for {purpose}: {problem}")
+        raise UnusableAnswerError(
+            f"{self.spec.model} gave no valid answer for {purpose}: {problem}"
+        )
 
     # -- internals ---------------------------------------------------------
     def _ask_once(

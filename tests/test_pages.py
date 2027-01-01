@@ -276,3 +276,20 @@ def test_a_page_that_arrives_too_slowly_is_given_up():
 
     assert pages.read("https://slow.example.org/").error == "took too long"
     assert now[0] <= 22
+
+
+def test_a_line_break_in_the_source_is_only_a_space():
+    """Many sites wrap their HTML source in the middle of a sentence."""
+    source = (
+        "<p>Readers do not block\nwriters and a writer\n  does not block readers.</p>\n<p>Next.</p>"
+    )
+
+    assert html_to_text(source) == (
+        "Readers do not block writers and a writer does not block readers.\nNext."
+    )
+
+
+def test_lines_of_code_stay_lines():
+    source = "<p>Run\nthis:</p><pre><code>a = 1\nb = <b>2</b>\n</code></pre><p>Then\nstop.</p>"
+
+    assert html_to_text(source) == "Run this:\na = 1\nb = 2\nThen stop."

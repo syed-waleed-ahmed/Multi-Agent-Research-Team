@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from itertools import zip_longest
 from time import monotonic
@@ -383,102 +383,162 @@ def read_leads(
 # --------------------------------------------------------------------------- #
 _PASSAGE_CHARS = 600
 # Passages with less than this share of the best score are noise next to it.
-_RELATIVE_THRESHOLD = 0.5
+_RELATIVE_THRESHOLD = 0.35
 _K1, _B = 1.2, 0.75  # the usual values of BM25
+# Shorter lines are mostly menus, tables of contents and captions.
+_PROSE_LINE_CHARS = 40
 _QUESTION_WORDS = frozenset(
     "about any between compared did do does during how if much many no should so such than what "
     "where who whom whose why would could been being but they them we our us i".split()
 )
+_SUFFIXES = (
+    *("ations", "ation", "encies", "ency", "ances", "ance", "ences", "ence", "ments", "ment"),
+    *("ings", "ing", "ers", "er", "ed", "ent", "ant", "ly", "ies", "es", "s", "e", "y"),
+)
 
 
 def _term(word: str) -> str:
-    """A word without its plural ending, so that ``index`` finds ``indexes``."""
+    """A word without its ending, so that ``concurrent`` finds ``concurrency``."""
     if len(word) <= 3 or not word.isalpha():
         return word
-    if word.endswith("ies"):
-        return word[:-3] + "y"
-    if word.endswith("s") and not word.endswith(("ss", "us", "is")):
-        word = word[:-1]
-    return word.removesuffix("e")
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[: -len(suffix)]
+    return word.removesuffix("s")
 
 
 def _terms(text: str) -> list[str]:
     return [_term(word) for word in words(text) if word not in STOPWORDS | _QUESTION_WORDS]
 
 
-@dataclass
+@dataclass(eq=False)
 class _Window:
-    source: int
+    source: Source
     start: int
     sentences: tuple[str, ...]
-    terms: Counter[str] = field(default_factory=Counter)
-    score: float = 0.0
+    terms: Counter[str]
+    #: What its place on the page and its form say for it, before any question is asked.
+    weight: float = 1.0
 
     @property
     def size(self) -> int:
         return sum(len(sentence) + 1 for sentence in self.sentences)
 
 
-def _windows(index: int, source: Source) -> list[_Window]:
+def _windows(source: Source) -> list[_Window]:
     """The source cut into passages that end where a sentence ends."""
-    windows: list[_Window] = []
-    start = size = 0
+    cuts = [0]
+    size = 0
     for position, sentence in enumerate(source.sentences):
         if size and size + len(sentence) > _PASSAGE_CHARS:
-            windows.append(_Window(index, start, source.sentences[start:position]))
-            start, size = position, 0
+            cuts.append(position)
+            size = 0
         size += len(sentence) + 1
-    if start < len(source.sentences):
-        windows.append(_Window(index, start, source.sentences[start:]))
+    windows: list[_Window] = []
+    prose_before = 0
+    for start, end in zip(cuts, [*cuts[1:], len(source.sentences)], strict=True):
+        part = source.sentences[start:end]
+        long = sum(len(line) for line in part if len(line) >= _PROSE_LINE_CHARS)
+        prose = long / max(sum(map(len, part)), 1)
+        weight = 0.5 + 0.5 * prose
+        if prose > 0.6:
+            # A page says first what matters most.
+            weight *= 1 + 1 / (1 + prose_before)
+            prose_before += 1
+        windows.append(_Window(source, start, part, Counter(_terms(" ".join(part))), weight))
     return windows
 
 
-def relevant_passages(
-    question: str, sources: Sequence[Source], *, max_chars: int = 6_000
-) -> list[Passage]:
-    """The parts of the sources that match the question best, in the order of the sources."""
-    windows = [window for index, source in enumerate(sources) for window in _windows(index, source)]
-    for window in windows:
-        window.terms = Counter(_terms(" ".join(window.sentences)))
-    wanted = set(_terms(question))
-    spread = Counter(term for window in windows for term in wanted & window.terms.keys())
-    weights = {
-        term: math.log(1 + (len(windows) - count + 0.5) / (count + 0.5))
-        for term, count in spread.items()
-    }
-    average = sum(window.terms.total() for window in windows) / max(len(windows), 1)
-    for window in windows:
-        length = 1 - _B + _B * window.terms.total() / max(average, 1)
-        window.score = sum(
-            weight * window.terms[term] * (_K1 + 1) / (window.terms[term] + _K1 * length)
-            for term, weight in weights.items()
+class PassageIndex:
+    """The pages of a run, searched by one question after the other.
+
+    BM25 over passages of about a hundred words. A passage that was handed out is not
+    handed out again: the questions of a run share their main terms, and without this
+    they would all get the same introductions.
+    """
+
+    def __init__(self, sources: Iterable[Source] = ()) -> None:
+        self.sources: list[Source] = []
+        self._windows: list[_Window] = []
+        self._used: set[int] = set()
+        self.add(sources)
+
+    def add(self, sources: Iterable[Source]) -> None:
+        for source in sources:
+            self.sources.append(source)
+            self._windows += _windows(source)
+
+    def select(
+        self,
+        question: str,
+        *,
+        ranking: Sequence[str] = (),
+        max_chars: int = 8_000,
+        again: bool = False,
+    ) -> list[Passage]:
+        """The unused passages that answer ``question`` best, in the order of the pages.
+
+        ``ranking`` holds the addresses a search engine returned for the question, best
+        first. Its judgement counts too: it knows which page is the original source.
+        With ``again``, passages that were handed out before count as well.
+        """
+        windows = [window for window in self._windows if again or id(window) not in self._used]
+        scores = self._scores(set(_terms(question)), windows, ranking)
+        best = max(scores.values(), default=0.0)
+        if best <= 0:
+            return []
+        ranked = sorted(
+            (window for window in windows if scores[id(window)] >= _RELATIVE_THRESHOLD * best),
+            key=lambda window: -scores[id(window)],
         )
-    best = max((window.score for window in windows), default=0.0)
-    if best <= 0:
-        return []
-    ranked = sorted(
-        (window for window in windows if window.score >= _RELATIVE_THRESHOLD * best),
-        key=lambda window: -window.score,
-    )
-    # First no source gets more than half of the room; what is left is then filled up.
-    chosen: list[_Window] = []
-    used: Counter[int] = Counter()
-    for share in (max_chars // 2, max_chars):
-        for window in ranked:
-            fits = used.total() + window.size <= max_chars
-            if window not in chosen and fits and used[window.source] + window.size <= share:
-                chosen.append(window)
-                used[window.source] += window.size
-    return _join(sorted(chosen, key=lambda window: (window.source, window.start)), sources)
+        # First no page gets more than half of the room; what is left is then filled up.
+        chosen: dict[int, _Window] = {}
+        room: Counter[str] = Counter()
+        for share in (max_chars // 2, max_chars):
+            for window in ranked:
+                url, size = window.source.url, window.size
+                if (
+                    id(window) not in chosen
+                    and room.total() + size <= max_chars
+                    and room[url] + size <= share
+                ):
+                    chosen[id(window)] = window
+                    room[url] += size
+        order = {id(window): position for position, window in enumerate(self._windows)}
+        self._used |= chosen.keys()
+        return _join(sorted(chosen.values(), key=lambda window: order[id(window)]))
+
+    def _scores(
+        self, wanted: set[str], windows: Sequence[_Window], ranking: Sequence[str]
+    ) -> dict[int, float]:
+        spread = Counter(term for w in self._windows for term in wanted & w.terms.keys())
+        count = len(self._windows)
+        rarity = {t: math.log(1 + (count - n + 0.5) / (n + 0.5)) for t, n in spread.items()}
+        average = sum(w.terms.total() for w in self._windows) / max(count, 1)
+        ranks = {normalize_url(url): rank for rank, url in reversed(list(enumerate(ranking)))}
+        scores: dict[int, float] = {}
+        for window in windows:
+            length = 1 - _B + _B * window.terms.total() / max(average, 1)
+            score = sum(
+                value * window.terms[term] * (_K1 + 1) / (window.terms[term] + _K1 * length)
+                for term, value in rarity.items()
+            )
+            rank = ranks.get(normalize_url(window.source.url))
+            trust = 1.0 if rank is None else 1 + 1 / (1 + rank)
+            scores[id(window)] = score * window.weight * trust
+        return scores
 
 
-def _join(windows: Iterable[_Window], sources: Sequence[Source]) -> list[Passage]:
+def _join(windows: Iterable[_Window]) -> list[Passage]:
     passages: list[Passage] = []
     for window in windows:
-        source = sources[window.source]
         last = passages[-1] if passages else None
-        if last and last.source is source and last.start + len(last.sentences) == window.start:
-            passages[-1] = Passage(source, last.start, last.sentences + window.sentences)
+        if (
+            last
+            and last.source is window.source
+            and last.start + len(last.sentences) == window.start
+        ):
+            passages[-1] = Passage(last.source, last.start, last.sentences + window.sentences)
         else:
-            passages.append(Passage(source, window.start, window.sentences))
+            passages.append(Passage(window.source, window.start, window.sentences))
     return passages

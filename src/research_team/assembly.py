@@ -1,0 +1,224 @@
+"""The finished report: links, references, methodology and the evidence behind it.
+
+Nothing here comes from a model. Citations are written from the cards a statement cites,
+so a link can only lead to a page that was read, and it opens that page at the quoted
+sentence (a text fragment, https://wicg.github.io/scroll-to-text-fragment/).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+from urllib.parse import quote, urldefrag
+
+from .evidence import Quote
+from .pipeline import Research
+from .report import source_title
+from .retrieval import SourceKind
+from .search import SearchResult, normalize_url
+from .verification import Outcome
+
+#: Words of a quote that start and end its text fragment.
+_FRAGMENT_WORDS = 5
+#: Mark of a statement for which the Fact-checker gave no verdict.
+NOT_CHECKED = "*(not checked)*"
+
+_KIND_NAMES = {
+    SourceKind.PAPER: "research paper",
+    SourceKind.GOVERNMENT: "public authority",
+    SourceKind.DOCUMENTATION: "documentation",
+    SourceKind.CODE: "source code",
+    SourceKind.REFERENCE: "reference work",
+    SourceKind.NEWS: "news",
+    SourceKind.BLOG: "blog",
+    SourceKind.FORUM: "forum",
+}
+
+
+def _encode(words: Sequence[str]) -> str:
+    # A dash, a comma and an ampersand have a meaning in a text directive.
+    return quote(" ".join(words), safe="").replace("-", "%2D")
+
+
+def quote_link(url: str, quotes: Sequence[Quote]) -> str:
+    """The address of a page that makes a browser scroll to the quotes and mark them."""
+    directives = []
+    for cited in quotes:
+        words = cited.text.split()
+        if len(words) <= 2 * _FRAGMENT_WORDS:
+            directives.append(f"text={_encode(words)}")
+        else:
+            start, end = words[:_FRAGMENT_WORDS], words[-_FRAGMENT_WORDS:]
+            directives.append(f"text={_encode(start)},{_encode(end)}")
+    return f"{urldefrag(url).url}#:~:{'&'.join(dict.fromkeys(directives))}"
+
+
+class Bibliography:
+    """Gives every cited source a number, in the order the report cites them."""
+
+    def __init__(self) -> None:
+        self.sources: list[SearchResult] = []
+        self._numbers: dict[str, int] = {}
+
+    def number(self, source: SearchResult) -> int:
+        key = normalize_url(source.url)
+        if key not in self._numbers:
+            self.sources.append(source)
+            self._numbers[key] = len(self.sources)
+        return self._numbers[key]
+
+    def cite(self, quotes: Sequence[Quote]) -> str:
+        """One link for each page, in Markdown."""
+        pages: dict[int, list[Quote]] = {}
+        for cited in quotes:
+            pages.setdefault(self.number(cited.source.result), []).append(cited)
+        return " ".join(
+            f"[[{number}]]({quote_link(own[0].source.url, own)})" for number, own in pages.items()
+        )
+
+    def references(self, kinds: dict[str, SourceKind]) -> str:
+        """The reference list, or nothing for a report without citations."""
+        if not self.sources:
+            return ""
+        lines = ["## References", ""]
+        for number, source in enumerate(self.sources, start=1):
+            kind = _KIND_NAMES.get(kinds.get(normalize_url(source.url), SourceKind.WEB))
+            details = ", ".join(filter(None, (kind, source.published)))
+            suffix = f" ({details})" if details else ""
+            lines.append(f"- [[{number}]]({source.url}) {source_title(source)}{suffix}")
+        return "\n".join(lines)
+
+
+def write_evidence(research: Research) -> str:
+    """The Researcher's findings as Markdown: question, statement, and the quoted words."""
+    parts = []
+    for position, question in enumerate(research.plan.questions):
+        lines = [f"### {question.text}", ""]
+        for card in research.cards:
+            if card.question != position:
+                continue
+            lines.append(f"- {card.statement}")
+            for cited in card.quotes:
+                link = quote_link(cited.source.url, [cited])
+                lines.append(
+                    f"  > {cited.text}\n  > ([{source_title(cited.source.result)}]({link}))"
+                )
+        gap = research.gaps.get(position)
+        if gap:
+            lines.append(f"- Not found: {gap}")
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, Any]:
+    """Plan, pages, findings and checked statements, for whoever shows or checks them."""
+    numbers = {
+        normalize_url(source.url): number
+        for number, source in enumerate(bibliography.sources, start=1)
+    }
+    sources = [
+        {
+            "number": numbers.get(normalize_url(source.url)),
+            "url": source.url,
+            "title": source.title,
+            "kind": source.kind.value,
+            "published": source.result.published,
+            "problem": "",
+        }
+        for source in research.sources
+    ]
+    sources += [
+        {
+            "number": None,
+            "url": result.url,
+            "title": result.title,
+            "kind": None,
+            "published": result.published,
+            "problem": problem,
+        }
+        for result, problem in research.unread
+    ]
+    cards = research.verification.cards or {card.number: card for card in research.cards}
+    return {
+        "questions": [
+            {"text": question.text, "query": question.query, "gap": research.gaps.get(position, "")}
+            for position, question in enumerate(research.plan.questions)
+        ],
+        "sources": sources,
+        "findings": [
+            {
+                "id": card.number,
+                "question": card.question if card.question >= 0 else None,
+                "statement": card.statement,
+                "quotes": [
+                    {
+                        "url": cited.source.url,
+                        "text": cited.text,
+                        "link": quote_link(cited.source.url, [cited]),
+                    }
+                    for cited in card.quotes
+                ],
+            }
+            for card in cards.values()
+        ],
+        "statements": [
+            {
+                "text": statement.text,
+                "section": statement.section,
+                "outcome": statement.outcome.value,
+                "findings": list(statement.cards),
+                "before": statement.before,
+                "problem": statement.problem,
+            }
+            for statement in research.verification.statements
+        ],
+    }
+
+
+def write_methodology(
+    research: Research,
+    *,
+    models: Sequence[str],
+    search_provider: str,
+    stage_durations: dict[str, float],
+    code_checked: bool | None = None,
+) -> str:
+    """How the report came about, from what the engine recorded."""
+    verification = research.verification
+    count = verification.count
+    checked = len(verification.statements) - count(Outcome.UNCHECKED)
+    tried = len(research.sources) + len(research.unread)
+    lines = [
+        "## How this report was made",
+        "",
+        "AI agents planned the questions, picked sentences from web pages and wrote the report "
+        "from these sentences. Another agent then compared every statement with the sentences it "
+        "cites.",
+        "",
+        f"- **Models:** {', '.join(f'`{model}`' for model in models)}",
+        f"- **Web searches:** {len(research.queries)} with {search_provider}",
+        f"- **Pages:** {len(research.sources)} of {tried} could be read",
+        f"- **Findings:** {len(research.cards)}, each with the sentences it was taken from",
+        f"- **Check:** {checked} statements compared with their sources: "
+        f"{count(Outcome.SUPPORTED)} supported, {count(Outcome.CORRECTED)} corrected, "
+        f"{count(Outcome.REMOVED)} removed",
+    ]
+    if count(Outcome.UNCHECKED):
+        lines.append(
+            f"- **Not checked:** {count(Outcome.UNCHECKED)} statements, marked in the report"
+        )
+    if code_checked is not None:
+        result = "passed a syntax check" if code_checked else "is not Python and was not checked"
+        lines.append(f"- **Code example:** {result}; it was not run")
+    if stage_durations:
+        timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
+        lines.append(f"- **Time:** {timing}")
+    lines += ["", "**Questions and searches**", ""]
+    lines += [f"{i}. {q.text} (`{q.query}`)" for i, q in enumerate(research.plan.questions, 1)]
+    lines += [
+        "",
+        "> **Limitations.** The check compares a statement with the page it cites. It does not "
+        "show that the page is right, up to date or complete. The report is AI-generated: open "
+        "the links before you rely on an important statement.",
+    ]
+    return "\n".join(lines)

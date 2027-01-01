@@ -31,6 +31,9 @@ class Stage(str, Enum):
     RESEARCH = "research"
     CODING = "coding"
     SYNTHESIS = "synthesis"
+    PLANNING = "planning"
+    WRITING = "writing"
+    CHECKING = "checking"
 
     @property
     def agent_name(self) -> str:
@@ -41,6 +44,9 @@ _AGENT_NAMES = {
     Stage.RESEARCH: "Research Agent",
     Stage.CODING: "Coding Agent",
     Stage.SYNTHESIS: "Manager Agent",
+    Stage.PLANNING: "Planner",
+    Stage.WRITING: "Writer",
+    Stage.CHECKING: "Fact-checker",
 }
 
 #: Execution order of the pipeline.
@@ -56,6 +62,7 @@ class EventType(str, Enum):
     STAGE_FAILED = "stage_failed"
     LLM_CALL = "llm_call"
     SEARCH = "search"
+    PAGE_READ = "page_read"
     RETRY = "retry"
     #: The engine waits for tokens of the current minute before it sends a request.
     QUOTA_WAIT = "quota_wait"

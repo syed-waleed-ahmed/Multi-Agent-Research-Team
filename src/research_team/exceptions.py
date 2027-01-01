@@ -65,6 +65,15 @@ class ProviderUnavailableError(WorkflowError):
     public_message = "The AI provider is temporarily unavailable. Please try again later."
 
 
+class UnusableAnswerError(WorkflowError):
+    """Raised when a model's answer does not have the wanted shape, twice in a row.
+
+    Unlike the other failures it concerns one request, so a run can often go on without it.
+    """
+
+    public_message = "The AI model gave an answer that could not be used. Please try again."
+
+
 class NoSourcesError(WorkflowError):
     """Raised when the research stage ends without a single web source.
 

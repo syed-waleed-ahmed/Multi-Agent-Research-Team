@@ -16,6 +16,8 @@ from research_team.text import sentences, words
         ("Use a cache, e.g. Redis. It helps.", ["Use a cache, e.g. Redis.", "It helps."]),
         ("Version 3.13 is out. 3.14 follows.", ["Version 3.13 is out.", "3.14 follows."]),
         ("No end mark", ["No end mark"]),
+        ("3. Use it. 4. Stop it.", ["3. Use it.", "4. Stop it."]),
+        ("It has 3. Then it stops.", ["It has 3.", "Then it stops."]),
         ("値は40です。次は60です。", ["値は40です。", "次は60です。"]),
         ("「はい。」と言った。", ["「はい。」", "と言った。"]),
         ("", []),
