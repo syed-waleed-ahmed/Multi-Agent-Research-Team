@@ -57,6 +57,8 @@ class EventType(str, Enum):
     LLM_CALL = "llm_call"
     SEARCH = "search"
     RETRY = "retry"
+    #: The engine waits for tokens of the current minute before it sends a request.
+    QUOTA_WAIT = "quota_wait"
     PROVIDER_FALLBACK = "provider_fallback"
     RUN_COMPLETED = "run_completed"
 
