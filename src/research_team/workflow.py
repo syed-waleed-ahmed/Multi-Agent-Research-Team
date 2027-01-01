@@ -19,6 +19,7 @@ from .assembly import (
     write_evidence,
     write_example,
     write_methodology,
+    write_open_questions,
 )
 from .config import AppConfig, get_config
 from .logging_config import get_logger
@@ -213,7 +214,8 @@ def _result(
     example = write_example(research, bibliography) if research.example else ""
     body, truncated = enforce_max_length(insert_example(body, example), max_report_chars)
     kinds = {normalize_url(source.url): source.kind for source in research.sources}
-    report = "\n\n".join(filter(None, (body.rstrip(), bibliography.references(kinds))))
+    parts = (body.rstrip(), write_open_questions(research), bibliography.references(kinds))
+    report = "\n\n".join(filter(None, parts))
 
     sources = source_list(research, bibliography)
     methodology = write_methodology(

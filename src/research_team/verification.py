@@ -10,7 +10,6 @@ unchecked because no check was possible.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
@@ -32,8 +31,6 @@ REPAIR_BATCH = 6
 MAX_CHECKED = 80
 MAX_CORRECTED = 18
 _REPAIR_CHARS = 1_500
-# What is not known has no source. Statements in such a section may stand without one.
-_OPEN_SECTION = re.compile(r"limit|open question|unknown|uncertain|gap", re.I)
 
 Check = Callable[[Sequence[CheckItem]], "list[CheckResult | None]"]
 Correct = Callable[[Sequence[RepairItem]], "list[Correction | None]"]
@@ -99,8 +96,7 @@ def verify_draft(
         cited = tuple(number for number in statement.cards if number in known)
         if cited != statement.cards:
             statement.cite(cited)
-        if cited or not _OPEN_SECTION.search(statement.section):
-            cases.append(_Case(statement, statement.text))
+        cases.append(_Case(statement, statement.text))
 
     cited_cases = [case for case in cases if case.statement.cards][:MAX_CHECKED]
     for case, result in zip(cited_cases, _check(cited_cases, known, check), strict=True):

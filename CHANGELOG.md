@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A search that fails because of a lost connection or an error of the provider is sent once more.
+- The title of a page can no longer put a link of its own into a report.
 - `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
   frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
 - `--check-claims` no longer sends the request for one site over the connection of another site at the same address,

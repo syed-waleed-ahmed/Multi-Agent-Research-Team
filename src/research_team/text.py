@@ -42,6 +42,47 @@ def sentences(text: str) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
+# Links that nobody checked
+# --------------------------------------------------------------------------- #
+_CODE_SPAN = re.compile(r"(`+[^`]*`+)")
+_LINK_TARGET = r"\(\s*<?(?:[^()\s]|\([^()\s]*\))*>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+_LINK = re.compile(rf"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]{_LINK_TARGET}")
+# What a Markdown reader turns into a link or an element by itself. Punctuation at the end
+# belongs to the sentence.
+_LIVE_TEXT = re.compile(
+    r"<(?:https?://[^\s<>]+)>"
+    r"|</?[A-Za-z!][^<>\n]*>"
+    r"|(?:\bhttps?://|\bwww\.)(?:[^\s<>()\x00-\x1f]|\([^\s()]*\))*"
+    r"(?:[^\s<>()\x00-\x1f.,;:!?'\"*_\]}]|\([^\s()]*\))"
+    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    re.I,
+)
+
+
+def without_links(text: str) -> str:
+    """A line of Markdown in which nothing can be clicked or loaded.
+
+    The words of a link stay and its target goes. An address or an HTML tag that is part of
+    the text becomes code, so a reader sees it as it is. Models repeat such things from web
+    pages; the links of a report are written by code, to pages that were read.
+    """
+    parts = _CODE_SPAN.split(text)
+    for position in range(0, len(parts), 2):  # what stands in backticks is plain already
+        part = parts[position]
+        while _LINK.search(part):  # an image can be the text of a link
+            part = _LINK.sub(r"\1", part)
+        parts[position] = _LIVE_TEXT.sub(lambda match: f"`{match.group().strip('`')}`", part)
+    return "".join(parts)
+
+
+def as_plain_markdown(text: str) -> str:
+    """Third-party text, such as a page title, that Markdown shows as it is."""
+    parts = _CODE_SPAN.split(without_links(text))
+    parts[::2] = [re.sub(r"([\\`*_\[\]<])", r"\\\1", part) for part in parts[::2]]
+    return "".join(parts)
+
+
+# --------------------------------------------------------------------------- #
 # Text from users
 # --------------------------------------------------------------------------- #
 # The tags that delimit the data in the prompts, and the roles of a chat. Any other

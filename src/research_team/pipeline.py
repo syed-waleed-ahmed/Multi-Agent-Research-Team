@@ -295,7 +295,6 @@ class ResearchRun:
                 self.topic,
                 self.research.cards,
                 self.research.plan.questions,
-                gaps=list(self.research.gaps.values()),
                 instructions=self.instructions,
                 style=self.style,
             ),
@@ -316,6 +315,11 @@ class ResearchRun:
         for statement in research.verification.statements:
             key = statement.outcome.value
             counts[key] = int(str(counts.get(key, 0))) + 1
+        if not research.draft.statements:
+            raise NoSourcesError(
+                public_message="None of the statements in the first version could be confirmed "
+                "on the pages, so there is no report. Try again, or word the topic differently."
+            )
         return counts
 
     # A statement without a verdict is marked, and one without a correction is removed. Both

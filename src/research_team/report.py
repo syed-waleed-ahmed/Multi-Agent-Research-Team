@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .search import SearchResult, normalize_url, safe_url
+from .text import as_plain_markdown
 
 # Parentheses belong to an address in pairs: https://en.wikipedia.org/wiki/Raft_(algorithm).
 LINK_TARGET = r"https?://(?:[^()\s]|\([^()\s]*\))+"
@@ -232,7 +233,7 @@ def build_methodology(
 
 def source_title(source: SearchResult) -> str:
     """The title of a source as plain Markdown text; it is untrusted third-party text."""
-    return re.sub(r"([\\`*_\[\]<])", r"\\\1", source.title) or source.url
+    return as_plain_markdown(source.title) or source.url
 
 
 def build_sources_section(sources: Sequence[SearchResult]) -> str:
