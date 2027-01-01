@@ -6,7 +6,7 @@ import pytest
 
 from research_team.config import (
     DEFAULT_GROQ_MODEL,
-    DEFAULT_MAX_TOKENS,
+    DEFAULT_SYNTHESIS_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
     AppConfig,
 )
@@ -23,8 +23,7 @@ def test_from_env_uses_defaults_for_optional_values(monkeypatch, clean_env):
     assert cfg.serper_api_key == "sk"
     assert cfg.groq_model == DEFAULT_GROQ_MODEL == "openai/gpt-oss-120b"
     assert cfg.temperature == DEFAULT_TEMPERATURE
-    assert cfg.max_tokens == DEFAULT_MAX_TOKENS
-    assert cfg.max_rpm is None
+    assert cfg.synthesis_max_tokens == DEFAULT_SYNTHESIS_MAX_TOKENS
     assert cfg.request_timeout is None
     assert cfg.llm_provider == "groq"
     assert cfg.fallback_providers == ()
@@ -36,8 +35,7 @@ def test_from_env_reads_overrides(monkeypatch, clean_env):
     monkeypatch.setenv("SERPER_API_KEY", "sk")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setenv("GROQ_TEMPERATURE", "0.7")
-    monkeypatch.setenv("GROQ_MAX_TOKENS", "2048")
-    monkeypatch.setenv("MAX_RPM", "30")
+    monkeypatch.setenv("SYNTHESIS_MAX_TOKENS", "2048")
     monkeypatch.setenv("LLM_FALLBACK_PROVIDERS", "Gemini, openrouter")
     monkeypatch.setenv("LOG_LEVEL", "warning")
 
@@ -45,8 +43,7 @@ def test_from_env_reads_overrides(monkeypatch, clean_env):
 
     assert cfg.groq_model == "openai/gpt-oss-20b"
     assert cfg.temperature == 0.7
-    assert cfg.max_tokens == 2048
-    assert cfg.max_rpm == 30
+    assert cfg.synthesis_max_tokens == 2048
     assert cfg.fallback_providers == ("gemini", "openrouter")
     assert cfg.normalized_log_level == "WARNING"
 
@@ -95,9 +92,8 @@ def test_non_numeric_temperature_raises(monkeypatch, clean_env):
     [
         {"temperature": 5.0},
         {"temperature": -1.0},
-        {"max_tokens": 0},
+        {"synthesis_max_tokens": 0},
         {"max_retries": -1},
-        {"max_rpm": 0},
         {"request_timeout": 0},
         {"workflow_timeout": 0},
         {"groq_model": "   "},

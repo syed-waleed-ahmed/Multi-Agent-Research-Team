@@ -46,7 +46,8 @@ from starlette.types import Receive, Scope, Send
 
 from .. import __version__
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
-from ..tasks import sanitize_user_text
+from ..progress import AGENTS
+from ..text import sanitize_user_text
 from . import repository as repo
 from .db import Database
 from .health import ProviderHealth
@@ -54,6 +55,7 @@ from .jobs import JobManager
 from .models import ResearchJob, ResearchResultRow
 from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
+    AgentOut,
     Depth,
     ErrorResponse,
     EventOut,
@@ -304,6 +306,12 @@ def meta(request: Request) -> MetaOut:
     return MetaOut(
         version=__version__,
         repository_url=settings.repository_url,
+        agents=[
+            AgentOut(
+                stage=agent.stage.value, name=agent.name, task=agent.task, optional=agent.optional
+            )
+            for agent in AGENTS
+        ],
         models=available_models(config, settings),
         search_providers=list(config.configured_search_providers) if config else [],
         depths=list(Depth),
@@ -366,6 +374,8 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
     if model not in {m.id for m in models}:
         raise ApiError(422, "invalid_model", "That model is not available on this server.")
     normalized = {
+        # A report of an earlier version is not what this one would answer.
+        "version": __version__,
         "topic": topic.lower(),
         "instructions": instructions.lower(),
         "depth": body.depth.value,

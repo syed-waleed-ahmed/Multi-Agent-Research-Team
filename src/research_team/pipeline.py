@@ -205,6 +205,7 @@ class ResearchRun:
         self.style = style
         self.instructions = instructions
         self.limits = LIMITS[depth]
+        self.report_tokens = config.synthesis_max_tokens
         self.on_progress = on_progress
         self.control = control or RunControl(config.workflow_timeout)
         self.search = search or build_search_provider(
@@ -223,6 +224,13 @@ class ResearchRun:
     def run(self) -> Research:
         """All steps in order; :attr:`research` keeps what was reached if one fails."""
         self._step(Stage.PLANNING, self._plan)
+        if not self.research.plan.code:
+            emit(
+                self.on_progress,
+                ProgressEvent(
+                    EventType.STAGE_SKIPPED, Stage.CODING, "The plan needs no code example"
+                ),
+            )
         self._step(Stage.RESEARCH, self._collect)
         if self.research.plan.code:
             self._step(Stage.CODING, self._code)
@@ -298,6 +306,7 @@ class ResearchRun:
                 gaps=list(self.research.gaps.values()),
                 instructions=self.instructions,
                 style=self.style,
+                max_tokens=self.report_tokens,
             ),
         )
         self.research.draft = Draft.parse(text)

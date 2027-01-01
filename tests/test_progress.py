@@ -8,12 +8,17 @@ import time
 import pytest
 
 from research_team.exceptions import WorkflowCancelledError, WorkflowTimeoutError
-from research_team.progress import STAGES, RunControl, Stage
+from research_team.progress import AGENTS, STAGES, RunControl, Stage
 
 
 def test_stages_order_and_agent_names():
-    assert [s.value for s in STAGES] == ["research", "coding", "synthesis"]
-    assert Stage.SYNTHESIS.agent_name == "Manager Agent"
+    assert [s.value for s in STAGES] == ["planning", "research", "coding", "writing", "checking"]
+    assert [a.stage for a in AGENTS if a.optional] == [Stage.CODING]
+    assert Stage.CHECKING.agent_name == "Fact-checker"
+
+
+def test_runs_of_version_2_keep_the_name_of_their_last_agent():
+    assert Stage("synthesis").agent_name == "Manager Agent"
 
 
 def test_check_passes_when_idle():

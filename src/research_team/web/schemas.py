@@ -13,6 +13,13 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..retrieval import SourceKind
+from ..verification import Outcome
+
+
+def _values(kinds: type[Enum]) -> str:
+    return " | ".join(kind.value for kind in kinds)
+
 
 class JobStatus(str, Enum):
     QUEUED = "queued"
@@ -32,6 +39,8 @@ class StageStatus(str, Enum):
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    #: The plan does not need this agent.
+    SKIPPED = "skipped"
 
 
 class Depth(str, Enum):
@@ -84,13 +93,20 @@ class ErrorResponse(BaseModel):
 
 
 class StageOut(BaseModel):
-    stage: str = Field(..., description="research | coding | synthesis")
+    stage: str = Field(
+        ...,
+        description=(
+            "planning | research | coding | writing | checking; runs made before version 3 "
+            "have research | coding | synthesis."
+        ),
+    )
     agent: str = Field(..., description="Display name of the agent running this stage.")
     status: StageStatus
     started_at: datetime | None = None
     finished_at: datetime | None = None
     attempts: int = 0
     searches: int = 0
+    pages: int = Field(default=0, description="Pages read.")
     llm_calls: int = 0
 
 
@@ -153,17 +169,69 @@ class CitationCheckOut(BaseModel):
     )
 
 
+class QuestionOut(BaseModel):
+    text: str
+    query: str = Field(..., description="The search made for this question.")
+    gap: str = Field(..., description="What the pages did not answer; empty if nothing is open.")
+
+
+class PageOut(BaseModel):
+    number: int | None = Field(..., description="Its number in the report; null if not cited.")
+    url: str
+    title: str
+    kind: str | None = Field(
+        ...,
+        description=f"{_values(SourceKind)}; judged by the address alone. Null if the page "
+        "was not read.",
+    )
+    published: str | None = None
+    problem: str = Field(..., description="Why the page could not be read; empty if it was.")
+
+
+class QuoteOut(BaseModel):
+    url: str
+    text: str = Field(..., description="Copied from the page, never written by a model.")
+    link: str = Field(..., description="Address that makes the browser scroll to the quote.")
+
+
+class FindingOut(BaseModel):
+    id: int
+    question: int | None = Field(
+        ..., description="Position in `questions`; null if the check found it."
+    )
+    statement: str
+    quotes: list[QuoteOut]
+
+
+class StatementOut(BaseModel):
+    text: str
+    section: str
+    outcome: str = Field(..., description=f"{_values(Outcome)}.")
+    findings: list[int] = Field(..., description="Ids of the findings it cites.")
+    before: str = Field(..., description="Wording before it was corrected; empty if unchanged.")
+    problem: str = Field(..., description="What the fact-checker objected to.")
+
+
+class EvidenceOut(BaseModel):
+    """What the report rests on: from a statement to the words on the page."""
+
+    questions: list[QuestionOut]
+    sources: list[PageOut]
+    findings: list[FindingOut]
+    statements: list[StatementOut]
+
+
 class ResultOut(BaseModel):
     """Final output of a succeeded job."""
 
     job_id: str
     topic: str
-    report_markdown: str = Field(..., description="The Manager Agent's report.")
+    report_markdown: str = Field(..., description="The checked report with its references.")
     document_markdown: str = Field(
         ..., description="Report + retrieved sources + methodology (the download)."
     )
-    research_notes: str = Field(..., description="Raw output of the Research Agent.")
-    code_examples: str = Field(..., description="Raw output of the Coding Agent.")
+    research_notes: str = Field(..., description="The findings with their quotes.")
+    code_examples: str = Field(..., description="The code example; empty if the topic needs none.")
     methodology_markdown: str
     sources: list[SourceOut]
     citation_check: CitationCheckOut
@@ -173,6 +241,9 @@ class ResultOut(BaseModel):
     duration_seconds: float
     token_usage: dict[str, Any]
     truncated: bool
+    evidence: EvidenceOut | None = Field(
+        default=None, description="Null for runs made before version 3."
+    )
     created_at: datetime
 
 
@@ -224,9 +295,17 @@ class ModelOut(BaseModel):
     default: bool
 
 
+class AgentOut(BaseModel):
+    stage: str
+    name: str
+    task: str
+    optional: bool = Field(..., description="Works only when the plan asks for it.")
+
+
 class MetaOut(BaseModel):
     version: str
     repository_url: str
+    agents: list[AgentOut] = Field(..., description="The team, in the order of a run.")
     models: list[ModelOut]
     search_providers: list[str]
     depths: list[Depth]

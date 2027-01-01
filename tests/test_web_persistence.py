@@ -20,7 +20,7 @@ from research_team.web.ratelimit import (
     hash_client,
 )
 from research_team.web.settings import WebSettings
-from tests.web_helpers import FakeRunner, make_app, wait_for_status
+from tests.web_helpers import FakeRunner, make_app, stage_of, wait_for_status
 
 
 # --------------------------------------------------------------------------- #
@@ -106,8 +106,7 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
         # No stage may still look "running" on a job that has ended.
         assert [stage["status"] for stage in interrupted["stages"]] == [
             "failed",
-            "pending",
-            "pending",
+            *["pending"] * 4,
         ]
         # The activity log says how the run ended, like that of any other run.
         db = Database(url)
@@ -119,6 +118,64 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
         resumed = wait_for_status(client, "2" * 32, {"succeeded"})
         assert resumed["result_available"] is True
     assert [call["topic"] for call in runner.calls] == ["recovery topic"]
+
+
+#: The stages of a job that version 2 wrote.
+OLD_STAGES = [
+    {
+        "stage": stage,
+        "agent": agent,
+        "status": "completed",
+        "started_at": None,
+        "finished_at": None,
+        "attempts": 1,
+        "searches": 0,
+        "llm_calls": 1,
+    }
+    for stage, agent in (
+        ("research", "Research Agent"),
+        ("coding", "Coding Agent"),
+        ("synthesis", "Manager Agent"),
+    )
+]
+#: What version 2 saved of a report: no evidence.
+OLD_RESULT = {
+    "report_markdown": "# Old",
+    "document_markdown": "# Old",
+    "research_notes": "",
+    "code_examples": "",
+    "methodology_markdown": "",
+    "sources": [],
+    "citation_check": {"matched": [], "unmatched": []},
+    "search_queries": [],
+    "model": "m",
+    "provider": "Groq",
+    "duration_seconds": 1.0,
+    "token_usage": {},
+    "truncated": False,
+}
+
+
+def test_reports_and_waiting_jobs_of_version_2_still_work(tmp_path):
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    db = Database(url)
+    db.migrate()
+    _insert(db, "1" * 32, "succeeded")
+    _insert(db, "2" * 32, "queued")
+    with db.session() as session:
+        for job_id in ("1" * 32, "2" * 32):
+            repo.get_job(session, job_id).stages = OLD_STAGES
+        repo.save_result(session, "1" * 32, OLD_RESULT)
+    db.dispose()
+
+    with TestClient(make_app(FakeRunner(), database_url=url)) as client:
+        old = client.get(f"/api/v1/research/{'1' * 32}").json()
+        assert [stage["agent"] for stage in old["stages"]][-1] == "Manager Agent"
+        assert old["result"]["report_markdown"] == "# Old"
+        assert old["result"]["evidence"] is None
+        # The waiting job is done by the team of this version.
+        final = wait_for_status(client, "2" * 32, {"succeeded"})
+        assert stage_of(final, "checking")["status"] == "completed"
 
 
 def test_cleanup_deletes_only_expired_finished_jobs(tmp_path):

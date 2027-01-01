@@ -8,7 +8,6 @@ the simplest deployment that fits a free hosting tier.
 
 from __future__ import annotations
 
-import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -59,17 +58,12 @@ def create_app(
     config: AppConfig | None = None,
     runner: Runner | None = None,
     config_factory: Callable[[], AppConfig] | None = None,
-    warm_up: bool | None = None,
 ) -> FastAPI:
     """Build the ASGI application.
 
     Parameters are injectable for tests and embedding; by default everything is
     read from the environment (and a local ``.env`` file, if present).
-    ``warm_up`` pre-imports the agent stack at startup; it defaults to on when
-    the real engine is used (no injected ``runner``).
     """
-    if warm_up is None:
-        warm_up = runner is None
     load_environment()
     settings = settings or WebSettings.from_env()
     config_error: str | None = None
@@ -108,10 +102,6 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         db.migrate()
         jobs.start()
-        if warm_up:
-            # Import the agent stack (~5 s, ~250 MB) in the background so the first
-            # visitor's run starts immediately instead of waiting on imports.
-            threading.Thread(target=_warm_up_engine, name="engine-warm-up", daemon=True).start()
         log.info(
             "Web app ready (v%s, db=%s/%s, workers=%d)",
             __version__,
@@ -180,16 +170,6 @@ def create_app(
     app.include_router(router)
     _mount_frontend(app, settings.static_dir)
     return app
-
-
-def _warm_up_engine() -> None:
-    try:
-        import crewai  # noqa: F401
-        import litellm  # noqa: F401
-
-        log.info("Agent framework loaded")
-    except Exception:  # pragma: no cover - a failed warm-up only costs latency later
-        log.warning("Agent framework warm-up failed", exc_info=True)
 
 
 def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:

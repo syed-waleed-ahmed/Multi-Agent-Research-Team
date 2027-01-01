@@ -22,7 +22,9 @@ from research_team.llm import (
     QuotaMeter,
     Usage,
     base_url,
+    complete,
     guard_errors,
+    meter_key,
 )
 from research_team.progress import EventType, ProgressEvent, RunControl
 from research_team.providers import CallGuard, provider_spec
@@ -126,7 +128,7 @@ def error(status: int, message: str = "no", **headers: str) -> httpx.Response:
         ("groq", "https://api.groq.com/openai/v1", "gk"),
         ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-key"),
         ("openrouter", "https://openrouter.ai/api/v1", "ok"),
-        ("openai_compatible", "http://host:8080/v1", "not-needed"),
+        ("openai_compatible", "http://host:8080/v1", None),
         ("ollama", "http://localhost:11434/v1", None),
     ],
 )
@@ -373,3 +375,69 @@ def test_the_client_says_that_it_waits_for_quota():
     assert [event.message for event in waits] == [
         "Waiting 10s for the free-tier quota of openai/gpt-oss-120b"
     ]
+
+
+# --------------------------------------------------------------------------- #
+# One request outside a run
+# --------------------------------------------------------------------------- #
+def ask(server: Server, model: str | None = None, *, control: Control | None = None) -> str:
+    guard = CallGuard(
+        control=control or Control(), max_retries=1, rng=lambda: 1.0, **guard_errors()
+    )
+    return complete(
+        provider_spec("groq", CONFIG, model),
+        CONFIG,
+        "Be brief.",
+        "Hello",
+        max_tokens=50,
+        json_mode=True,
+        guard=guard,
+        http=httpx.Client(transport=httpx.MockTransport(server)),
+    )
+
+
+def test_a_single_request_is_guarded_and_repeatable():
+    server = Server(
+        error(429, "slow down", **{"retry-after": "1"}), answer('<think>{"x": 1}</think>{"ok": 1}')
+    )
+
+    assert ask(server, "qwen/qwen3.8-27b", control=(control := Control())) == '{"ok": 1}'
+
+    assert len(control.waits) == 1
+    body = server.body()
+    assert body["model"] == "qwen/qwen3.8-27b"
+    assert body["temperature"] == 0.0
+    assert body["response_format"] == {"type": "json_object"}
+    assert [message["role"] for message in body["messages"]] == ["system", "user"]
+
+
+@pytest.mark.parametrize(
+    ("model", "effort"), [("qwen/qwen3.8-27b", "none"), ("openai/gpt-oss-120b", "low")]
+)
+def test_a_model_thinks_only_as_much_as_it_allows(model, effort):
+    ask(server := Server(answer()), model)
+
+    assert server.body()["reasoning_effort"] == effort
+
+
+@pytest.mark.parametrize(
+    "message", ["Failed to validate JSON. See 'failed_generation'", "json_validate_failed"]
+)
+def test_an_answer_that_was_no_json_is_empty(message):
+    assert ask(Server(error(400, message))) == ""
+
+
+def test_another_refusal_is_an_error():
+    with pytest.raises(WorkflowError):
+        ask(Server(error(400, "context length exceeded")))
+
+
+def test_the_meter_tells_how_many_requests_are_left():
+    spec = provider_spec("groq", CONFIG)
+    meter = QuotaMeter()
+    assert meter.requests_left(meter_key(spec)) is None
+
+    reply = httpx.Response(200, json=answer(), headers={"x-ratelimit-remaining-requests": "41"})
+    client(Server(reply), meter=meter).chat(ASK, max_tokens=50)
+
+    assert meter.requests_left(meter_key(spec)) == 41

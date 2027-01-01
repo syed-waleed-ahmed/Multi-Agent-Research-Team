@@ -3,8 +3,8 @@
 Execution model
 ---------------
 * Jobs are **persisted first** (status ``queued``) and then handed to a bounded
-  :class:`~concurrent.futures.ThreadPoolExecutor`. CrewAI is synchronous, so
-  runs execute in worker threads and never block the API's event loop.
+  :class:`~concurrent.futures.ThreadPoolExecutor`. The engine is
+  synchronous, so runs execute in worker threads and never block the API's event loop.
 * ``MAX_CONCURRENT_JOBS`` caps parallel runs (default 1: free-tier LLM quotas
   are per account, so parallel runs mostly just collide on rate limits).
   ``MAX_QUEUED_JOBS`` caps the backlog; the API rejects work beyond it.
@@ -33,7 +33,6 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ..config import AppConfig
-from ..crew import ResearchOptions, ResearchResult, run_research_workflow
 from ..exceptions import (
     ConfigError,
     NoSourcesError,
@@ -45,6 +44,7 @@ from ..exceptions import (
 )
 from ..logging_config import get_logger
 from ..progress import EventType, ProgressEvent, RunControl
+from ..workflow import ResearchOptions, ResearchResult, run_research_workflow
 from . import repository as repo
 from .db import Database
 from .schemas import JobStatus, StageStatus
@@ -98,8 +98,12 @@ class JobObserver:
                 cancelled = event.data.get("error_type") == "WorkflowCancelledError"
                 status = StageStatus.CANCELLED if cancelled else StageStatus.FAILED
                 repo.update_stage(session, self.job_id, stage, status=status.value, finished_at=now)
+            elif event.type is EventType.STAGE_SKIPPED:
+                repo.update_stage(session, self.job_id, stage, status=StageStatus.SKIPPED.value)
             elif event.type is EventType.SEARCH:
                 repo.update_stage(session, self.job_id, stage, **{"+searches": 1})
+            elif event.type is EventType.PAGE_READ and event.data.get("ok"):
+                repo.update_stage(session, self.job_id, stage, **{"+pages": 1})
             elif event.type is EventType.LLM_CALL:
                 repo.update_stage(session, self.job_id, stage, **{"+llm_calls": 1})
 
@@ -126,6 +130,7 @@ def result_payload(result: ResearchResult) -> dict[str, Any]:
         "duration_seconds": round(result.duration_seconds, 2),
         "token_usage": dict(result.token_usage),
         "truncated": result.truncated,
+        "evidence": result.evidence or None,
     }
 
 

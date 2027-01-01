@@ -18,13 +18,12 @@ from pathlib import Path
 
 from research_team.claims import MAX_ANSWER_TOKENS
 from research_team.config import AppConfig
-from research_team.crew import DEPTHS, ResearchOptions, run_research_workflow
+from research_team.llm import METER, complete, meter_key
 from research_team.pages import PageReader
-from research_team.providers import complete, provider_spec
+from research_team.providers import provider_spec
+from research_team.workflow import DEPTHS, ResearchOptions, run_research_workflow
 
 from . import runner, summary
-from .quota import watch_requests
-from .single_agent import run_single_agent
 from .topics import TOPIC_SETS, Topic, find_missing_anchors, load_topics
 
 RESULTS = Path(__file__).with_name("results")
@@ -42,13 +41,15 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check-topics", help="look every point up on its source page")
     check.add_argument("--set", choices=TOPIC_SETS, default="test", help=SET_HELP)
     for name, text in (
-        ("generate", "write the missing reports of both systems"),
+        ("generate", "write the missing reports"),
         ("score", "score the reports that have no scores yet"),
         ("report", "print the comparison"),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("--run", required=True, help="folder name under evals/results/")
-        if name != "report":
+        if name == "report":
+            command.add_argument("--against", help="a second folder to compare with")
+        else:
             command.add_argument("--set", choices=TOPIC_SETS, default="test", help=SET_HELP)
         if name == "generate":
             command.add_argument("--model", default=DEFAULT_MODEL)
@@ -98,7 +99,8 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
     if args.command == "report":
-        print(summary.render(RESULTS / args.run), end="")
+        runs = [args.run, *([args.against] if args.against else [])]
+        print(summary.render(*(RESULTS / run for run in runs)), end="")
         return 0
     topics = load_topics(TOPIC_SETS[args.set])
 
@@ -115,25 +117,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "generate":
         options = ResearchOptions(depth=args.depth, model=args.model)
         systems: dict[str, runner.System] = {
-            summary.PIPELINE: lambda topic, observe: run_research_workflow(
-                topic, config, options, on_progress=observe
-            ),
-            summary.BASELINE: lambda topic, observe: run_single_agent(
+            summary.CURRENT: lambda topic, observe: run_research_workflow(
                 topic, config, options, on_progress=observe
             ),
         }
-        with watch_requests() as requests_left:
-            # One tiny request, so that the reserve also holds for the first report.
-            writer = provider_spec(config.llm_provider, config, args.model)
-            complete(writer, config, "Reply with OK.", "OK?", max_tokens=20)
-            outcome = runner.generate(
-                _select(topics, args.topics),
-                systems,
-                folder,
-                requests_left=requests_left,
-                reserve=args.reserve,
-                log=_log,
-            )
+        # One tiny request, so that the reserve also holds for the first report.
+        writer = provider_spec(config.llm_provider, config, args.model)
+        complete(writer, config, "Reply with OK.", "OK?", max_tokens=20)
+        outcome = runner.generate(
+            _select(topics, args.topics),
+            systems,
+            folder,
+            requests_left=lambda: METER.requests_left(meter_key(writer)),
+            reserve=args.reserve,
+            log=_log,
+        )
         return _finish(outcome, "reports")
 
     spec = provider_spec(config.llm_provider, config, args.judge)

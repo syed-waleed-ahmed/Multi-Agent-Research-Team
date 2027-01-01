@@ -8,15 +8,52 @@ from collections.abc import Callable
 from typing import Any
 
 from research_team.config import AppConfig
-from research_team.crew import ResearchResult
 from research_team.progress import STAGES, EventType, ProgressEvent, Stage
 from research_team.search import SearchResult
 from research_team.web.app import create_app
 from research_team.web.settings import WebSettings
+from research_team.workflow import ResearchResult
 
 SOURCE = SearchResult(
     "Docs", "https://docs.example.org/guide", "snippet", provider="serper", query="q"
 )
+
+EVIDENCE = {
+    "questions": [{"text": "What is it?", "query": "q", "gap": ""}],
+    "sources": [
+        {
+            "number": 1,
+            "url": SOURCE.url,
+            "title": SOURCE.title,
+            "kind": "documentation",
+            "published": None,
+            "problem": "",
+        }
+    ],
+    "findings": [
+        {
+            "id": 1,
+            "question": 0,
+            "statement": "It is a guide.",
+            "quotes": [{"url": SOURCE.url, "text": "A guide.", "link": f"{SOURCE.url}#:~:text=A"}],
+        }
+    ],
+    "statements": [
+        {
+            "text": "It is a guide.",
+            "section": "Report",
+            "outcome": "supported",
+            "findings": [1],
+            "before": "",
+            "problem": "",
+        }
+    ],
+}
+
+
+def stage_of(job: dict[str, Any], name: str) -> dict[str, Any]:
+    """One agent's entry in an answer of the API."""
+    return next(stage for stage in job["stages"] if stage["stage"] == name)
 
 
 class FakeRunner:
@@ -42,6 +79,9 @@ class FakeRunner:
             self.on_call()
         on_progress(ProgressEvent(EventType.RUN_STARTED, None, "Research run started"))
         for stage in STAGES:
+            if stage is Stage.CODING:
+                on_progress(ProgressEvent(EventType.STAGE_SKIPPED, stage, "No example needed"))
+                continue
             on_progress(
                 ProgressEvent(EventType.STAGE_STARTED, stage, f"{stage.agent_name} started")
             )
@@ -52,6 +92,10 @@ class FakeRunner:
                         EventType.SEARCH, stage, "Searched: q", {"query": "q", "results": 1}
                     )
                 )
+                for ok in (True, False):
+                    on_progress(
+                        ProgressEvent(EventType.PAGE_READ, stage, "Page", {"url": "u", "ok": ok})
+                    )
                 if self.gate is not None:
                     while not self.gate.wait(0.01):
                         control.check()
@@ -81,6 +125,7 @@ class FakeRunner:
             search_queries=("q",),
             methodology="## Research Methodology",
             document="# Report\n\n---\n\n## Sources Retrieved During Research",
+            evidence=EVIDENCE,
         )
 
 

@@ -44,6 +44,7 @@ _BASE_URLS = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
     "openrouter": "https://openrouter.ai/api/v1",
 }
+_INVALID_JSON = re.compile(r"json_validate_failed|does not match|validate[ _]json", re.I)
 _THINKING = re.compile(r"<think>.*?(?:</think>|\Z)", re.DOTALL)
 #: Groq books about this much output when it admits a request, whatever its token budget
 #: is (measured on 2027-01-01), and the rest once the answer is written.
@@ -147,6 +148,12 @@ class QuotaMeter:
         self._clock = clock
         self._lock = threading.Lock()
         self._windows: dict[str, _Window] = {}
+        self._requests_left: dict[str, int] = {}
+
+    def requests_left(self, model: str) -> int | None:
+        """Requests the provider still accepts today, as far as it has said so."""
+        with self._lock:
+            return self._requests_left.get(model)
 
     def reserve(self, model: str, tokens: int) -> float:
         """Book ``tokens`` and return the seconds to wait until they are available."""
@@ -163,6 +170,10 @@ class QuotaMeter:
 
     def update(self, model: str, headers: Mapping[str, str], completion_tokens: int = 0) -> None:
         """Take over what the provider reports; the written tokens are booked after it."""
+        remaining_requests = headers.get("x-ratelimit-remaining-requests", "")
+        if remaining_requests.isdigit():
+            with self._lock:
+                self._requests_left[model] = int(remaining_requests)
         try:
             limit = float(headers["x-ratelimit-limit-tokens"])
             remaining = float(headers["x-ratelimit-remaining-tokens"])
@@ -344,9 +355,7 @@ class ChatClient:
                 cause = exc.__cause__
                 if not isinstance(cause, InvalidRequestError):
                     raise
-                if re.search(
-                    r"json_validate_failed|does not match|validate json", str(cause), re.I
-                ):
+                if _INVALID_JSON.search(str(cause)):
                     reason = re.search(r"\bError: (.+)", str(cause))
                     detail = f": {reason.group(1)}" if reason else ""
                     raise InvalidAnswerError(f"it did not fit the schema{detail}") from exc
@@ -387,7 +396,7 @@ class ChatClient:
         return body
 
     def _send(self, body: Mapping[str, Any], needed: int, purpose: str) -> Completion:
-        key = f"{self.spec.name}:{self.spec.model}"
+        key = meter_key(self.spec)
         self._wait_for_quota(key, needed)
         started = time.perf_counter()
         outcome, usage = "ok", Usage()
@@ -420,7 +429,11 @@ class ChatClient:
                 EventType.QUOTA_WAIT,
                 self.guard.stage,
                 f"Waiting {wait:.0f}s for the free-tier quota of {self.spec.model}",
-                {"provider": self.spec.name, "model": self.spec.model, "seconds": round(wait, 1)},
+                {
+                    "provider": self.spec.name,
+                    "model": self.spec.model,
+                    "delay_seconds": round(wait, 1),
+                },
             ),
         )
         self.guard.control.wait(wait)
@@ -470,6 +483,11 @@ class ChatClient:
             raise TransientError("the answer is not a chat completion", response) from exc
 
 
+def meter_key(spec: ProviderSpec) -> str:
+    """The name of a model's quota: a provider counts every model on its own."""
+    return f"{spec.name}:{spec.model}"
+
+
 def base_url(spec: ProviderSpec) -> str:
     """The address below which ``/chat/completions`` is found."""
     if spec.name in _BASE_URLS:
@@ -496,6 +514,40 @@ def _error_text(response: httpx.Response) -> str:
         return f"{message}{code}"[:500]
     except (ValueError, KeyError, TypeError):
         return response.text[:200]
+
+
+def complete(
+    spec: ProviderSpec,
+    config: AppConfig,
+    system: str,
+    user: str,
+    *,
+    max_tokens: int,
+    json_mode: bool = False,
+    guard: CallGuard | None = None,
+    http: httpx.Client | None = None,
+) -> str:
+    """One request outside a run, for the check of a finished report and the evaluation.
+
+    Temperature is 0, so that repeating a check gives the same answer as far as the
+    provider allows. An answer that the provider threw away because it was not valid JSON
+    comes back as an empty string.
+    """
+    client = ChatClient(spec, config, guard=guard, http=http)
+    try:
+        return client.chat(
+            [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            max_tokens=max_tokens,
+            temperature=0.0,
+            response_format={"type": "json_object"} if json_mode else None,
+        ).text
+    except WorkflowError as exc:
+        if json_mode and _INVALID_JSON.search(str(exc.__cause__)):
+            log.warning("%s did not answer in valid JSON", spec.model)
+            return ""
+        raise
+    finally:
+        client.close()
 
 
 # --------------------------------------------------------------------------- #

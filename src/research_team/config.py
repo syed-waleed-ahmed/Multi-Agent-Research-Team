@@ -1,16 +1,13 @@
-"""Runtime configuration and lazy factories for the LLM and web-search tool.
+"""Runtime configuration.
 
 Design notes
 ------------
 * Configuration is immutable (:class:`AppConfig` is a frozen dataclass) and is
   validated at construction time, so an invalid configuration fails fast with a
   clear :class:`~research_team.exceptions.ConfigError`.
-* Credentials are passed *explicitly* to the LLM and search clients. They are
+* Credentials are passed *explicitly* to the model and search clients. They are
   never copied into ``os.environ``, so an ``AppConfig`` built in code always
   uses the keys it was given, even if different keys are exported.
-* Heavy third-party imports (CrewAI, LiteLLM) happen lazily *inside* factory
-  functions. This keeps ``--help``/``--version`` and unit tests fast and lets
-  this module be imported without the full agent stack installed.
 """
 
 from __future__ import annotations
@@ -18,22 +15,17 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from .exceptions import ConfigError
 from .logging_config import LOG_LEVELS
 
-if TYPE_CHECKING:  # pragma: no cover - typing only, avoids importing heavy deps
-    from crewai import LLM
-    from crewai.tools import BaseTool
-
 # --------------------------------------------------------------------------- #
 # Defaults
 # --------------------------------------------------------------------------- #
-# Default model. Groq retired its Llama 3.x chat models in 2026; openai/gpt-oss-120b
-# is the strongest model it currently serves and supports tool calling. On the
-# free tier each model has its own budget (checked 2026-12-22: 100 requests/day
-# and 8,000 tokens/minute), so openai/gpt-oss-20b is a useful faster alternative.
+# The model that collects evidence and writes. Groq's free tier gives every model a budget
+# of its own (checked 2027-01-01: 100 requests and 200,000 tokens a day, 8,000 tokens a
+# minute), so planning and checking go to openai/gpt-oss-20b; see pipeline.py.
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
@@ -41,15 +33,14 @@ DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
 DEFAULT_OLLAMA_MODEL = "llama3.1"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_TEMPERATURE = 0.2
-DEFAULT_MAX_TOKENS = 2048
-#: Output budget for the final report (the longest generation of a run).
-DEFAULT_SYNTHESIS_MAX_TOKENS = 3072
+#: Output budget for the report (the longest answer of a run).
+DEFAULT_SYNTHESIS_MAX_TOKENS = 5_000
 DEFAULT_REASONING_EFFORT = "low"
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RATE_LIMIT_MAX_WAIT = 60
 DEFAULT_LOG_LEVEL = "INFO"
 
-#: LLM providers the engine knows how to talk to (all through LiteLLM).
+#: Model providers the engine knows how to talk to.
 SUPPORTED_PROVIDERS = ("groq", "gemini", "openrouter", "openai_compatible", "ollama")
 #: Web-search providers, tried in this order when several keys are configured.
 SUPPORTED_SEARCH_PROVIDERS = ("serper", "tavily")
@@ -72,23 +63,20 @@ class AppConfig:
     groq_api_key: str = ""
     serper_api_key: str = ""
     groq_model: str = DEFAULT_GROQ_MODEL
+    #: For the Writer. The other agents select and compare, at temperature 0.
     temperature: float = DEFAULT_TEMPERATURE
-    max_tokens: int = DEFAULT_MAX_TOKENS
-    #: Output budget for the Manager Agent's final report.
+    #: Output budget for the Writer's report.
     synthesis_max_tokens: int = DEFAULT_SYNTHESIS_MAX_TOKENS
     #: Retries for a *single* failed LLM call (never the whole pipeline).
     max_retries: int = DEFAULT_MAX_RETRIES
     #: Seconds one request may spend waiting out provider rate limits (free-tier
     #: token-per-minute windows reset within a minute). A longer wait is not started.
     rate_limit_max_wait: int = DEFAULT_RATE_LIMIT_MAX_WAIT
-    # Optional operational guard rails for larger / long-running deployments.
-    max_rpm: int | None = None
-    #: Per-agent execution timeout in seconds (CrewAI ``max_execution_time``).
+    #: Seconds one model request may take before it is repeated.
     request_timeout: int | None = None
     #: Wall-clock budget for a whole run in seconds (cooperative; checked per step).
     workflow_timeout: int | None = None
     log_level: str = DEFAULT_LOG_LEVEL
-    verbose: bool = False
     #: Reasoning budget for reasoning models (gpt-oss, qwen3): low | medium | high.
     #: "low" keeps runs inside free-tier token-per-minute limits.
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
@@ -145,16 +133,12 @@ class AppConfig:
             errors.append("GROQ_MODEL must not be empty.")
         if not 0.0 <= self.temperature <= _MAX_TEMPERATURE:
             errors.append(f"GROQ_TEMPERATURE must be between 0.0 and {_MAX_TEMPERATURE}.")
-        if not 1 <= self.max_tokens <= _MAX_REASONABLE_TOKENS:
-            errors.append(f"GROQ_MAX_TOKENS must be between 1 and {_MAX_REASONABLE_TOKENS}.")
         if not 1 <= self.synthesis_max_tokens <= _MAX_REASONABLE_TOKENS:
             errors.append(f"SYNTHESIS_MAX_TOKENS must be between 1 and {_MAX_REASONABLE_TOKENS}.")
         if self.rate_limit_max_wait < 0:
             errors.append("RATE_LIMIT_MAX_WAIT_SECONDS must be zero or greater.")
         if self.max_retries < 0:
             errors.append("GROQ_MAX_RETRIES must be zero or greater.")
-        if self.max_rpm is not None and self.max_rpm < 1:
-            errors.append("MAX_RPM must be a positive integer when set.")
         if self.request_timeout is not None and self.request_timeout < 1:
             errors.append("REQUEST_TIMEOUT must be a positive integer when set.")
         if self.workflow_timeout is not None and self.workflow_timeout < 1:
@@ -225,7 +209,6 @@ class AppConfig:
             temperature=_parse_float(
                 env("GROQ_TEMPERATURE"), DEFAULT_TEMPERATURE, "GROQ_TEMPERATURE"
             ),
-            max_tokens=parse_int(env("GROQ_MAX_TOKENS"), DEFAULT_MAX_TOKENS, "GROQ_MAX_TOKENS"),
             synthesis_max_tokens=parse_int(
                 env("SYNTHESIS_MAX_TOKENS"), DEFAULT_SYNTHESIS_MAX_TOKENS, "SYNTHESIS_MAX_TOKENS"
             ),
@@ -235,7 +218,6 @@ class AppConfig:
                 DEFAULT_RATE_LIMIT_MAX_WAIT,
                 "RATE_LIMIT_MAX_WAIT_SECONDS",
             ),
-            max_rpm=_parse_optional_int(env("MAX_RPM"), "MAX_RPM"),
             request_timeout=_parse_optional_int(env("REQUEST_TIMEOUT"), "REQUEST_TIMEOUT"),
             workflow_timeout=_parse_optional_int(env("WORKFLOW_TIMEOUT"), "WORKFLOW_TIMEOUT"),
             log_level=(env("LOG_LEVEL", "").strip() or DEFAULT_LOG_LEVEL),
@@ -318,26 +300,3 @@ def _parse_fallbacks(value: str | None) -> tuple[str, ...]:
 def get_config() -> AppConfig:
     """Return the process-wide default configuration built from the environment."""
     return AppConfig.from_env()
-
-
-# --------------------------------------------------------------------------- #
-# Lazy object factories (kept for backward compatibility with 1.x callers)
-# --------------------------------------------------------------------------- #
-def build_llm(config: AppConfig) -> LLM:
-    """Construct a CrewAI ``LLM`` for the configured primary provider."""
-    from .providers import build_llm as _build_llm
-    from .providers import resolve_providers
-
-    return _build_llm(resolve_providers(config)[0], config)
-
-
-def build_web_search_tool(config: AppConfig) -> BaseTool:
-    """Construct the web-search tool (Serper, falling back to Tavily) for ``config``."""
-    from .search import SourceCollector, build_search_provider, build_search_tool
-
-    provider = build_search_provider(
-        serper_api_key=config.serper_api_key,
-        tavily_api_key=config.tavily_api_key,
-        order=config.search_providers,
-    )
-    return build_search_tool(provider, SourceCollector())

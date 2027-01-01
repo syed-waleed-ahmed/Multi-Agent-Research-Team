@@ -22,10 +22,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HOME=/home/app \
-    TIKTOKEN_CACHE_DIR=/home/app/.cache/tiktoken \
-    CREWAI_DISABLE_TELEMETRY=true \
-    CREWAI_TRACING_ENABLED=false \
-    OTEL_SDK_DISABLED=true \
     FRONTEND_DIST=/app/frontend/dist \
     DATABASE_URL=sqlite:////app/data/research.db \
     HOST=0.0.0.0 \
@@ -35,16 +31,8 @@ RUN useradd --create-home --home-dir /home/app --uid 10001 app
 WORKDIR /app
 
 COPY pyproject.toml README.md LICENSE ./
-COPY constraints ./constraints
 COPY src ./src
-# Security floors for transitive dependencies (see constraints/security.txt).
-RUN pip install -c constraints/security.txt ".[web]"
-
-# Pre-fetch tokenizer files LiteLLM uses for token counting, so the running
-# container never needs to download them (and works behind strict egress rules).
-USER app
-RUN python -c "import tiktoken; [tiktoken.get_encoding(e) for e in ('cl100k_base', 'o200k_base')]"
-USER root
+RUN pip install ".[web]"
 
 COPY --from=frontend /build/frontend/dist ./frontend/dist
 RUN mkdir -p /app/data && chown -R app:app /app/data
