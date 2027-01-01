@@ -57,6 +57,7 @@ from .providers import (
     usage_delta,
 )
 from .report import (
+    DEFAULT_MAX_REPORT_CHARS,
     CitationCheck,
     assemble_document,
     build_methodology,
@@ -82,8 +83,6 @@ log = get_logger("crew")
 #: Maximum characters of a previous stage's output passed on as context. Keeps
 #: prompts inside free-tier per-minute token budgets.
 MAX_CONTEXT_CHARS = 6_000
-#: Default maximum size of the final report.
-DEFAULT_MAX_REPORT_CHARS = 60_000
 
 
 @dataclass(frozen=True)

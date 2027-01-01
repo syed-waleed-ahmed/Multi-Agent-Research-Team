@@ -80,9 +80,7 @@ def test_a_title_cannot_change_the_list():
 
     finished, _ = finish_report("A fact [[1]](https://ok.example/p).", odd, 10_000)
 
-    assert finished.endswith(
-        r"- [[1]](https://ok.example/p) \[a\](https://evil.example) \_\_init\_\_ \<b>\*x\*"
-    )
+    assert finished.endswith(r"- [[1]](https://ok.example/p) a \_\_init\_\_ `<b>`\*x\*")
 
 
 def test_a_long_report_keeps_its_reference_list():
