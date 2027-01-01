@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The frontend's `minimatch` override floor is 11.0.25, so every 11.x copy resolves outside
+  GHSA-p9q2-3w37-w9wr and GHSA-69rp-mmxg-f33g. Only development tools use it.
+
 ## [2.2.1] - 2026-12-25
 
 The evaluation has its results, and odd answers from a model or a search provider no longer end a run.
