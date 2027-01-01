@@ -323,14 +323,14 @@ REPORT_OUTLINES = {
         "## Summary: one paragraph of 3 to 5 sentences that answers the topic\n"
         "## Two to five sections with the findings, each with a heading that names its subject\n"
         "## Recommendations: what to do, and when something else is better\n"
-        "## Limits: risks, exceptions and conditions that the cards name"
+        "## Limits: risks, exceptions and conditions that no section above has named"
     ),
     "executive_brief": (
         "# A precise title\n"
         "## Summary: 2 to 4 sentences that answer the topic\n"
         "## Key findings: bullets, the most important first\n"
         "## Recommendations\n"
-        "## Limits: risks, exceptions and conditions that the cards name"
+        "## Limits: risks, exceptions and conditions that no section above has named"
     ),
     "tutorial": (
         "# A precise title\n"
@@ -338,7 +338,7 @@ REPORT_OUTLINES = {
         "## Before you start: what has to be in place\n"
         "## Steps: a numbered list, each step with the facts it rests on\n"
         "## Common mistakes\n"
-        "## Limits: exceptions and conditions that the cards name"
+        "## Limits: exceptions and conditions that no section above has named"
     ),
 }
 
@@ -358,15 +358,16 @@ WRITER_PROMPT = (
     "conclusion that no card states, and do not turn what is true of one thing into its "
     "opposite for another.\n"
     "- Add nothing from your own knowledge, not even to explain a term.\n"
-    "- Use every card that helps the reader of this topic, and leave out those that do not. "
-    "Outside the summary, state a fact only once.\n"
+    "- Use every card. Leave one out only if it repeats another or is not about the topic.\n"
+    "- Outside the summary, state a fact only once. A later section does not repeat an earlier "
+    "one.\n"
     "- When cards contradict each other, name both positions with their cards. Official "
     "documentation, authorities and studies count more than blogs and forums.\n"
     "- A recommendation says what follows from a finding and cites its card.\n"
     "- Use a table only to compare the same properties of two or more things, and only if the "
     "cards state them for each. Every cell with a fact carries its own number. Write 'not "
     "stated' where no card says it.\n"
-    "- Leave out a section for which there are no cards. Do not say what is unknown or needs "
+    "- Leave out a section for which no card is left. Do not say what is unknown or needs "
     "research: what the sources leave open is added elsewhere.\n"
     "- The reader knows nothing about cards: never mention them, say 'the sources'.\n"
     "- No list of references, no code block, no closing words: they are added elsewhere.\n\n"
