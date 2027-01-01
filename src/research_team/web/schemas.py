@@ -76,6 +76,62 @@ class ResearchCreate(BaseModel):
     model: str | None = Field(
         default=None, description="Model id from `GET /api/v1/meta` `models`; default if omitted."
     )
+    project_id: str | None = Field(
+        default=None, description="Project of the caller's workspace that the run belongs to."
+    )
+
+
+class RunChange(BaseModel):
+    """Body of ``PATCH /api/v1/research/{id}``; what is left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str | None = Field(default=None, description="Null takes it out of its project.")
+    pinned: bool | None = Field(default=None, description="A pinned run does not expire.")
+
+
+class ProjectIn(BaseModel):
+    """Body of ``POST /api/v1/projects``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=120)
+    objective: str | None = Field(
+        default=None, max_length=1000, description="What the project is to find out; for people."
+    )
+    instructions: str | None = Field(
+        default=None, description="Instructions that a new run of the project starts with."
+    )
+    depth: Depth = Depth.STANDARD
+    report_style: ReportStyle = ReportStyle.TECHNICAL_REPORT
+    model: str | None = Field(default=None, description="Null uses the default of the server.")
+
+
+class ProjectChange(BaseModel):
+    """Body of ``PATCH /api/v1/projects/{id}``; what is left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    objective: str | None = Field(default=None, max_length=1000)
+    instructions: str | None = None
+    depth: Depth | None = None
+    report_style: ReportStyle | None = None
+    model: str | None = None
+    archived: bool | None = None
+
+
+class RunToken(BaseModel):
+    id: str
+    owner_token: str
+
+
+class RunClaim(BaseModel):
+    """Body of ``POST /api/v1/workspace/claim``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    runs: list[RunToken] = Field(..., max_length=50)
 
 
 # --------------------------------------------------------------------------- #
@@ -108,6 +164,7 @@ class StageOut(BaseModel):
     searches: int = 0
     pages: int = Field(default=0, description="Pages read.")
     llm_calls: int = 0
+    tokens: int = 0
 
 
 class JobOptions(BaseModel):
@@ -151,6 +208,69 @@ class JobCreated(JobOut):
             "Null when an existing job was returned."
         ),
     )
+
+
+class RunStats(BaseModel):
+    """Figures of a finished run."""
+
+    duration_seconds: float
+    tokens: int | None = None
+    statements: dict[str, int] = Field(
+        default_factory=dict, description=f"How many statements ended as {_values(Outcome)}."
+    )
+    pages_read: int = 0
+    pages_failed: int = 0
+    pages_cited: int = 0
+    open_questions: int = 0
+
+
+class RunOut(JobOut):
+    """A run as its workspace lists it."""
+
+    project_id: str | None = None
+    pinned: bool = False
+    expires_at: datetime | None = Field(..., description="Null for a pinned run.")
+    stats: RunStats | None = Field(
+        default=None, description="Null until it has succeeded, and for runs before version 3."
+    )
+
+
+class RunList(BaseModel):
+    runs: list[RunOut]
+    total: int = Field(..., description="Runs that match the filter, on all pages.")
+    next: str | None = Field(..., description="Value of `after` for the next page.")
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    objective: str | None
+    instructions: str | None
+    depth: Depth
+    report_style: ReportStyle
+    model: str | None
+    created_at: datetime
+    updated_at: datetime
+    archived: bool
+    runs: int = Field(..., description="Runs in this project.")
+    active_runs: int
+    last_run_at: datetime | None
+
+
+class WorkspaceOut(BaseModel):
+    exists: bool = Field(..., description="False until something is saved under this key.")
+    created_at: datetime | None = None
+    projects: int = 0
+    runs: dict[str, int] = Field(default_factory=dict, description="Number of runs by status.")
+    pinned_runs: int = 0
+    max_projects: int
+    max_pinned_runs: int
+    run_retention_days: int
+    idle_days: int = Field(..., description="Unused for this long, a workspace is deleted.")
+
+
+class ClaimOut(BaseModel):
+    claimed: int
 
 
 class SourceOut(BaseModel):

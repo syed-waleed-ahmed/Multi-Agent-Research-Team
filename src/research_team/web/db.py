@@ -127,8 +127,8 @@ class Database:
             log.warning("Database ping failed: %s", exc)
             return False
 
-    def migrate(self) -> None:
-        """Apply all pending Alembic migrations."""
+    def migrate(self, revision: str = "head") -> None:
+        """Apply all pending Alembic migrations, or those up to ``revision``."""
         from alembic import command
         from alembic.config import Config
 
@@ -136,7 +136,7 @@ class Database:
         config.set_main_option("script_location", str(MIGRATIONS_DIR).replace("%", "%%"))
         with self._serialised(), self.engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, revision)
         log.info("Database migrations applied (%s)", self.dialect)
 
     def dispose(self) -> None:

@@ -8,11 +8,15 @@ import time
 from datetime import timedelta
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from research_team.exceptions import ConfigError
 from research_team.web import repository as repo
 from research_team.web.db import Database, normalize_database_url
+from research_team.web.models import Base
 from research_team.web.ratelimit import (
     ConcurrencyLimiter,
     SlidingWindowLimiter,
@@ -36,6 +40,58 @@ def test_postgres_urls_use_pg8000_and_tls():
 
 def test_sqlite_urls_pass_through():
     assert normalize_database_url("sqlite:///./data/x.db") == ("sqlite:///./data/x.db", {})
+
+
+def schema_differences(db: Database) -> list[object]:
+    """Where the tables that the migrations made differ from the models."""
+    with db.engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        found = compare_metadata(context, Base.metadata)
+    if db.dialect == "sqlite":
+        # SQLAlchemy does not read ON DELETE of a column that was added later. PostgreSQL's
+        # foreign keys are compared in tests/test_postgres.py.
+        return [change for change in found if change[0] not in {"add_fk", "remove_fk"}]
+    return list(found)
+
+
+def test_the_migrations_make_the_tables_of_the_models(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'app.db'}")
+    db.migrate()
+
+    assert schema_differences(db) == []
+    db.dispose()
+
+
+def test_the_workspace_migration_keeps_every_run_with_its_report_and_events(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'old.db'}")
+    db.migrate("0002_job_heartbeat")
+    with db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO research_jobs (id, status, topic, depth, report_style, model, "
+                "cache_key, owner_token_hash, client_hash, stages, expires_at) VALUES "
+                "('old', 'succeeded', 'T', 'quick', 'tutorial', 'm', 'c', 'h', 'ip', '[]', :end)"
+            ),
+            {"end": "2030-01-01 00:00:00"},
+        )
+        connection.execute(
+            text("INSERT INTO research_results (job_id, payload) VALUES ('old', '{\"a\": 1}')")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO job_events (job_id, type, message, data) "
+                "VALUES ('old', 'queued', 'Queued', '{}')"
+            )
+        )
+
+    db.migrate()
+
+    with db.session() as session:
+        job = repo.get_job(session, "old")
+        assert (job.topic, job.pinned, job.workspace_id, job.stats) == ("T", False, None, None)
+        assert repo.get_result(session, "old").payload == {"a": 1}
+        assert [event.type for event in repo.list_events(session, "old")] == ["queued"]
+    db.dispose()
 
 
 def test_migrations_create_schema_on_file_database(tmp_path):
@@ -186,6 +242,8 @@ def test_cleanup_deletes_only_expired_finished_jobs(tmp_path):
     _insert(db, "5" * 32, "failed", expires_in_days=1)  # not expired: kept
     with db.session() as session:
         repo.save_result(session, "3" * 32, {"report_markdown": "x"})
+        job = repo.get_job(session, "3" * 32)
+        job.created_at = repo.utcnow() - timedelta(days=8)
     with db.session() as session:
         assert repo.delete_expired(session) == 1
     with db.session() as session:

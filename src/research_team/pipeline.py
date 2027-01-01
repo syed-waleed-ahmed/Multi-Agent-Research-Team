@@ -142,6 +142,25 @@ class Team:
     def usage(self) -> Usage:
         return sum((attempt.usage for attempt in self.attempts), Usage())
 
+    def spent_since(self, first: int) -> dict[str, object]:
+        """Requests and tokens of all attempts from number ``first`` on, also by model."""
+        attempts = self.attempts[first:]
+        models: dict[str, dict[str, object]] = {}
+        for name in dict.fromkeys(attempt.model for attempt in attempts):
+            own = [attempt for attempt in attempts if attempt.model == name]
+            models[name] = {
+                "model": name,
+                "requests": len(own),
+                "failed": sum(attempt.outcome != "ok" for attempt in own),
+                "prompt_tokens": sum(attempt.usage.prompt_tokens for attempt in own),
+                "completion_tokens": sum(attempt.usage.completion_tokens for attempt in own),
+            }
+        return {
+            "llm_calls": len(attempts),
+            "tokens": sum(attempt.usage.total_tokens for attempt in attempts),
+            "usage": list(models.values()),
+        }
+
     def ask(self, tier: str, stage: Stage, request: Callable[[ChatClient], T]) -> T:
         """Send a role's request; the next model takes over when one is not available."""
         chain = self._chains[tier]
@@ -443,7 +462,7 @@ class ResearchRun:
             ProgressEvent(EventType.STAGE_STARTED, stage, f"{stage.agent_name} started"),
         )
         started = time.perf_counter()
-        calls, tokens = len(self.team.attempts), self.team.usage.total_tokens
+        before = len(self.team.attempts)
         try:
             outcome = work()
         except Exception as exc:
@@ -459,6 +478,7 @@ class ResearchRun:
                     {
                         "error_type": type(exc).__name__,
                         "duration_seconds": round(time.perf_counter() - started, 2),
+                        **self.team.spent_since(before),
                     },
                 ),
             )
@@ -473,8 +493,7 @@ class ResearchRun:
                 f"{stage.agent_name} finished in {duration:.1f}s",
                 {
                     "duration_seconds": round(duration, 2),
-                    "llm_calls": len(self.team.attempts) - calls,
-                    "tokens": self.team.usage.total_tokens - tokens,
+                    **self.team.spent_since(before),
                     **outcome,
                 },
             ),

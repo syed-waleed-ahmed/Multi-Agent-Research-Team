@@ -28,8 +28,10 @@ from .health import ProviderHealth
 from .jobs import JobManager, Runner
 from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
-from .routes import ApiError, WebState, health_router, router
+from .routes import health_router, router
 from .settings import WebSettings
+from .state import ApiError, WebState
+from .workspace_routes import router as workspace_router
 
 log = get_logger("web")
 
@@ -133,8 +135,14 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type", "Idempotency-Key", "X-Owner-Token", "Last-Event-ID"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_headers=[
+                "Content-Type",
+                "Idempotency-Key",
+                "X-Owner-Token",
+                "X-Workspace-Key",
+                "Last-Event-ID",
+            ],
             expose_headers=["X-Request-ID", "Retry-After", "Location"],
             max_age=600,
         )
@@ -168,6 +176,7 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(router)
+    app.include_router(workspace_router)
     _mount_frontend(app, settings.static_dir)
     return app
 

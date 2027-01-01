@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from research_team.web import repository as repo
 from research_team.web.db import Database
+from tests.test_web_persistence import schema_differences
 from tests.web_helpers import FakeRunner, make_app, wait_for_status
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
@@ -33,6 +34,7 @@ def test_migrations_and_repository_on_postgres():
     assert db.persistence == "persistent"
     db.migrate()
     db.migrate()  # idempotent
+    assert schema_differences(db) == []
     job_id = secrets.token_hex(16)
     with db.session() as session:
         repo.create_job(
@@ -58,6 +60,7 @@ def test_migrations_and_repository_on_postgres():
         assert next(s for s in job.stages if s["stage"] == "research")["searches"] == 2
         assert job.created_at.tzinfo is not None
         repo.finish_job(session, job_id, repo.JobStatus.FAILED, error_code="timeout")
+        job.created_at = repo.utcnow() - timedelta(days=8)
     with db.session() as session:
         assert repo.delete_expired(session) >= 1
         assert repo.get_job(session, job_id) is None
@@ -77,3 +80,34 @@ def test_full_api_lifecycle_on_postgres():
         assert result["sources"][0]["url"] == "https://docs.example.org/guide"
         with client.stream("GET", f"/api/v1/research/{job['id']}/events") as stream:
             assert "event: end" in "".join(stream.iter_text())
+
+
+def test_a_workspace_on_postgres():
+    key = {"X-Workspace-Key": secrets.token_urlsafe(32)}
+    research = "/api/v1/research"
+    with TestClient(make_app(FakeRunner(), database_url=DATABASE_URL)) as client:
+        project = client.post("/api/v1/projects", json={"name": "P"}, headers=key).json()["id"]
+        ids = []
+        for number in range(3):
+            body = {"topic": f"Postgres 100% {number} {secrets.token_hex(4)}"}
+            if not number:
+                body["project_id"] = project
+            ids.append(client.post(research, json=body, headers=key).json()["id"])
+            wait_for_status(client, ids[-1], {"succeeded"})
+
+        page = client.get(f"{research}?q=postgres%20100%25&limit=2", headers=key).json()
+        rest = client.get(f"{research}?limit=2&after={page['next']}", headers=key).json()
+        assert [run["id"] for run in page["runs"] + rest["runs"]] == ids[::-1]
+        assert page["total"] == 3
+        [listed] = client.get("/api/v1/projects", headers=key).json()
+        assert (listed["runs"], listed["active_runs"]) == (1, 0)
+        assert client.get(f"{research}?project=none", headers=key).json()["total"] == 2
+        pin = client.patch(f"{research}/{ids[2]}", json={"pinned": True}, headers=key)
+        assert pin.json()["expires_at"] is None
+        assert client.get(f"{research}?pinned=true", headers=key).json()["total"] == 1
+
+        assert client.delete(f"{research}/{ids[1]}", headers=key).status_code == 204
+        assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
+        assert client.get("/api/v1/workspace", headers=key).json()["runs"] == {"succeeded": 2}
+        assert client.delete("/api/v1/workspace", headers=key).status_code == 204
+        assert client.get(f"{research}/{ids[0]}").status_code == 404

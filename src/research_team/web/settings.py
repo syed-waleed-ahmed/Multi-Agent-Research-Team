@@ -52,6 +52,12 @@ class WebSettings:
     job_timeout_seconds: int = 600
     result_cache_ttl_hours: int = 24
     job_retention_days: int = 7
+    #: Runs that belong to a workspace are kept longer, and pinned ones until it is deleted.
+    workspace_retention_days: int = 90
+    #: A workspace that nobody opens for this long is deleted with everything in it.
+    workspace_idle_days: int = 180
+    max_pinned_runs: int = 20
+    max_projects: int = 50
     #: On shutdown, let running jobs finish for up to this many seconds before
     #: stopping them (keep below the host's SIGTERM-to-SIGKILL window).
     shutdown_drain_seconds: int = 25
@@ -68,6 +74,8 @@ class WebSettings:
     global_jobs_per_day: int = 100
     api_requests_per_ip_per_minute: int = 300
     max_event_streams_per_ip: int = 4
+    #: New workspaces that one visitor can create in a day.
+    workspaces_per_ip: int = 20
     #: Secret used to pseudonymise client IPs before they are stored.
     ip_hash_salt: str = field(default_factory=lambda: secrets.token_hex(16), repr=False)
 
@@ -92,10 +100,15 @@ class WebSettings:
             "API_REQUESTS_PER_IP_PER_MINUTE": self.api_requests_per_ip_per_minute,
             "MAX_EVENT_STREAMS_PER_IP": self.max_event_streams_per_ip,
             "JOB_RETENTION_DAYS": self.job_retention_days,
+            "WORKSPACE_RETENTION_DAYS": self.workspace_retention_days,
+            "WORKSPACE_IDLE_DAYS": self.workspace_idle_days,
+            "MAX_PROJECTS": self.max_projects,
+            "WORKSPACES_PER_IP": self.workspaces_per_ip,
         }
         errors += [f"{name} must be a positive integer." for name, v in positive.items() if v < 1]
         non_negative = {
             "MAX_QUEUED_JOBS": self.max_queued_jobs,
+            "MAX_PINNED_RUNS": self.max_pinned_runs,
             "TRUSTED_PROXY_HOPS": self.trusted_proxy_hops,
             "RESULT_CACHE_TTL_HOURS": self.result_cache_ttl_hours,
             "SHUTDOWN_DRAIN_SECONDS": self.shutdown_drain_seconds,
@@ -130,6 +143,10 @@ class WebSettings:
             job_timeout_seconds=integer("JOB_TIMEOUT_SECONDS"),
             result_cache_ttl_hours=integer("RESULT_CACHE_TTL_HOURS"),
             job_retention_days=integer("JOB_RETENTION_DAYS"),
+            workspace_retention_days=integer("WORKSPACE_RETENTION_DAYS"),
+            workspace_idle_days=integer("WORKSPACE_IDLE_DAYS"),
+            max_pinned_runs=integer("MAX_PINNED_RUNS"),
+            max_projects=integer("MAX_PROJECTS"),
             shutdown_drain_seconds=integer("SHUTDOWN_DRAIN_SECONDS"),
             max_topic_chars=integer("MAX_TOPIC_CHARS"),
             max_instructions_chars=integer("MAX_INSTRUCTIONS_CHARS"),
@@ -140,6 +157,7 @@ class WebSettings:
             global_jobs_per_day=integer("GLOBAL_JOBS_PER_DAY"),
             api_requests_per_ip_per_minute=integer("API_REQUESTS_PER_IP_PER_MINUTE"),
             max_event_streams_per_ip=integer("MAX_EVENT_STREAMS_PER_IP"),
+            workspaces_per_ip=integer("WORKSPACES_PER_IP"),
             ip_hash_salt=env("IP_HASH_SALT", "").strip() or secrets.token_hex(16),
             allowed_models=parse_csv(env("ALLOWED_MODELS")),
             enable_api_docs=parse_bool(env("ENABLE_API_DOCS"), cls.enable_api_docs),

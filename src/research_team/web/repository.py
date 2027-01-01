@@ -9,7 +9,7 @@ and API requests can never move a job backwards (e.g. resurrect a cancelled job)
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -20,6 +20,8 @@ from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import JobStatus, StageStatus
 
 ACTIVE_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
+#: The longest time over which a quota counts jobs.
+QUOTA_WINDOW = timedelta(days=1)
 INTERRUPTED_MESSAGE = "The server restarted while this job was running. Please retry."
 
 
@@ -49,6 +51,8 @@ def new_stages() -> list[dict[str, Any]]:
             "searches": 0,
             "pages": 0,
             "llm_calls": 0,
+            "tokens": 0,
+            "usage": [],
         }
         for agent in AGENTS
     ]
@@ -74,13 +78,14 @@ def get_job(session: Session, job_id: str) -> ResearchJob | None:
 
 
 def find_idempotent(
-    session: Session, client_hash: str, key: str, since: datetime
+    session: Session, client_hash: str, key: str, since: datetime, workspace_id: str | None = None
 ) -> ResearchJob | None:
     return session.scalars(
         select(ResearchJob)
         .where(
             ResearchJob.client_hash == client_hash,
             ResearchJob.idempotency_key == key,
+            ResearchJob.workspace_id == workspace_id,
             ResearchJob.created_at >= since,
         )
         .order_by(ResearchJob.created_at.desc())
@@ -88,12 +93,16 @@ def find_idempotent(
     ).first()
 
 
-def find_active_duplicate(session: Session, client_hash: str, cache_key: str) -> ResearchJob | None:
+def find_active_duplicate(
+    session: Session, client_hash: str, cache_key: str, workspace_id: str | None = None
+) -> ResearchJob | None:
     return session.scalars(
         select(ResearchJob)
         .where(
             ResearchJob.client_hash == client_hash,
             ResearchJob.cache_key == cache_key,
+            ResearchJob.workspace_id == workspace_id,
+            ResearchJob.expires_at > utcnow(),
             ResearchJob.status.in_(ACTIVE_STATUSES),
         )
         .limit(1)
@@ -109,6 +118,8 @@ def find_cached(session: Session, cache_key: str, since: datetime) -> ResearchJo
             ResearchJob.cache_key == cache_key,
             ResearchJob.status == JobStatus.SUCCEEDED.value,
             ResearchJob.created_at >= since,
+            # A copy is younger than its content.
+            ResearchJob.copied_from.is_(None),
         )
         .order_by(ResearchJob.created_at.desc())
         .limit(1)
@@ -116,7 +127,12 @@ def find_cached(session: Session, cache_key: str, since: datetime) -> ResearchJo
 
 
 def count_created(session: Session, since: datetime, client_hash: str | None = None) -> int:
-    query = select(func.count()).select_from(ResearchJob).where(ResearchJob.created_at >= since)
+    """Runs that were started since; a copy of an earlier answer cost no quota."""
+    query = (
+        select(func.count())
+        .select_from(ResearchJob)
+        .where(ResearchJob.created_at >= since, ResearchJob.copied_from.is_(None))
+    )
     if client_hash is not None:
         query = query.where(ResearchJob.client_hash == client_hash)
     return int(session.scalar(query) or 0)
@@ -184,6 +200,7 @@ def finish_job(
     *,
     error_code: str | None = None,
     error_message: str | None = None,
+    stats: dict[str, Any] | None = None,
 ) -> None:
     """End a running job. Its running stage ends too, so the UI never shows one as active."""
     job = session.get(ResearchJob, job_id)
@@ -191,6 +208,7 @@ def finish_job(
         return
     job.status = status.value
     job.finished_at = utcnow()
+    job.stats = stats
     job.error_code = error_code
     job.error_message = (error_message or "")[:1000] or None
     if status is not JobStatus.SUCCEEDED:
@@ -272,22 +290,56 @@ def recover_interrupted(session: Session, stale_before: datetime | None = None) 
 
 
 def delete_expired(session: Session, now: datetime | None = None) -> int:
-    """Delete expired, finished jobs (results/events cascade). Returns the count."""
+    """Delete what expired, finished jobs hold; returns how many there were."""
     now = now or utcnow()
     expired_ids = list(
         session.scalars(
             select(ResearchJob.id).where(
-                ResearchJob.expires_at < now, ResearchJob.status.notin_(ACTIVE_STATUSES)
+                ResearchJob.expires_at < now,
+                ResearchJob.status.notin_(ACTIVE_STATUSES),
+                ResearchJob.pinned.is_(False),
+                (ResearchJob.topic != "") | (ResearchJob.created_at < now - QUOTA_WINDOW),
             )
         )
     )
-    if not expired_ids:
-        return 0
-    # Explicit child deletes keep this correct even where FK cascades are off.
-    session.execute(delete(JobEvent).where(JobEvent.job_id.in_(expired_ids)))
-    session.execute(delete(ResearchResultRow).where(ResearchResultRow.job_id.in_(expired_ids)))
-    session.execute(delete(ResearchJob).where(ResearchJob.id.in_(expired_ids)))
+    delete_jobs(session, expired_ids, now)
     return len(expired_ids)
+
+
+def delete_jobs(session: Session, job_ids: Sequence[str], now: datetime | None = None) -> None:
+    """Delete finished jobs with their results and events.
+
+    The quotas count the jobs of the last day. A younger job therefore leaves an empty row
+    behind until that day is over; without it, deleting a run would give back its quota.
+    """
+    if not job_ids:
+        return
+    now = now or utcnow()
+    # Explicit child deletes keep this correct even where FK cascades are off.
+    session.execute(delete(JobEvent).where(JobEvent.job_id.in_(job_ids)))
+    session.execute(delete(ResearchResultRow).where(ResearchResultRow.job_id.in_(job_ids)))
+    chosen = ResearchJob.id.in_(job_ids)
+    # Evaluating this in Python would compare SQLite's naive times with an aware one.
+    session.execute(
+        delete(ResearchJob).where(chosen, ResearchJob.created_at < now - QUOTA_WINDOW),
+        execution_options={"synchronize_session": "fetch"},
+    )
+    session.execute(
+        update(ResearchJob)
+        .where(chosen)
+        .values(
+            topic="",
+            instructions=None,
+            cache_key="",
+            idempotency_key=None,
+            workspace_id=None,
+            project_id=None,
+            pinned=False,
+            stages=[],
+            stats=None,
+            expires_at=now,
+        )
+    )
 
 
 # --------------------------------------------------------------------------- #

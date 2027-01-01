@@ -1,7 +1,8 @@
 """SQLAlchemy ORM models.
 
-Three tables:
-
+* ``workspaces`` — who a run belongs to. The server knows a workspace only by the
+  hash of its key.
+* ``projects`` — a name, an objective and default options for a group of runs.
 * ``research_jobs`` — one row per submitted research request, including its
   lifecycle status and per-stage progress (small, polled frequently).
 * ``research_results`` — the (large) final output of a succeeded job, kept in a
@@ -17,12 +18,57 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    false,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class Workspace(Base):
+    __tablename__ = "workspaces"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    #: SHA-256 of the workspace key (the key itself is never stored).
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    #: Salted SHA-256 of the client IP that created it, to limit new workspaces.
+    client_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    #: Day of the last use; a workspace that nobody opens for long is deleted.
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    objective: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: What a new run of this project starts with; the form shows them and they can be changed.
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    depth: Mapped[str] = mapped_column(String(16))
+    report_style: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ResearchJob(Base):
@@ -44,6 +90,20 @@ class ResearchJob(Base):
     client_hash: Mapped[str] = mapped_column(String(64))
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
+    #: Who keeps this run; null for a run that was started without a workspace.
+    workspace_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=True
+    )
+    project_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: A pinned run is kept until its workspace is deleted.
+    pinned: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    #: The run whose result this one repeats: an identical request that was answered recently.
+    copied_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    #: Figures of a finished run, for lists and statistics (see ``jobs.run_stats``).
+    stats: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
     #: Per-stage progress: list of {stage, agent, status, started_at, ...}.
     stages: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -59,6 +119,7 @@ class ResearchJob(Base):
     __table_args__ = (
         Index("ix_research_jobs_client_created", "client_hash", "created_at"),
         Index("ix_research_jobs_created", "created_at"),
+        Index("ix_research_jobs_workspace_created", "workspace_id", "created_at"),
     )
 
 

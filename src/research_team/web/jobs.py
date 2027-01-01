@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -46,6 +47,7 @@ from ..logging_config import get_logger
 from ..progress import EventType, ProgressEvent, RunControl
 from ..workflow import ResearchOptions, ResearchResult, run_research_workflow
 from . import repository as repo
+from . import workspaces as store
 from .db import Database
 from .schemas import JobStatus, StageStatus
 from .settings import WebSettings
@@ -80,6 +82,7 @@ class JobObserver:
             if stage is None:
                 return
             now = repo.utcnow().isoformat()
+            spent = {key: event.data[key] for key in ("tokens", "usage") if key in event.data}
             if event.type is EventType.STAGE_STARTED:
                 repo.update_stage(
                     session,
@@ -92,12 +95,19 @@ class JobObserver:
                 )
             elif event.type is EventType.STAGE_COMPLETED:
                 repo.update_stage(
-                    session, self.job_id, stage, status=StageStatus.COMPLETED.value, finished_at=now
+                    session,
+                    self.job_id,
+                    stage,
+                    status=StageStatus.COMPLETED.value,
+                    finished_at=now,
+                    **spent,
                 )
             elif event.type is EventType.STAGE_FAILED:
                 cancelled = event.data.get("error_type") == "WorkflowCancelledError"
                 status = StageStatus.CANCELLED if cancelled else StageStatus.FAILED
-                repo.update_stage(session, self.job_id, stage, status=status.value, finished_at=now)
+                repo.update_stage(
+                    session, self.job_id, stage, status=status.value, finished_at=now, **spent
+                )
             elif event.type is EventType.STAGE_SKIPPED:
                 repo.update_stage(session, self.job_id, stage, status=StageStatus.SKIPPED.value)
             elif event.type is EventType.SEARCH:
@@ -131,6 +141,22 @@ def result_payload(result: ResearchResult) -> dict[str, Any]:
         "token_usage": dict(result.token_usage),
         "truncated": result.truncated,
         "evidence": result.evidence or None,
+    }
+
+
+def run_stats(result: ResearchResult) -> dict[str, Any]:
+    """The figures of a finished run that lists and statistics show without its report."""
+    evidence = result.evidence or {}
+    outcomes = Counter(statement["outcome"] for statement in evidence.get("statements", ()))
+    pages = evidence.get("sources", ())
+    return {
+        "duration_seconds": round(result.duration_seconds, 2),
+        "tokens": result.total_tokens,
+        "statements": dict(outcomes),
+        "pages_read": sum(not page["problem"] for page in pages),
+        "pages_failed": sum(bool(page["problem"]) for page in pages),
+        "pages_cited": sum(page["number"] is not None for page in pages),
+        "open_questions": sum(bool(q["gap"]) for q in evidence.get("questions", ())),
     }
 
 
@@ -327,7 +353,7 @@ class JobManager:
             )
             with self.db.session() as session:
                 repo.save_result(session, job_id, result_payload(result))
-                repo.finish_job(session, job_id, JobStatus.SUCCEEDED)
+                repo.finish_job(session, job_id, JobStatus.SUCCEEDED, stats=run_stats(result))
             log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
         except BaseException as exc:  # every failure must be recorded
             status, code, message = _error_for(exc)
@@ -346,6 +372,8 @@ class JobManager:
                 raise
         finally:
             self._forget(job_id)
+            if control.cancelled:
+                self.cleanup()  # its visitor may have deleted it while it was at work
 
     # -- background threads ------------------------------------------------
     def _heartbeat_loop(self) -> None:
@@ -370,14 +398,18 @@ class JobManager:
 
     def cleanup(self) -> int:
         try:
+            idle_since = repo.utcnow() - timedelta(days=self.settings.workspace_idle_days)
             with self.db.session() as session:
                 removed = repo.delete_expired(session)
-            if removed:
-                log.info("Deleted %d expired job(s)", removed)
+                workspaces = store.delete_idle_workspaces(session, idle_since)
+            if removed or workspaces:
+                log.info("Deleted %d expired job(s), %d idle workspace(s)", removed, workspaces)
             return removed
         except Exception:  # pragma: no cover - janitor must never die
             log.exception("Cleanup failed")
             return 0
 
-    def expires_at(self) -> datetime:
-        return repo.utcnow() + timedelta(days=self.settings.job_retention_days)
+    def expires_at(self, *, in_workspace: bool = False) -> datetime:
+        settings = self.settings
+        days = settings.workspace_retention_days if in_workspace else settings.job_retention_days
+        return repo.utcnow() + timedelta(days=days)

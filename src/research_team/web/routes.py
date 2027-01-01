@@ -21,20 +21,19 @@ Versioned resource endpoints (``/api/v1``):
 
 Access model: job ids are unguessable (128-bit random), so a job URL acts as a
 private share link. Cancelling additionally requires the owner token that was
-returned (once) at creation; only its SHA-256 hash is stored.
+returned (once) at creation, or the key of the workspace that the run belongs to;
+only SHA-256 hashes of both are stored. What needs a workspace is in
+:mod:`.workspace_routes`.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import json
 import re
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -50,11 +49,8 @@ from ..pipeline import LIMITS
 from ..progress import AGENTS
 from ..text import sanitize_user_text
 from . import repository as repo
-from .db import Database
-from .health import ProviderHealth
-from .jobs import JobManager
+from . import workspaces as store
 from .models import ResearchJob, ResearchResultRow
-from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
     AgentOut,
     Depth,
@@ -80,6 +76,7 @@ from .schemas import (
     UsageOut,
 )
 from .settings import WebSettings
+from .state import ApiError, OptionalWorkspace, WebState, client_hash, get_state, sha256
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
@@ -87,65 +84,6 @@ _SSE_POLL_SECONDS = 1.0
 _SSE_HEARTBEAT_SECONDS = 15.0
 #: Largest id that fits the integer key of the event table.
 _MAX_EVENT_ID = 2**31 - 1
-
-
-class ApiError(Exception):
-    """An error rendered as ``{"error": {...}}`` with a stable code."""
-
-    def __init__(
-        self,
-        status: int,
-        code: str,
-        message: str,
-        *,
-        retry_after: int | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.message = message
-        self.retry_after = retry_after
-
-
-@dataclass
-class WebState:
-    """Process-wide objects shared by request handlers."""
-
-    settings: WebSettings
-    db: Database
-    jobs: JobManager
-    streams: ConcurrencyLimiter
-    provider_health: ProviderHealth
-    config: AppConfig | None
-    config_error: str | None
-
-    def require_config(self) -> AppConfig:
-        if self.config is None:
-            raise ApiError(
-                503,
-                "not_configured",
-                "The research engine is not configured on this server yet.",
-            )
-        return self.config
-
-
-def _state(request: Request) -> WebState:
-    state: WebState = request.app.state.web
-    return state
-
-
-def _client_hash(request: Request, state: WebState) -> str:
-    ip = client_ip(
-        request.client.host if request.client else None,
-        request.headers.get,
-        trusted_hops=state.settings.trusted_proxy_hops,
-        ip_headers=state.settings.client_ip_headers,
-    )
-    return hash_client(ip, state.settings.ip_hash_salt)
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 # --------------------------------------------------------------------------- #
@@ -168,7 +106,7 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     return [ModelOut(id=model, provider=provider, default=model == default) for model in ids]
 
 
-def _job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
+def job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
     has_result = job.status == JobStatus.SUCCEEDED.value
     return {
         "id": job.id,
@@ -190,7 +128,7 @@ def _job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dic
             if job.error_code
             else None
         ),
-        "cached": cached,
+        "cached": cached or job.copied_from is not None,
         "result_available": has_result,
     }
 
@@ -201,14 +139,18 @@ def _result_out(job: ResearchJob, row: ResearchResultRow) -> ResultOut:
     )
 
 
-def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]]:
-    if not _JOB_ID.match(job_id):
+def find_job(session: Session, job_id: str) -> ResearchJob:
+    """The job, unless it does not exist or its visitor deleted it while it was at work."""
+    job = repo.get_job(session, job_id) if _JOB_ID.match(job_id) else None
+    if job is None or (not job.pinned and repo.utc(job.expires_at) <= repo.utcnow()):
         raise ApiError(404, "not_found", "Research job not found.")
+    return job
+
+
+def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]]:
     with state.db.session() as session:
-        job = repo.get_job(session, job_id)
-        if job is None:
-            raise ApiError(404, "not_found", "Research job not found.")
-        return job, _job_out(session, job)
+        job = find_job(session, job_id)
+        return job, job_out(session, job)
 
 
 def _resume_after(after: int, last_event_id: str | None) -> int:
@@ -241,7 +183,7 @@ def health() -> HealthOut:
     responses={503: {"model": ReadinessOut}},
 )
 def readiness(request: Request, response: Response) -> ReadinessOut:
-    state = _state(request)
+    state = get_state(request)
     checks = [
         ReadinessCheck(
             name="database",
@@ -284,7 +226,7 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
 # --------------------------------------------------------------------------- #
 # Research API
 # --------------------------------------------------------------------------- #
-def _errors(descriptions: dict[int, str]) -> dict[int | str, dict[str, Any]]:
+def route_errors(descriptions: dict[int, str]) -> dict[int | str, dict[str, Any]]:
     """The error answers of a route for the OpenAPI document; all use one envelope."""
     return {
         status: {"model": ErrorResponse, "description": description}
@@ -293,7 +235,9 @@ def _errors(descriptions: dict[int, str]) -> dict[int | str, dict[str, Any]]:
 
 
 router = APIRouter(
-    prefix="/api/v1", tags=["research"], responses=_errors({429: "Rate limit or quota exceeded"})
+    prefix="/api/v1",
+    tags=["research"],
+    responses=route_errors({429: "Rate limit or quota exceeded"}),
 )
 
 # FastAPI describes 422 with a schema of its own wherever a route has a parameter.
@@ -302,7 +246,7 @@ _JOB_ERRORS = {404: "Job not found", 422: "Invalid parameter"}
 
 @router.get("/meta", response_model=MetaOut, summary="Public configuration for clients")
 def meta(request: Request) -> MetaOut:
-    state = _state(request)
+    state = get_state(request)
     settings = state.settings
     config = state.config
     return MetaOut(
@@ -338,8 +282,8 @@ def meta(request: Request) -> MetaOut:
 
 @router.get("/usage", response_model=UsageOut, summary="The caller's remaining quota")
 def usage(request: Request) -> UsageOut:
-    state = _state(request)
-    client = _client_hash(request, state)
+    state = get_state(request)
+    client = client_hash(request, state)
     now = repo.utcnow()
     day_ago = now - timedelta(days=1)
     with state.db.session() as session:
@@ -394,7 +338,7 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
         "depth": body.depth.value,
         "report_style": body.report_style.value,
         "model": model,
-        "cache_key": _sha256(json.dumps(normalized, sort_keys=True)),
+        "cache_key": sha256(json.dumps(normalized, sort_keys=True)),
     }
 
 
@@ -441,7 +385,7 @@ def _check_quotas(session: Session, client: str, settings: WebSettings, now: dat
     summary="Submit a research job",
     responses={
         200: {"model": JobCreated, "description": "Existing or cached job returned"},
-        **_errors(
+        **route_errors(
             {
                 413: "Request body too large",
                 422: "Invalid request",
@@ -454,28 +398,48 @@ def create_research(
     body: ResearchCreate,
     request: Request,
     response: Response,
+    access: OptionalWorkspace,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> JobCreated:
-    state = _state(request)
+    state = get_state(request)
     config = state.require_config()
     settings = state.settings
     fields = _validate_request(body, state, config)
-    client = _client_hash(request, state)
+    client = access.client
+    if body.project_id and not access.given:
+        raise ApiError(401, "workspace_required", "A project needs the key of its workspace.")
     if idempotency_key is not None and not _IDEMPOTENCY_KEY.match(idempotency_key):
         raise ApiError(422, "invalid_idempotency_key", "Idempotency-Key has an invalid format.")
     now = repo.utcnow()
 
     with state.jobs.create_lock, state.db.session() as session:
+        workspace = access.find(session)
+        workspace_id = workspace.id if workspace else None
+        if body.project_id and not (
+            workspace and store.get_project(session, workspace.id, body.project_id)
+        ):
+            raise ApiError(404, "not_found", "Project not found.")
         # The same client retried the same request (network retry, double click).
         existing = (
-            repo.find_idempotent(session, client, idempotency_key, now - timedelta(days=1))
+            repo.find_idempotent(
+                session, client, idempotency_key, now - timedelta(days=1), workspace_id
+            )
             if idempotency_key
             else None
-        ) or repo.find_active_duplicate(session, client, fields["cache_key"])
+        ) or repo.find_active_duplicate(session, client, fields["cache_key"], workspace_id)
         if existing is not None:
             response.status_code = 200
-            return JobCreated(**_job_out(session, existing))
+            return JobCreated(**job_out(session, existing))
 
+        owner_token = secrets.token_urlsafe(24)
+        own = {
+            "id": secrets.token_hex(16),
+            "owner_token_hash": sha256(owner_token),
+            "client_hash": client,
+            "idempotency_key": idempotency_key,
+            "project_id": body.project_id,
+            "expires_at": state.jobs.expires_at(in_workspace=access.given),
+        }
         # An identical request was answered recently: reuse it, spend no quota.
         if settings.result_cache_ttl_hours > 0:
             cached = repo.find_cached(
@@ -483,21 +447,19 @@ def create_research(
             )
             if cached is not None:
                 response.status_code = 200
-                return JobCreated(**_job_out(session, cached, cached=True))
+                if not access.given or (workspace_id and cached.workspace_id == workspace_id):
+                    return JobCreated(**job_out(session, cached, cached=True))
+                # A workspace gets a copy that it can keep or delete.
+                own["workspace_id"] = access.open(session, settings).id
+                copy = store.copy_run(session, cached, **own)
+                return JobCreated(**job_out(session, copy), owner_token=owner_token)
 
         _check_quotas(session, client, settings, now)
-        owner_token = secrets.token_urlsafe(24)
-        job = repo.create_job(
-            session,
-            id=secrets.token_hex(16),
-            owner_token_hash=_sha256(owner_token),
-            client_hash=client,
-            idempotency_key=idempotency_key,
-            expires_at=state.jobs.expires_at(),
-            **fields,
-        )
+        if access.given:
+            own["workspace_id"] = access.open(session, settings).id
+        job = repo.create_job(session, **own, **fields)
         repo.add_event(session, job.id, "queued", None, "Research job queued", {})
-        payload = _job_out(session, job)
+        payload = job_out(session, job)
 
     state.jobs.submit(payload["id"])
     response.headers["Location"] = f"/api/v1/research/{payload['id']}"
@@ -508,10 +470,10 @@ def create_research(
     "/research/{job_id}",
     response_model=JobDetail,
     summary="Job details, including the result once finished",
-    responses=_errors(_JOB_ERRORS),
+    responses=route_errors(_JOB_ERRORS),
 )
 def get_research(job_id: str, request: Request) -> JobDetail:
-    state = _state(request)
+    state = get_state(request)
     job, out = _load_job(state, job_id)
     result = None
     if out["result_available"]:
@@ -526,10 +488,10 @@ def get_research(job_id: str, request: Request) -> JobDetail:
     "/research/{job_id}/status",
     response_model=JobOut,
     summary="Lightweight job status for polling",
-    responses=_errors(_JOB_ERRORS),
+    responses=route_errors(_JOB_ERRORS),
 )
 def get_status(job_id: str, request: Request) -> JobOut:
-    _, out = _load_job(_state(request), job_id)
+    _, out = _load_job(get_state(request), job_id)
     return JobOut(**out)
 
 
@@ -537,10 +499,10 @@ def get_status(job_id: str, request: Request) -> JobOut:
     "/research/{job_id}/result",
     response_model=ResultOut,
     summary="Final result",
-    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
+    responses=route_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def get_result(job_id: str, request: Request) -> ResultOut:
-    state = _state(request)
+    state = get_state(request)
     job, out = _load_job(state, job_id)
     with state.db.session() as session:
         row = repo.get_result(session, job_id) if out["result_available"] else None
@@ -554,19 +516,21 @@ def get_result(job_id: str, request: Request) -> ResultOut:
     status_code=202,
     response_model=JobOut,
     summary="Cancel a queued or running job",
-    responses=_errors(
+    responses=route_errors(
         {**_JOB_ERRORS, 403: "Missing/invalid owner token", 409: "Job already finished"}
     ),
 )
 def cancel_research(
     job_id: str,
     request: Request,
+    access: OptionalWorkspace,
     owner_token: str | None = Header(default=None, alias="X-Owner-Token"),
 ) -> JobOut:
-    state = _state(request)
-    job, _ = _load_job(state, job_id)
-    if not owner_token or not hmac.compare_digest(_sha256(owner_token), job.owner_token_hash):
-        raise ApiError(403, "forbidden", "Only the creator of this job can cancel it.")
+    state = get_state(request)
+    with state.db.session() as session:
+        job = find_job(session, job_id)
+        if not access.may_manage(session, job, owner_token):
+            raise ApiError(403, "forbidden", "Only the creator of this job can cancel it.")
     if JobStatus(job.status).is_terminal:
         raise ApiError(409, "already_finished", f"The job already {job.status}.")
     state.jobs.cancel(job_id)
@@ -577,7 +541,7 @@ def cancel_research(
 @router.get(
     "/research/{job_id}/download",
     summary="Download the report (Markdown or JSON)",
-    responses=_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
+    responses=route_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def download(
     job_id: str,
@@ -624,7 +588,7 @@ class _CountedStream(StreamingResponse):
     summary="Live progress stream (Server-Sent Events)",
     response_class=StreamingResponse,
     responses={
-        **_errors(_JOB_ERRORS),
+        **route_errors(_JOB_ERRORS),
         200: {"content": {"text/event-stream": {}}, "description": "SSE stream"},
     },
 )
@@ -634,10 +598,10 @@ async def stream_events(
     after: int = Query(0, ge=0, description="Only send events with a larger id"),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
 ) -> StreamingResponse:
-    state = _state(request)
+    state = get_state(request)
     await run_in_threadpool(_load_job, state, job_id)  # 404 for unknown jobs
     cursor = _resume_after(after, last_event_id)
-    client = _client_hash(request, state)
+    client = client_hash(request, state)
     if not state.streams.acquire(client):
         raise ApiError(429, "too_many_streams", "Too many open progress streams.", retry_after=30)
 
@@ -686,4 +650,4 @@ async def stream_events(
     )
 
 
-__all__ = ["ApiError", "WebState", "health_router", "router"]
+__all__ = ["health_router", "router"]
