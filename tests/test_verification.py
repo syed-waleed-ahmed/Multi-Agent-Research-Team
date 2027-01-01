@@ -146,7 +146,7 @@ def test_without_a_verdict_a_statement_stays_and_is_marked():
     """A checker that does not answer must not empty the report."""
     text, result = verify("Higher values are slower [E2].", Checker(silent=True), Editor())
 
-    assert text == "Higher values are slower <2>.\n"
+    assert text == "Higher values are slower <2>. *(not checked)*\n"
     assert result.statements[0].outcome is Outcome.UNCHECKED
 
 
