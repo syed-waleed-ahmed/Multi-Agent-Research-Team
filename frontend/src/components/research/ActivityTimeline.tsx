@@ -6,6 +6,10 @@ import {
   Clock,
   Cpu,
   ArrowRightLeft,
+  CircleMinus,
+  FileText,
+  FileX2,
+  Hourglass,
   Play,
   RotateCcw,
   Search,
@@ -16,8 +20,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { cn } from "../../lib/cn";
 import { formatTime } from "../../lib/format";
 import { buildTimeline, type ConnectionState, type TimelineItem, type TimelineKind, type TimelineTone } from "../../lib/jobState";
-import { stageInfo } from "../../lib/labels";
-import type { EventOut } from "../../lib/types";
+import type { EventOut, StageOut } from "../../lib/types";
 import { Spinner } from "../ui/Spinner";
 import { sheetClasses } from "../ui/styles";
 
@@ -27,10 +30,14 @@ const KIND_ICONS: Record<TimelineKind, typeof Search> = {
   stage_started: CircleDot,
   stage_completed: CircleCheck,
   stage_failed: CircleX,
+  stage_skipped: CircleMinus,
   llm: Cpu,
   search: Search,
   search_failed: SearchX,
+  page: FileText,
+  page_failed: FileX2,
   retry: RotateCcw,
+  wait: Hourglass,
   fallback: ArrowRightLeft,
   completed: Sparkles,
   failed: CircleX,
@@ -47,10 +54,10 @@ const TONE_STYLES: Record<TimelineTone, string> = {
 };
 
 /** One line of the run log: when, what kind of event, and what happened. */
-function TimelineEntry({ item }: { item: TimelineItem }) {
+function TimelineEntry({ item, stages }: { item: TimelineItem; stages: readonly StageOut[] }) {
   const Icon = KIND_ICONS[item.kind];
-  const stageAgent = item.stage ? stageInfo(item.stage).agent : null;
-  // Stage events already name their agent ("Research Agent started").
+  const stageAgent = stages.find((stage) => stage.stage === item.stage)?.agent;
+  // Stage events already name their agent ("Researcher started").
   const agent = stageAgent && !item.title.includes(stageAgent) ? stageAgent : null;
   return (
     <li className="grid grid-cols-[5.25rem_1rem_minmax(0,1fr)] items-start gap-x-3 py-1.5" data-kind={item.kind}>
@@ -71,12 +78,13 @@ function TimelineEntry({ item }: { item: TimelineItem }) {
 
 interface ActivityTimelineProps {
   events: EventOut[];
+  stages: readonly StageOut[];
   connection: ConnectionState;
   active: boolean;
 }
 
 /** The real event log of the run: searches, model requests, retries, fallbacks and errors. */
-export function ActivityTimeline({ events, connection, active }: ActivityTimelineProps) {
+export function ActivityTimeline({ events, stages, connection, active }: ActivityTimelineProps) {
   const items = useMemo(() => buildTimeline(events), [events]);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -115,7 +123,7 @@ export function ActivityTimeline({ events, connection, active }: ActivityTimelin
         ) : (
           <ol aria-label="Run events">
             {items.map((item) => (
-              <TimelineEntry key={item.key} item={item} />
+              <TimelineEntry key={item.key} item={item} stages={stages} />
             ))}
           </ol>
         )}

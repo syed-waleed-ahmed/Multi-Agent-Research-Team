@@ -302,6 +302,14 @@ class AgentOut(BaseModel):
     optional: bool = Field(..., description="Works only when the plan asks for it.")
 
 
+class DepthOut(BaseModel):
+    """What a run of this depth may use at most."""
+
+    id: Depth
+    questions: int
+    pages: int
+
+
 class MetaOut(BaseModel):
     version: str
     repository_url: str
@@ -309,6 +317,7 @@ class MetaOut(BaseModel):
     models: list[ModelOut]
     search_providers: list[str]
     depths: list[Depth]
+    depth_limits: list[DepthOut] = Field(..., description="What a run may use, by its depth.")
     report_styles: list[ReportStyle]
     limits: LimitsOut
     persistence: str = Field(..., description="'persistent' or 'ephemeral' storage.")

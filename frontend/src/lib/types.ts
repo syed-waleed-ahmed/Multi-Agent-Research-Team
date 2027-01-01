@@ -5,16 +5,11 @@
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
-export type StageStatus = "pending" | "running" | "completed" | "failed" | "cancelled";
+export type StageStatus = "pending" | "running" | "completed" | "failed" | "cancelled" | "skipped";
 
 export type Depth = "quick" | "standard" | "deep";
 
 export type ReportStyle = "technical_report" | "executive_brief" | "tutorial";
-
-/** Pipeline stages in execution order (`progress.STAGES`). */
-export type StageName = "research" | "coding" | "synthesis";
-
-export const STAGE_ORDER: readonly StageName[] = ["research", "coding", "synthesis"];
 
 // --------------------------------------------------------------------------
 // Requests
@@ -41,7 +36,7 @@ export interface ErrorBody {
 }
 
 export interface StageOut {
-  /** research | coding | synthesis */
+  /** planning | research | coding | writing | checking (older runs: research | coding | synthesis) */
   stage: string;
   /** Display name of the agent running this stage. */
   agent: string;
@@ -50,6 +45,8 @@ export interface StageOut {
   finished_at: string | null;
   attempts: number;
   searches: number;
+  /** Pages read. */
+  pages: number;
   llm_calls: number;
 }
 
@@ -103,6 +100,64 @@ export interface CitationCheckOut {
   unmatched: string[];
 }
 
+export interface QuestionOut {
+  text: string;
+  /** The search made for this question. */
+  query: string;
+  /** What the pages did not answer; empty if nothing is open. */
+  gap: string;
+}
+
+export interface PageOut {
+  /** Its number in the report; null if it is not cited. */
+  number: number | null;
+  url: string;
+  title: string;
+  /** `retrieval.SourceKind`, judged by the address; null if the page was not read. */
+  kind: string | null;
+  published: string | null;
+  /** Why the page could not be read; empty if it was. */
+  problem: string;
+}
+
+export interface QuoteOut {
+  url: string;
+  /** Copied from the page, never written by a model. */
+  text: string;
+  /** Address that makes the browser scroll to the quote. */
+  link: string;
+}
+
+export interface FindingOut {
+  id: number;
+  /** Position in `questions`; null if the fact check found it. */
+  question: number | null;
+  statement: string;
+  quotes: QuoteOut[];
+}
+
+export type StatementOutcome = "supported" | "corrected" | "unchecked" | "removed";
+
+export interface StatementOut {
+  text: string;
+  section: string;
+  outcome: StatementOutcome;
+  /** Ids of the findings it cites. */
+  findings: number[];
+  /** Wording before it was corrected; empty if unchanged. */
+  before: string;
+  /** What the fact-checker objected to. */
+  problem: string;
+}
+
+/** What a report rests on: from a statement to the words on the page. */
+export interface EvidenceOut {
+  questions: QuestionOut[];
+  sources: PageOut[];
+  findings: FindingOut[];
+  statements: StatementOut[];
+}
+
 export interface ResultOut {
   job_id: string;
   topic: string;
@@ -119,6 +174,8 @@ export interface ResultOut {
   duration_seconds: number;
   token_usage: Record<string, unknown>;
   truncated: boolean;
+  /** Null for runs made before version 3. */
+  evidence: EvidenceOut | null;
   created_at: string;
 }
 
@@ -133,9 +190,12 @@ export type KnownEventType =
   | "stage_started"
   | "stage_completed"
   | "stage_failed"
+  | "stage_skipped"
   | "llm_call"
   | "search"
+  | "page_read"
   | "retry"
+  | "quota_wait"
   | "provider_fallback"
   | "run_completed"
   | "run_failed"
@@ -167,12 +227,31 @@ export interface ModelOut {
   default: boolean;
 }
 
+/** One role of the team. */
+export interface AgentOut {
+  stage: string;
+  name: string;
+  task: string;
+  /** Works only when the plan asks for it. */
+  optional: boolean;
+}
+
+/** What a run of this depth may use at most. */
+export interface DepthOut {
+  id: Depth;
+  questions: number;
+  pages: number;
+}
+
 export interface MetaOut {
   version: string;
   repository_url: string;
+  /** The team, in the order of a run. */
+  agents: AgentOut[];
   models: ModelOut[];
   search_providers: string[];
   depths: Depth[];
+  depth_limits: DepthOut[];
   report_styles: ReportStyle[];
   limits: LimitsOut;
   /** "persistent" or "ephemeral" storage. */

@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import type { StartResearch } from "../../hooks/useStartResearch";
 import { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import { DEPTH_INFO, REPORT_STYLE_INFO } from "../../lib/labels";
+import { DEPTH_INFO, REPORT_STYLE_INFO, depthDescription } from "../../lib/labels";
 import { runsLeft } from "../../lib/quota";
 import { MIN_TOPIC_CHARS, type Depth, type MetaOut, type ReportStyle, type UsageOut } from "../../lib/types";
 import { Button } from "../ui/Button";
@@ -135,7 +135,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
           New research
         </h1>
         <p className="mt-2 max-w-[60ch] text-[0.9375rem] leading-6 text-fg-muted">
-          Describe what you want to know. The three agents run one after another and you can watch each step live.
+          Describe what you want to know. The agents work one after another, and you can watch each step live.
         </p>
       </div>
 
@@ -205,7 +205,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
               checked={depth === value}
               onSelect={setDepth}
               title={DEPTH_INFO[value].label}
-              description={DEPTH_INFO[value].description}
+              description={depthDescription(value, meta?.depth_limits)}
             />
           ))}
         </div>

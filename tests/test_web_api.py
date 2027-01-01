@@ -100,6 +100,7 @@ def test_meta_exposes_models_and_limits(client):
         "openai/gpt-oss-20b",
     ]
     assert body["depths"] == ["quick", "standard", "deep"]
+    assert body["depth_limits"][1] == {"id": "standard", "questions": 4, "pages": 10}
     assert body["limits"]["max_topic_chars"] == 300
     assert body["persistence"] == "ephemeral"
     assert body["search_providers"] == ["serper"]

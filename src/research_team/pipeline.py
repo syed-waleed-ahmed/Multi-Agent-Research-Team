@@ -79,6 +79,10 @@ class Limits:
     results: int = 8
     follow_up_pages: int = 2
 
+    @property
+    def most_pages(self) -> int:
+        return self.pages + self.follow_ups * self.follow_up_pages
+
 
 LIMITS = {
     "quick": Limits(questions=2, pages=4, evidence_chars=8_000, findings=8, follow_ups=0),

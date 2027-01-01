@@ -7,6 +7,7 @@ import { buttonClasses, sheetClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { cn } from "../lib/cn";
+import { TEAM } from "../lib/team";
 import { MIN_TOPIC_CHARS } from "../lib/types";
 
 const SUGGESTIONS = [
@@ -15,59 +16,42 @@ const SUGGESTIONS = [
   "Practical patterns for rate limiting a public REST API",
 ];
 
-const AGENTS = [
-  {
-    name: "Research Agent",
-    output: "Sourced research notes",
-    text: "Plans targeted web searches (2, 4 or 6 depending on depth), reads the results and writes notes that keep every source URL.",
-  },
-  {
-    name: "Coding Agent",
-    output: "Code examples",
-    text: "Turns the findings into practical code and implementation notes, so the report is something you can act on.",
-  },
-  {
-    name: "Manager Agent",
-    output: "Final cited report",
-    text: "Reviews the notes and code, resolves gaps and writes the final Markdown report in the style you chose, with references.",
-  },
-];
-
 const VALUE = [
   {
-    title: "Sourced, not just generated",
-    text: "Every link in the report is checked against the pages search actually returned. Links that were not retrieved are flagged so you know what to verify.",
+    title: "Written from pages, not from memory",
+    text: "The report rests on sentences that were read on web pages during the run. Code copies the quotes and builds the links, so neither is made up by a model.",
   },
   {
-    title: "Practical by default",
-    text: "A dedicated agent writes code examples and implementation notes instead of leaving you with a summary of a summary.",
+    title: "Checked before you see it",
+    text: "A second agent compares every statement with the sentences it cites. What does not hold is corrected or removed, and you can see what was changed.",
   },
   {
-    title: "Transparent while it works",
-    text: "Watch each agent start and finish, every search query and model request, retries and provider fallbacks, as they really happen.",
+    title: "Honest about the gaps",
+    text: "Questions that the pages did not answer are named at the end of the report instead of being filled with something plausible.",
   },
 ];
 
 const STEPS = [
   { title: "Describe your topic", text: "Add optional instructions, pick a depth and a report style." },
-  { title: "Agents run in sequence", text: "Research, then code, then review, streamed live to your browser." },
-  { title: "Review with evidence", text: "Read the report next to its sources and the citation check." },
+  { title: "Follow the work", text: "See the plan, every search and every page as the agents get to them." },
+  { title: "Check what matters", text: "Click a number in the text, and its page opens at the quoted sentence." },
   { title: "Keep it", text: "Copy it, download Markdown or JSON, or print it to PDF." },
 ];
 
 const FEATURES = [
-  { title: "Live agent view", text: "Real progress events over Server-Sent Events, with a polling fallback." },
-  { title: "Cited sources with citation check", text: "Retrieved sources listed with their queries; unretrieved links flagged." },
-  { title: "Code examples", text: "Highlighted, copyable code blocks from the Coding Agent." },
-  { title: "Markdown & JSON download", text: "The report with sources and methodology, or the full structured result." },
+  { title: "Evidence for every statement", text: "The statement, the verdict and the quoted sentence next to each other." },
+  { title: "Sources by kind", text: "Papers, authorities, documentation, news, blogs and forums are named as such." },
+  { title: "Live view of the team", text: "Real events over Server-Sent Events, with polling as a fallback." },
+  { title: "Code when it helps", text: "A short example for technical topics, and none where it would be padding." },
+  { title: "Markdown & JSON download", text: "The report with its sources, or the full record with every quote." },
   { title: "Print to PDF", text: "A print layout with just the report and its sources." },
   { title: "Open source (MIT)", text: "Read the code, self-host it, change it." },
   { title: "Free-tier friendly", text: "Per-visitor quotas, a job queue and reuse of identical recent requests." },
 ];
 
 const STACK = [
-  { name: "CrewAI", role: "Agent orchestration" },
-  { name: "Groq", role: "LLM inference" },
+  { name: "Python", role: "Agents, retrieval and fact check" },
+  { name: "Groq", role: "Language models" },
   { name: "Serper / Tavily", role: "Web search" },
   { name: "FastAPI", role: "API and live event stream" },
   { name: "React", role: "This interface" },
@@ -160,12 +144,12 @@ function RoutingSlip() {
         <p className="text-sm text-fg-muted">One agent at a time</p>
       </div>
       <ol className="px-5 pt-5 pb-6">
-        {AGENTS.map(({ name, output, text }, index) => {
-          const last = index === AGENTS.length - 1;
+        {TEAM.map(({ name, output, text }, index) => {
+          const last = index === TEAM.length - 1;
           return (
             <li
               key={name}
-              className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 pb-7 [--slip-gap:0rem] [--slip-top:2rem] [--slip-x:1rem] last:pb-0"
+              className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-4 pb-6 [--slip-gap:0rem] [--slip-top:2rem] [--slip-x:1rem] last:pb-0"
             >
               <span className="slip-mark" data-state="done">
                 <span className="sr-only">Step </span>
@@ -175,7 +159,7 @@ function RoutingSlip() {
               <div className="min-w-0">
                 <h3 className="text-base leading-8 font-bold">{name}</h3>
                 <p className="text-sm leading-6 text-fg-muted">{text}</p>
-                <p className="mt-2 text-sm">
+                <p className="mt-1 text-sm">
                   <span className="text-fg-subtle">{last ? "Delivers" : "Hands over"}</span>{" "}
                   <span className="font-semibold">{output}</span>
                 </p>
@@ -185,7 +169,7 @@ function RoutingSlip() {
         })}
       </ol>
       <p className="border-t border-line px-5 py-3.5 text-sm leading-6 text-fg-muted">
-        You follow every step live, then get the report with its sources, citation check and methodology.
+        You follow every step live, then get the report with its evidence, sources and methodology.
       </p>
     </div>
   );
@@ -204,11 +188,11 @@ export default function LandingPage() {
               id="hero-heading"
               className="text-[2.5rem] leading-[1.03] font-extrabold tracking-[-0.035em] sm:text-[3.25rem] lg:text-[3.75rem]"
             >
-              Research any topic with a team of AI agents
+              Research you can check, sentence by sentence
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-8 text-fg-muted">
-              A Research Agent searches the web and takes sourced notes, a Coding Agent writes practical examples, and
-              a Manager Agent turns it all into a cited report. You watch every step as it happens.
+              A team of AI agents searches the web, reads the pages and writes a cited report. Before you see it, a
+              fact-checker compares every statement with the page it cites.
             </p>
             <HeroForm />
           </div>

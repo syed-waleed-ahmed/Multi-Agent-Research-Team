@@ -1,9 +1,10 @@
 import { Ban, CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useNow } from "../../hooks/useNow";
 import { parseServerDate, serverNow } from "../../lib/clock";
 import { cn } from "../../lib/cn";
-import { formatClock, formatDuration, formatTime } from "../../lib/format";
-import { lookup, stageInfo, stageStatusLabel } from "../../lib/labels";
+import { formatClock, formatDuration } from "../../lib/format";
+import { lookup, readable, stageStatusLabel } from "../../lib/labels";
 import type { StageOut, StageStatus } from "../../lib/types";
 
 /** How the sign-off mark and the status label look for each stage status. */
@@ -19,13 +20,17 @@ const STATUS_STYLE: Record<StageStatus, StatusStyle> = {
   completed: { color: "text-success", Icon: CircleCheck, mark: "done" },
   failed: { color: "text-danger", Icon: CircleX, mark: "failed" },
   cancelled: { color: "text-fg-muted", Icon: Ban },
+  skipped: { color: "text-fg-subtle", Icon: CircleMinus },
 };
-const SKIPPED_STYLE: StatusStyle = { color: "text-fg-subtle", Icon: CircleMinus };
 
 interface AgentCardProps {
   stage: StageOut;
   /** 1-based position in the pipeline. */
   step: number;
+  /** What the agent does, in one sentence. */
+  task?: string;
+  /** What the agent has produced so far. */
+  children?: ReactNode;
   /** The job has ended: a stage still pending will never run. */
   jobFinished?: boolean;
   /** Last agent on the slip: nothing is handed on after it. */
@@ -37,25 +42,27 @@ interface AgentCardProps {
  * straight from the job snapshot. The spine below the sign-off mark fills
  * once this agent has finished and handed its work to the next one.
  */
-export function AgentCard({ stage, step, jobFinished = false, last = false }: AgentCardProps) {
+export function AgentCard({ stage, step, task, children, jobFinished = false, last = false }: AgentCardProps) {
   const running = stage.status === "running";
   const now = useNow(1000, running);
-  const info = stageInfo(stage.stage);
-  const skipped = jobFinished && stage.status === "pending";
-  const { color, Icon, mark } = skipped ? SKIPPED_STYLE : (lookup(STATUS_STYLE, stage.status) ?? STATUS_STYLE.pending);
-  const statusLabel = skipped ? "Not run" : stageStatusLabel(stage.status);
+  const neverRan = jobFinished && stage.status === "pending";
+  const { color, Icon, mark } =
+    lookup(STATUS_STYLE, neverRan ? "skipped" : stage.status) ?? STATUS_STYLE.pending;
+  const statusLabel = neverRan ? "Not run" : stageStatusLabel(stage.status);
 
   const started = parseServerDate(stage.started_at);
   const finished = parseServerDate(stage.finished_at);
-  let timing: { label: string; value: string } | null = null;
+  const facts: [label: string, value: string | number][] = [];
   if (started !== null && running) {
-    timing = { label: "Elapsed", value: formatClock((serverNow(now) - started) / 1000) };
+    facts.push(["Elapsed", formatClock((serverNow(now) - started) / 1000)]);
   } else if (started !== null && finished !== null) {
-    timing = {
-      label: stage.status === "completed" ? "Took" : "Ran for",
-      value: formatDuration(Math.max(0, finished - started) / 1000),
-    };
+    const label = stage.status === "completed" ? "Took" : "Ran for";
+    facts.push([label, formatDuration(Math.max(0, finished - started) / 1000)]);
   }
+  // A counter that stays at zero says nothing about an agent that never searches.
+  if (stage.searches > 0) facts.push(["Web searches", stage.searches]);
+  if (stage.pages > 0) facts.push(["Pages read", stage.pages]);
+  if (stage.llm_calls > 0) facts.push(["Model requests", stage.llm_calls]);
 
   return (
     <article
@@ -75,41 +82,31 @@ export function AgentCard({ stage, step, jobFinished = false, last = false }: Ag
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
           <h3 id={`agent-${stage.stage}-name`} className="text-base leading-8 font-bold">
-            {stage.agent || info.agent}
+            {stage.agent || readable(stage.stage)}
           </h3>
           <span className={cn("inline-flex items-center gap-1.5 text-sm font-semibold", color)}>
             <Icon aria-hidden="true" className={cn("size-4", running && "motion-safe:animate-spin")} />
             {statusLabel}
           </span>
         </div>
-        {info.role && <p className="text-sm leading-6 text-fg-muted">{info.role}</p>}
+        {task && <p className="max-w-[68ch] text-sm leading-6 text-fg-muted">{task}</p>}
 
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
-          <div>
-            <dt className="text-xs text-fg-subtle">Started</dt>
-            <dd className="font-medium tabular-nums">{started !== null ? formatTime(stage.started_at) : "Not yet"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">{timing?.label ?? "Duration"}</dt>
-            <dd className="font-medium tabular-nums" aria-live="off">
-              {timing?.value ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">Web searches</dt>
-            <dd className="font-medium tabular-nums">{stage.searches}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-fg-subtle">Model requests</dt>
-            <dd className="font-medium tabular-nums">{stage.llm_calls}</dd>
-          </div>
-          {stage.attempts > 1 && (
-            <div className="col-span-full">
-              <dt className="sr-only">Attempts</dt>
-              <dd className="text-sm text-warning">Attempt {stage.attempts} (switched provider after an error)</dd>
-            </div>
-          )}
-        </dl>
+        {facts.length > 0 && (
+          <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            {facts.map(([label, value]) => (
+              <div key={label} className="flex gap-1.5">
+                <dt className="text-fg-subtle">{label}</dt>
+                <dd className="font-semibold tabular-nums" aria-live="off">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {stage.attempts > 1 && (
+          <p className="mt-1 text-sm text-warning">Attempt {stage.attempts} (switched provider after an error)</p>
+        )}
+        {children}
       </div>
     </article>
   );

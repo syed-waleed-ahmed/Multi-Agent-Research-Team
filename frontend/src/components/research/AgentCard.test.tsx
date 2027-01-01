@@ -9,12 +9,13 @@ const NOW = new Date("2026-11-15T12:00:00.000Z");
 function stage(overrides: Partial<StageOut> = {}): StageOut {
   return {
     stage: "research",
-    agent: "Research Agent",
+    agent: "Researcher",
     status: "pending",
     started_at: null,
     finished_at: null,
     attempts: 0,
     searches: 0,
+    pages: 0,
     llm_calls: 0,
     ...overrides,
   };
@@ -38,23 +39,23 @@ afterEach(() => {
 describe("AgentCard", () => {
   it("shows a waiting agent without inventing timings", () => {
     render(<AgentCard stage={stage()} step={1} />);
-    const card = screen.getByRole("article", { name: "Research Agent" });
+    const card = screen.getByRole("article", { name: "Researcher" });
     expect(within(card).getByText("Waiting")).toBeInTheDocument();
-    expect(valueOf("Started")).toBe("Not yet");
-    expect(valueOf("Duration")).toBe("—");
+    expect(card.querySelector("dl")).toBeNull();
     expect(card).toHaveAttribute("data-status", "pending");
   });
 
   it("shows the elapsed time of a running stage from the server timestamp", () => {
     render(
       <AgentCard
-        stage={stage({ status: "running", started_at: "2026-11-15T11:58:55.123456Z", attempts: 1, searches: 2, llm_calls: 3 })}
+        stage={stage({ status: "running", started_at: "2026-11-15T11:58:55.123456Z", attempts: 1, searches: 2, pages: 5, llm_calls: 3 })}
         step={1}
       />,
     );
     expect(screen.getByText("Running")).toBeInTheDocument();
     expect(valueOf("Elapsed")).toBe("1:04");
     expect(valueOf("Web searches")).toBe("2");
+    expect(valueOf("Pages read")).toBe("5");
     expect(valueOf("Model requests")).toBe("3");
   });
 
@@ -63,7 +64,7 @@ describe("AgentCard", () => {
       <AgentCard
         stage={stage({
           stage: "coding",
-          agent: "Coding Agent",
+          agent: "Coder",
           status: "completed",
           started_at: "2026-11-15T11:59:00.000Z",
           finished_at: "2026-11-15T11:59:42.500Z",
@@ -73,7 +74,7 @@ describe("AgentCard", () => {
         step={2}
       />,
     );
-    expect(screen.getByRole("article", { name: "Coding Agent" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Coder" })).toBeInTheDocument();
     expect(screen.getByText("Completed")).toBeInTheDocument();
     expect(valueOf("Took")).toBe("42s");
     vi.advanceTimersByTime(5000);
@@ -81,9 +82,22 @@ describe("AgentCard", () => {
   });
 
   it("marks stages that never ran once the job has ended", () => {
-    render(<AgentCard stage={stage({ stage: "synthesis", agent: "Manager Agent" })} step={3} jobFinished />);
+    render(<AgentCard stage={stage({ stage: "writing", agent: "Writer" })} step={3} jobFinished />);
     expect(screen.getByText("Not run")).toBeInTheDocument();
     expect(screen.queryByText("Waiting")).not.toBeInTheDocument();
+  });
+
+  it("says that an agent is not needed, also after the run", () => {
+    const { rerender } = render(<AgentCard stage={stage({ stage: "coding", agent: "Coder", status: "skipped" })} step={3} />);
+    expect(screen.getByText("Not needed")).toBeInTheDocument();
+    rerender(<AgentCard stage={stage({ stage: "coding", agent: "Coder", status: "skipped" })} step={3} jobFinished />);
+    expect(screen.getByText("Not needed")).toBeInTheDocument();
+  });
+
+  it("names only the counters that an agent has used", () => {
+    render(<AgentCard stage={stage({ status: "completed", llm_calls: 1 })} step={1} />);
+    expect(screen.queryByText("Web searches")).not.toBeInTheDocument();
+    expect(valueOf("Model requests")).toBe("1");
   });
 
   it("labels the run time of a stage that stopped early", () => {

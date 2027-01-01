@@ -46,6 +46,7 @@ from starlette.types import Receive, Scope, Send
 
 from .. import __version__
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
+from ..pipeline import LIMITS
 from ..progress import AGENTS
 from ..text import sanitize_user_text
 from . import repository as repo
@@ -57,6 +58,7 @@ from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .schemas import (
     AgentOut,
     Depth,
+    DepthOut,
     ErrorResponse,
     EventOut,
     HealthOut,
@@ -315,6 +317,10 @@ def meta(request: Request) -> MetaOut:
         models=available_models(config, settings),
         search_providers=list(config.configured_search_providers) if config else [],
         depths=list(Depth),
+        depth_limits=[
+            DepthOut(id=Depth(name), questions=limits.questions, pages=limits.most_pages)
+            for name, limits in LIMITS.items()
+        ],
         report_styles=list(ReportStyle),
         limits=LimitsOut(
             max_topic_chars=settings.max_topic_chars,
