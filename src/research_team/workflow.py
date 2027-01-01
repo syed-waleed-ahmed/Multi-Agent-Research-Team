@@ -34,8 +34,9 @@ from .report import (
     check_citations,
     enforce_max_length,
 )
-from .roles import REPORT_OUTLINES
+from .roles import REPORT_OUTLINES, Plan
 from .search import SearchResult, clean_text, normalize_url
+from .team import TeamSettings
 from .text import sanitize_user_text
 
 log = get_logger("workflow")
@@ -53,6 +54,9 @@ class ResearchOptions:
     instructions: str | None = None
     #: Model override for the primary provider (``None`` = configured default).
     model: str | None = None
+    #: The questions to answer; ``None`` leaves them to the Planner.
+    plan: Plan | None = None
+    team: TeamSettings = field(default_factory=TeamSettings)
 
     def validate(self) -> None:
         if self.depth not in DEPTHS:
@@ -146,18 +150,40 @@ def run_research_workflow(
     config = config or get_config()
     control = control or RunControl(config.workflow_timeout)
     log.info("Starting research: depth=%s style=%s", options.depth, options.report_style)
-    run = ResearchRun(
+    run = _prepare(
+        topic, config, options, on_progress=on_progress, control=control, journal=journal
+    )
+    return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
+
+
+def _prepare(topic: str, config: AppConfig, options: ResearchOptions, **more: Any) -> ResearchRun:
+    return ResearchRun(
         topic,
         config,
         depth=options.depth,
         style=options.report_style,
         instructions=options.instructions,
         model=options.model,
-        on_progress=on_progress,
-        control=control,
-        journal=journal,
+        plan=options.plan,
+        settings=options.team,
+        **more,
     )
-    return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
+
+
+def plan_topic(
+    topic: str, config: AppConfig, options: ResearchOptions, *, control: RunControl | None = None
+) -> Plan:
+    """The questions a run would work on, for somebody who wants to see them first.
+
+    One request to the smaller model. Put the plan, changed or not, into the options of the
+    run: then the Planner is not asked again.
+    """
+    options.validate()
+    run = _prepare(sanitize_user_text(topic, 1000), config, options, control=control)
+    try:
+        return run.make_plan()
+    finally:
+        run.close()
 
 
 def complete(
@@ -229,6 +255,8 @@ def _result(
         models=list(dict.fromkeys(attempt.model for attempt in run.team.attempts)),
         search_provider=run.search.name,
         stage_durations=run.stage_durations,
+        settings=run.settings,
+        given_plan=run.given_plan is not None,
     )
     usage = run.team.usage
     return ResearchResult(

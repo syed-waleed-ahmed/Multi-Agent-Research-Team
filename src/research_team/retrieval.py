@@ -291,6 +291,43 @@ class Reader(Protocol):
     def read(self, url: str) -> Page: ...
 
 
+def is_on_site(url: str, site: str) -> bool:
+    """Whether a page belongs to a site: ``example.org`` includes ``docs.example.org``."""
+    host = _host(url)
+    return host == site or host.endswith(f".{site}")
+
+
+class SiteSearch:
+    """A search that is limited to some sites or leaves some out.
+
+    The search engine is told, so that the places in its result are not wasted. Whether a
+    page is used is decided here, because an engine may ignore it.
+    """
+
+    #: More would make the query longer than search engines read.
+    _MAX_NAMED = 8
+
+    def __init__(
+        self, provider: SearchProvider, only: Sequence[str] = (), blocked: Sequence[str] = ()
+    ) -> None:
+        self.name = provider.name
+        self._provider = provider
+        self._only = tuple(only)
+        self._blocked = tuple(blocked)
+        wanted = " OR ".join(f"site:{site}" for site in self._only[: self._MAX_NAMED])
+        unwanted = " ".join(f"-site:{site}" for site in self._blocked[: self._MAX_NAMED])
+        self._suffix = f" {wanted}" if wanted else f" {unwanted}"
+
+    def _is_wanted(self, url: str) -> bool:
+        if any(is_on_site(url, site) for site in self._blocked):
+            return False
+        return not self._only or any(is_on_site(url, site) for site in self._only)
+
+    def search(self, query: str, *, num_results: int) -> list[SearchResult]:
+        results = self._provider.search(query + self._suffix, num_results=num_results)
+        return [result for result in results if self._is_wanted(result.url)]
+
+
 class JournaledSearch:
     """A search provider that does not send a search again that has a result."""
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TypeVar
 
@@ -34,6 +34,7 @@ from .retrieval import (
     JournaledSearch,
     PassageIndex,
     Reader,
+    SiteSearch,
     Source,
     merge_rankings,
     read_leads,
@@ -58,6 +59,7 @@ from .roles import (
     write_report,
 )
 from .search import SearchProvider, SearchResult, build_search_provider
+from .team import TeamSettings, add_note
 from .verification import Verification, verify_draft
 
 log = get_logger("pipeline")
@@ -234,8 +236,12 @@ class ResearchRun:
         reader: Reader | None = None,
         team: Team | None = None,
         journal: Journal | None = None,
+        plan: Plan | None = None,
+        settings: TeamSettings | None = None,
     ) -> None:
         self.topic = topic
+        self.settings = settings or TeamSettings()
+        self.given_plan = plan
         self.style = style
         self.instructions = instructions
         self.limits = LIMITS[depth]
@@ -261,6 +267,10 @@ class ResearchRun:
         self.team = team or Team(
             config, model, control=self.control, on_progress=on_progress, journal=journal
         )
+        if self.settings.only_sites or self.settings.blocked_sites:
+            self.search = SiteSearch(
+                self.search, self.settings.only_sites, self.settings.blocked_sites
+            )
         self.research = Research()
         self.stage_durations: dict[str, float] = {}
         self._stage = Stage.PLANNING
@@ -291,23 +301,30 @@ class ResearchRun:
 
     # -- steps -------------------------------------------------------------
     def _plan(self) -> dict[str, object]:
+        plan = self.given_plan or self.make_plan()
+        if self.settings.code != "auto":
+            plan = replace(plan, code=self.settings.code == "always")
+        self.research.plan = replace(plan, questions=plan.questions[: self.limits.questions])
+        return {"questions": [question.text for question in plan.questions]}
+
+    def make_plan(self) -> Plan:
+        """Ask the Planner. This is also all that a preview of the plan does."""
         try:
-            plan = self.team.ask(
+            return self.team.ask(
                 "fast",
                 Stage.PLANNING,
                 lambda client: plan_research(
                     client,
                     self.topic,
-                    instructions=self.instructions,
+                    instructions=add_note(self.instructions, self.settings.planner_note),
                     count=self.limits.questions,
                     today=self.today,
+                    researchers=self.settings.researchers,
                 ),
             )
         except UnusableAnswerError as exc:
             log.warning("No usable plan, the topic is the only question: %s", exc)
-            plan = topic_as_plan(self.topic)
-        self.research.plan = plan
-        return {"questions": [question.text for question in plan.questions]}
+            return topic_as_plan(self.topic)
 
     def _collect(self) -> dict[str, object]:
         research, limits = self.research, self.limits
@@ -316,7 +333,7 @@ class ResearchRun:
         for position, question in enumerate(questions):
             self._extract(position, question, rankings[position])
         for position, missing in list(research.gaps.items())[: limits.follow_ups]:
-            follow_up = Question(missing, missing)
+            follow_up = Question(missing, missing, questions[position].asked_by)
             (ranking,) = self._search_and_read([follow_up], limits.follow_up_pages)
             self._extract(position, follow_up, ranking)
         if not research.cards:
@@ -333,7 +350,10 @@ class ResearchRun:
                 "strong",
                 Stage.CODING,
                 lambda client: write_code_example(
-                    client, self.topic, self.research.cards, instructions=self.instructions
+                    client,
+                    self.topic,
+                    self.research.cards,
+                    instructions=add_note(self.instructions, self.settings.writer_note),
                 ),
             )
         except UnusableAnswerError as exc:
@@ -349,7 +369,7 @@ class ResearchRun:
                 self.topic,
                 self.research.cards,
                 self.research.plan.questions,
-                instructions=self.instructions,
+                instructions=add_note(self.instructions, self.settings.writer_note),
                 style=self.style,
                 max_tokens=self.report_tokens,
             ),
@@ -436,6 +456,8 @@ class ResearchRun:
             ranking=ranking,
             max_chars=self.limits.evidence_chars,
         )
+        own = self.settings.researcher(question.asked_by)
+        focus = " ".join(filter(None, (own.focus if own else "", self.settings.researcher_note)))
         try:
             findings = self.team.ask(
                 "strong",
@@ -448,6 +470,7 @@ class ResearchRun:
                     position=position,
                     first_number=len(research.cards) + 1,
                     count=self.limits.findings,
+                    focus=focus,
                 ),
             )
         except UnusableAnswerError as exc:

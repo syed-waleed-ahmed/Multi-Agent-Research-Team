@@ -17,6 +17,7 @@ from .pipeline import Research
 from .report import source_title
 from .retrieval import SourceKind
 from .search import SearchResult, normalize_url
+from .team import TeamSettings
 from .text import without_links
 from .verification import Outcome
 
@@ -196,7 +197,12 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
     cards = research.verification.cards or {card.number: card for card in research.cards}
     return {
         "questions": [
-            {"text": question.text, "query": question.query, "gap": research.gaps.get(position, "")}
+            {
+                "text": question.text,
+                "query": question.query,
+                "asked_by": question.asked_by,
+                "gap": research.gaps.get(position, ""),
+            }
             for position, question in enumerate(research.plan.questions)
         ],
         "sources": sources,
@@ -230,12 +236,38 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
     }
 
 
+def _in_code(text: str) -> str:
+    return text.replace("`", "'")
+
+
+def _describe_settings(settings: TeamSettings, given_plan: bool) -> list[str]:
+    """What the visitor changed about the team: a reader has to know why a report is narrow."""
+    lines = []
+    if given_plan:
+        lines.append("- **Plan:** reviewed or written by the person who started the run")
+    if settings.only_sites:
+        lines.append(f"- **Only pages of:** {', '.join(f'`{s}`' for s in settings.only_sites)}")
+    if settings.blocked_sites:
+        lines.append(f"- **No pages of:** {', '.join(f'`{s}`' for s in settings.blocked_sites)}")
+    for one in settings.researchers:
+        lines.append(f"- **{without_links(one.name)}:** looked for {without_links(one.focus)}")
+    notes = (
+        ("Planner", settings.planner_note),
+        ("Researcher", settings.researcher_note),
+        ("Writer", settings.writer_note),
+    )
+    lines += [f"- **Note to the {who}:** {without_links(note)}" for who, note in notes if note]
+    return lines
+
+
 def write_methodology(
     research: Research,
     *,
     models: Sequence[str],
     search_provider: str,
     stage_durations: dict[str, float],
+    settings: TeamSettings | None = None,
+    given_plan: bool = False,
 ) -> str:
     """How the report came about, from what the engine recorded."""
     verification = research.verification
@@ -264,9 +296,10 @@ def write_methodology(
     if stage_durations:
         timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
         lines.append(f"- **Time:** {timing}")
+    lines += _describe_settings(settings or TeamSettings(), given_plan)
     lines += ["", "**Questions and searches**", ""]
     lines += [
-        f"{i}. {without_links(q.text)} (`{q.query}`)"
+        f"{i}. {without_links(q.text)} (`{_in_code(q.query)}`)"
         for i, q in enumerate(research.plan.questions, 1)
     ]
     lines += [

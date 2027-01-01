@@ -151,7 +151,12 @@ def test_the_evidence_as_data_connects_statements_findings_and_pages():
         "https://c.example/": None,
     }
     assert data["sources"][-1]["problem"] == "HTTP 404"
-    assert data["questions"][1] == {"text": "When?", "query": "release", "gap": "release notes"}
+    assert data["questions"][1] == {
+        "text": "When?",
+        "query": "release",
+        "asked_by": "",
+        "gap": "release notes",
+    }
 
 
 def test_cited_pages_come_first_in_the_source_list():
