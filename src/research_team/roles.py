@@ -477,9 +477,9 @@ class CheckResult:
 def check_statements(client: ChatClient, items: Sequence[CheckItem]) -> list[CheckResult | None]:
     """One result for every item; ``None`` where the Fact-checker gave no verdict.
 
-    The model judges single claims and names the sentences. The verdict on the statement is
-    drawn here: asked for it directly, gpt-oss-20b let 6 of 28 wrong statements pass that
-    it rejects claim by claim.
+    The model judges single claims and names the sentences that state them; the verdict on the
+    statement is drawn here. So a claim that it calls stated without naming a sentence does not
+    count, and a reader can see which part of a statement failed.
     """
     content = "\n\n".join(
         f"<statement id={number}>{as_data(item.statement)}</statement>\n"
