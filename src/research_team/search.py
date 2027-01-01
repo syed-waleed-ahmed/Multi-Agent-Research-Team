@@ -87,11 +87,22 @@ def clean_text(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+# Parameters that only tell a site where a visitor came from.
+_TRACKING = re.compile(
+    r"(?:utm_\w+|gclid|fbclid|msclkid|mc_cid|mc_eid|igshid|srsltid)(?:=|$)", re.I
+)
+
+
+def _without_tracking(query: str) -> str:
+    return "&".join(part for part in query.split("&") if not _TRACKING.match(part))
+
+
 def safe_url(value: Any) -> str | None:
     """Return a normalised http(s) URL, or ``None`` for anything else.
 
     Rejects ``javascript:``, ``data:``, relative and credential-bearing URLs so
-    that a result can be rendered as a link without enabling script injection.
+    that a result can be rendered as a link without enabling script injection. Parameters
+    that only track visitors are dropped.
     """
     raw = str(value or "").strip()
     if not raw or len(raw) > 2048:
@@ -104,15 +115,21 @@ def safe_url(value: Any) -> str | None:
         return None
     if parts.username or parts.password:
         return None
-    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, parts.query, ""))
+    query = _without_tracking(parts.query)
+    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, query, ""))
 
 
 def normalize_url(url: str) -> str:
-    """Canonical form used to compare URLs (scheme/host case, trailing slash, www)."""
+    """Canonical form used to compare URLs.
+
+    Scheme, host case, ``www.``, a trailing slash and tracking parameters do not make
+    another page.
+    """
     parts = urlsplit(url.strip())
     host = (parts.hostname or "").lower().removeprefix("www.")
     path = parts.path.rstrip("/") or "/"
-    return f"{host}{path}" + (f"?{parts.query}" if parts.query else "")
+    query = _without_tracking(parts.query)
+    return f"{host}{path}" + (f"?{query}" if query else "")
 
 
 # --------------------------------------------------------------------------- #

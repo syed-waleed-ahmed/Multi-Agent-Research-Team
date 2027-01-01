@@ -25,20 +25,22 @@ from research_team.providers import complete, provider_spec
 from . import runner, summary
 from .quota import watch_requests
 from .single_agent import run_single_agent
-from .topics import Topic, find_missing_anchors, load_topics
+from .topics import TOPIC_SETS, Topic, find_missing_anchors, load_topics
 
 RESULTS = Path(__file__).with_name("results")
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 #: Another model family than the writer's, with a daily quota of its own on Groq.
 DEFAULT_JUDGE = "qwen/qwen3.8-27b"
 EXIT_INCOMPLETE = 3
+SET_HELP = "the test topics, or the development topics used for tuning (default: test)"
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m evals", description=__doc__)
     parser.formatter_class = argparse.RawDescriptionHelpFormatter
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check-topics", help="look every point up on its source page")
+    check = commands.add_parser("check-topics", help="look every point up on its source page")
+    check.add_argument("--set", choices=TOPIC_SETS, default="test", help=SET_HELP)
     for name, text in (
         ("generate", "write the missing reports of both systems"),
         ("score", "score the reports that have no scores yet"),
@@ -46,6 +48,8 @@ def _parser() -> argparse.ArgumentParser:
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("--run", required=True, help="folder name under evals/results/")
+        if name != "report":
+            command.add_argument("--set", choices=TOPIC_SETS, default="test", help=SET_HELP)
         if name == "generate":
             command.add_argument("--model", default=DEFAULT_MODEL)
             command.add_argument("--depth", choices=DEPTHS, default="standard")
@@ -93,7 +97,10 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
-    topics = load_topics()
+    if args.command == "report":
+        print(summary.render(RESULTS / args.run), end="")
+        return 0
+    topics = load_topics(TOPIC_SETS[args.set])
 
     if args.command == "check-topics":
         problems = find_missing_anchors(topics, PageReader().read)
@@ -104,10 +111,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if problems else 0
 
     folder = RESULTS / args.run
-    if args.command == "report":
-        print(summary.render(folder), end="")
-        return 0
-
     config = _config()
     if args.command == "generate":
         options = ResearchOptions(depth=args.depth, model=args.model)
