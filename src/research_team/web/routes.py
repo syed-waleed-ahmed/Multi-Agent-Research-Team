@@ -17,6 +17,7 @@ Versioned resource endpoints (``/api/v1``):
 * ``GET  /research/{id}/events``       — live progress (Server-Sent Events)
 * ``GET  /research/{id}/result``       — final result (409 until it succeeds)
 * ``POST /research/{id}/cancel``       — cancel (requires ``X-Owner-Token``)
+* ``POST /research/{id}/resume``       — continue a run that stopped (the same)
 * ``GET  /research/{id}/download``     — Markdown or JSON download
 
 Access model: job ids are unguessable (128-bit random), so a job URL acts as a
@@ -130,6 +131,7 @@ def job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict
         ),
         "cached": cached or job.copied_from is not None,
         "result_available": has_result,
+        "resumable": repo.can_resume(job),
     }
 
 
@@ -369,6 +371,10 @@ def _check_quotas(session: Session, client: str, settings: WebSettings, now: dat
             "Please try again tomorrow, or self-host it with your own free API keys.",
             retry_after=3600,
         )
+    _check_queue(session, settings)
+
+
+def _check_queue(session: Session, settings: WebSettings) -> None:
     if repo.count_status(session, [JobStatus.QUEUED.value]) >= settings.max_queued_jobs:
         raise ApiError(
             503,
@@ -536,6 +542,41 @@ def cancel_research(
     state.jobs.cancel(job_id)
     _, out = _load_job(state, job_id)
     return JobOut(**out)
+
+
+@router.post(
+    "/research/{job_id}/resume",
+    status_code=202,
+    response_model=JobOut,
+    summary="Continue a run that failed or was cancelled",
+    responses=route_errors(
+        {
+            **_JOB_ERRORS,
+            403: "Not the caller's run",
+            409: "The run cannot be continued",
+            503: "Server busy or not configured",
+        }
+    ),
+)
+def resume_research(
+    job_id: str,
+    request: Request,
+    access: OptionalWorkspace,
+    owner_token: str | None = Header(default=None, alias="X-Owner-Token"),
+) -> JobOut:
+    state = get_state(request)
+    state.require_config()
+    with state.jobs.create_lock, state.db.session() as session:
+        job = find_job(session, job_id)
+        if not access.may_manage(session, job, owner_token):
+            raise ApiError(403, "forbidden", "Only the creator of this run can continue it.")
+        if not repo.can_resume(job):
+            raise ApiError(409, "not_resumable", "This run cannot be continued. Start a new one.")
+        _check_queue(session, state.settings)
+        repo.resume_job(session, job, "The run goes on where it stopped")
+        out = JobOut(**job_out(session, job))
+    state.jobs.submit(job_id)
+    return out
 
 
 @router.get(

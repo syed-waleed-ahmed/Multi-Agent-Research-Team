@@ -102,11 +102,16 @@ def topic_as_plan(topic: str) -> Plan:
 
 
 def plan_research(
-    client: ChatClient, topic: str, *, instructions: str | None = None, count: int = 4
+    client: ChatClient,
+    topic: str,
+    *,
+    instructions: str | None = None,
+    count: int = 4,
+    today: str = "",
 ) -> Plan:
     """Split the topic into ``count`` questions, each with a search query."""
     prompt = PLANNER_PROMPT.format(
-        count=count, today=date.today().isoformat(), notice=_REQUEST_NOTICE
+        count=count, today=today or date.today().isoformat(), notice=_REQUEST_NOTICE
     )
     answer = client.ask(
         [

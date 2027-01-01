@@ -3,6 +3,7 @@
 * ``workspaces`` — who a run belongs to. The server knows a workspace only by the
   hash of its key.
 * ``projects`` — a name, an objective and default options for a group of runs.
+* ``job_journal`` — what an unfinished run already has, to go on where it stopped.
 * ``research_jobs`` — one row per submitted research request, including its
   lifecycle status and per-stage progress (small, polled frequently).
 * ``research_results`` — the (large) final output of a succeeded job, kept in a
@@ -25,6 +26,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     false,
@@ -101,6 +103,8 @@ class ResearchJob(Base):
     pinned: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
     #: The run whose result this one repeats: an identical request that was answered recently.
     copied_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    #: How often it was continued after a failure or a restart of the server.
+    resumes: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     #: Figures of a finished run, for lists and statistics (see ``jobs.run_stats``).
     stats: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
@@ -131,6 +135,25 @@ class ResearchResultRow(Base):
     )
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class JournalEntry(Base):
+    """An answer that a run already has, so that it can go on where it stopped.
+
+    The entries of a run are deleted when it succeeds.
+    """
+
+    __tablename__ = "job_journal"
+
+    job_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("research_jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    #: Compressed JSON: a page has up to 400,000 characters.
+    value: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class JobEvent(Base):

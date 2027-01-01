@@ -22,6 +22,7 @@ from .assembly import (
     write_open_questions,
 )
 from .config import AppConfig, get_config
+from .journal import Journal
 from .logging_config import get_logger
 from .pipeline import LIMITS, Research, ResearchRun
 from .progress import EventType, ProgressCallback, ProgressEvent, RunControl, emit
@@ -101,6 +102,7 @@ def run_research_workflow(
     on_progress: ProgressCallback | None = None,
     control: RunControl | None = None,
     max_report_chars: int = DEFAULT_MAX_REPORT_CHARS,
+    journal: Journal | None = None,
 ) -> ResearchResult:
     """Research a topic and return the report with everything it rests on.
 
@@ -117,6 +119,9 @@ def run_research_workflow(
     control:
         Optional :class:`RunControl` for cancellation and a wall-clock budget.
         Defaults to one bounded by ``config.workflow_timeout``.
+    journal:
+        Optional :class:`~research_team.journal.Journal`. A run that failed goes on where
+        it stopped when it is started again with the same arguments and journal.
 
     Raises
     ------
@@ -150,6 +155,7 @@ def run_research_workflow(
         model=options.model,
         on_progress=on_progress,
         control=control,
+        journal=journal,
     )
     return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
 

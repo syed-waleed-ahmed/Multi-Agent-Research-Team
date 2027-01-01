@@ -146,12 +146,15 @@ def _insert(db: Database, job_id: str, status: str, *, expires_in_days: float = 
         repo.add_event(session, job_id, "queued", None, "queued", {})
 
 
-def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
+def test_a_run_goes_on_after_a_restart_unless_it_was_tried_too_often(tmp_path):
     url = f"sqlite:///{tmp_path / 'recovery.db'}"
     db = Database(url)
     db.migrate()
     _insert(db, "1" * 32, "running")
     _insert(db, "2" * 32, "queued")
+    _insert(db, "3" * 32, "running")
+    with db.session() as session:
+        repo.get_job(session, "1" * 32).resumes = repo.MAX_RESUMES
     db.dispose()
 
     runner = FakeRunner()
@@ -170,10 +173,11 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
             last = repo.list_events(session, "1" * 32)[-1]
             assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
             assert last.message == interrupted["error"]["message"]
+            assert "resumed" in [event.type for event in repo.list_events(session, "3" * 32)]
         db.dispose()
-        resumed = wait_for_status(client, "2" * 32, {"succeeded"})
-        assert resumed["result_available"] is True
-    assert [call["topic"] for call in runner.calls] == ["recovery topic"]
+        for job_id in ("2" * 32, "3" * 32):
+            assert wait_for_status(client, job_id, {"succeeded"})["result_available"] is True
+    assert len(runner.calls) == 2
 
 
 #: The stages of a job that version 2 wrote.
@@ -389,7 +393,7 @@ def test_a_frontend_folder_without_a_build_is_not_served(monkeypatch, tmp_path):
     assert WebSettings.from_env().static_dir == tmp_path
 
 
-def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
+def test_a_run_that_a_shutdown_stops_waits_for_the_next_instance(tmp_path):
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'shutdown.db'}"
     client = TestClient(make_app(FakeRunner(gate=gate), database_url=url))
@@ -400,11 +404,27 @@ def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
     db = Database(url)
     with db.session() as session:
         stored = repo.get_job(session, job["id"])
-        assert stored.status == "failed"
-        assert stored.error_code == "interrupted"
-        last = repo.list_events(session, job["id"])[-1]
+        assert (stored.status, stored.error_code, stored.resumes) == ("queued", None, 1)
         # Nobody cancelled it, so the log must not say so.
-        assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
+        assert repo.list_events(session, job["id"])[-1].type == "resumed"
+    db.dispose()
+
+    gate.set()
+    with TestClient(make_app(FakeRunner(gate=gate), database_url=url)) as client:
+        wait_for_status(client, job["id"], {"succeeded"})
+
+
+def test_a_worker_that_was_taken_for_dead_cannot_end_the_run_of_its_successor(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'two.db'}")
+    db.migrate()
+    _insert(db, "1" * 32, "running")
+    with db.session() as session:
+        assert repo.recover_interrupted(session) == ["1" * 32]
+    with db.session() as session:
+        assert repo.mark_running(session, "1" * 32)
+
+        assert not repo.finish_job(session, "1" * 32, repo.JobStatus.FAILED, resumes=0)
+        assert repo.finish_job(session, "1" * 32, repo.JobStatus.SUCCEEDED, resumes=1)
     db.dispose()
 
 
@@ -446,7 +466,7 @@ def test_recovery_leaves_jobs_with_a_fresh_heartbeat_alone(tmp_path):
         repo.recover_interrupted(session, stale_before=now - timedelta(seconds=90))
     with db.session() as session:
         assert repo.get_job(session, "7" * 32).status == "running"
-        assert repo.get_job(session, "8" * 32).status == "failed"
+        assert repo.get_job(session, "8" * 32).status == "queued"
     db.dispose()
 
 

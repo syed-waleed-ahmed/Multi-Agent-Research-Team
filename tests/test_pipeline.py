@@ -17,6 +17,7 @@ from research_team.exceptions import (
     UnusableAnswerError,
     WorkflowCancelledError,
 )
+from research_team.journal import Journal
 from research_team.llm import ChatClient, QuotaMeter
 from research_team.pages import Page
 from research_team.pipeline import LIMITS, ResearchRun, Team
@@ -166,6 +167,7 @@ def start(
     reader: Any = None,
     control: RunControl | None = None,
     events: list[ProgressEvent] | None = None,
+    journal: Journal | None = None,
     **options: Any,
 ) -> ResearchRun:
     control = control or RunControl()
@@ -176,6 +178,7 @@ def start(
         None,
         control=control,
         on_progress=log.append,
+        journal=journal,
         make_client=lambda spec, conf, **more: ChatClient(
             spec, conf, http=http, meter=QuotaMeter(), **more
         ),
@@ -188,6 +191,7 @@ def start(
         search=search or Search(),
         reader=reader or Reader(),
         team=team,
+        journal=journal,
         **{"depth": "quick", **options},
     )
 

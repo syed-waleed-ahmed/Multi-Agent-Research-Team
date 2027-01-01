@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from research_team.config import AppConfig  # noqa: E402
+from research_team.journal import Journal  # noqa: E402
 from research_team.llm import ChatClient, QuotaMeter  # noqa: E402
 from research_team.pages import Page  # noqa: E402
 from research_team.pipeline import ResearchRun, Team  # noqa: E402
@@ -215,6 +216,7 @@ def scripted_runner(
     on_progress: ProgressCallback,
     control: RunControl,
     max_report_chars: int,
+    journal: Journal | None = None,
 ) -> ResearchResult:
     http = httpx.Client(transport=httpx.MockTransport(Models(topic, control)))
     team = Team(
@@ -222,6 +224,7 @@ def scripted_runner(
         options.model,
         control=control,
         on_progress=on_progress,
+        journal=journal,
         make_client=lambda spec, settings, **more: ChatClient(
             spec, settings, http=http, meter=QuotaMeter(), **more
         ),
@@ -238,6 +241,7 @@ def scripted_runner(
         search=Search(),
         reader=Reader(),
         team=team,
+        journal=journal,
     )
     return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
 

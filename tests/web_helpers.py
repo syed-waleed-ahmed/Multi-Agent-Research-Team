@@ -70,11 +70,14 @@ class FakeRunner:
         self.gate = gate
         self.on_call = on_call
         self.calls: list[dict[str, Any]] = []
+        #: What the journal of each call held when it started.
+        self.journals: list[dict[str, str]] = []
 
-    def __call__(self, topic, config, options, *, on_progress, control, max_report_chars):
+    def __call__(self, topic, config, options, *, on_progress, control, max_report_chars, journal):
         self.calls.append(
             {"topic": topic, "options": options, "max_report_chars": max_report_chars}
         )
+        self.journals.append(dict(journal._entries))
         if self.on_call:
             self.on_call()
         on_progress(ProgressEvent(EventType.RUN_STARTED, None, "Research run started"))

@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import TypeVar
 
 from .config import AppConfig
@@ -22,12 +23,15 @@ from .exceptions import (
     ResearchTeamError,
     UnusableAnswerError,
 )
+from .journal import Journal
 from .llm import Attempt, ChatClient, Usage
 from .logging_config import get_logger
 from .pages import PageReader
 from .progress import EventType, ProgressCallback, ProgressEvent, RunControl, Stage, emit
 from .providers import ProviderSpec, provider_spec, resolve_providers
 from .retrieval import (
+    JournaledReader,
+    JournaledSearch,
     PassageIndex,
     Reader,
     Source,
@@ -120,12 +124,14 @@ class Team:
         control: RunControl,
         on_progress: ProgressCallback | None,
         make_client: Callable[..., ChatClient] = ChatClient,
+        journal: Journal | None = None,
     ) -> None:
         self.attempts: list[Attempt] = []
         self._config = config
         self._control = control
         self._on_progress = on_progress
         self._make_client = make_client
+        self._journal = journal
         self._clients: dict[tuple[str, str], ChatClient] = {}
         strong = resolve_providers(config, model)
         fast_model = _FAST_MODELS.get(strong[0].model) if strong[0].name == "groq" else None
@@ -199,7 +205,11 @@ class Team:
         key = (spec.name, spec.model)
         if key not in self._clients:
             client = self._make_client(
-                spec, self._config, control=self._control, on_attempt=self.attempts.append
+                spec,
+                self._config,
+                control=self._control,
+                on_attempt=self.attempts.append,
+                journal=self._journal,
             )
             client.guard.on_progress = self._on_progress
             self._clients[key] = client
@@ -223,6 +233,7 @@ class ResearchRun:
         search: SearchProvider | None = None,
         reader: Reader | None = None,
         team: Team | None = None,
+        journal: Journal | None = None,
     ) -> None:
         self.topic = topic
         self.style = style
@@ -238,7 +249,18 @@ class ResearchRun:
         )
         self._own_reader = None if reader else PageReader(max_bytes=MAX_PAGE_BYTES)
         self.reader: Reader = reader or self._own_reader or PageReader()
-        self.team = team or Team(config, model, control=self.control, on_progress=on_progress)
+        self.journal = journal
+        self.today = date.today().isoformat()
+        if journal is not None:
+            self.search = JournaledSearch(self.search, journal)
+            self.reader = JournaledReader(self.reader, journal)
+            # The Planner is told the date. Another day would make its question a new one.
+            key = journal.key("today", "")
+            self.today = journal.get(key) or self.today
+            journal.put(key, self.today)
+        self.team = team or Team(
+            config, model, control=self.control, on_progress=on_progress, journal=journal
+        )
         self.research = Research()
         self.stage_durations: dict[str, float] = {}
         self._stage = Stage.PLANNING
@@ -278,6 +300,7 @@ class ResearchRun:
                     self.topic,
                     instructions=self.instructions,
                     count=self.limits.questions,
+                    today=self.today,
                 ),
             )
         except UnusableAnswerError as exc:
@@ -457,6 +480,8 @@ class ResearchRun:
     def _step(self, stage: Stage, work: Callable[[], dict[str, object]]) -> None:
         self.control.check()
         self._stage = stage
+        if self.journal is not None:
+            self.journal.stage = stage.value
         emit(
             self.on_progress,
             ProgressEvent(EventType.STAGE_STARTED, stage, f"{stage.agent_name} started"),
@@ -466,6 +491,8 @@ class ResearchRun:
         try:
             outcome = work()
         except Exception as exc:
+            if self.journal is not None and isinstance(exc, UnusableAnswerError):
+                self.journal.forget_stage()  # the same answers would end it the same way
             public = (
                 exc.public_message if isinstance(exc, ResearchTeamError) else "Unexpected error"
             )

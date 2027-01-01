@@ -52,6 +52,13 @@ def test_migrations_and_repository_on_postgres():
             expires_at=repo.utcnow() - timedelta(days=1),
         )
         repo.add_event(session, job_id, "queued", None, "queued", {"n": 1})
+    journal = repo.DatabaseJournal(db, job_id)
+    journal.save("planning:a:1", '"Plan ü"')
+    journal.save("planning:a:1", '"Plan ö"')
+    journal.save("research:b:1", "[1]")
+    assert journal.load() == {"planning:a:1": '"Plan ö"', "research:b:1": "[1]"}
+    journal.forget("planning:")
+    assert list(journal.load()) == ["research:b:1"]
     with db.session() as session:
         assert repo.mark_running(session, job_id)
         repo.update_stage(session, job_id, "research", status="running", **{"+searches": 2})

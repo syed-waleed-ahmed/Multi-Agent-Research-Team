@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from research_team.exceptions import NoSourcesError, RateLimitExceededError
 from research_team.web import repository as repo
 from research_team.web.models import JobEvent, ResearchJob, ResearchResultRow, Workspace
 from tests.web_helpers import FakeRunner, make_app, wait_for_status
@@ -221,6 +222,44 @@ def test_the_workspace_may_cancel_a_run_without_the_owner_token():
         assert client.post(f"{RESEARCH}/{job_id}/cancel", headers=new_key()).status_code == 403
         assert client.post(f"{RESEARCH}/{job_id}/cancel", headers=key).status_code == 202
         wait_for_status(client, job_id, {"cancelled"})
+
+
+# --- a run that stopped ----------------------------------------------------
+def test_a_failed_run_is_continued_with_what_it_has():
+    key = new_key()
+    runner = FakeRunner(error=RateLimitExceededError("used up"))
+    with TestClient(make_app(runner, jobs_per_ip_per_hour=1)) as client:
+        job_id = start(client, "Topic", key)["id"]
+        assert wait_for_status(client, job_id, DONE)["resumable"] is True
+        journal = repo.DatabaseJournal(client.app.state.web.db, job_id)
+        journal.save("research:x:1", '"kept"')
+        path = f"{RESEARCH}/{job_id}/resume"
+        assert client.post(path).status_code == 403
+        assert client.post(path, headers=new_key()).status_code == 403
+
+        runner.error = None
+        assert client.post(path, headers=key).json()["status"] == "queued"  # and costs no quota
+        final = wait_for_status(client, job_id, {"succeeded"})
+
+        assert runner.journals[-1] == {"research:x:1": '"kept"'}
+        assert journal.load() == {}  # a finished run needs it no more
+        assert final["error"] is None and final["resumable"] is False
+        assert client.post(path, headers=key).json()["error"]["code"] == "not_resumable"
+
+
+def test_a_run_is_continued_only_so_often_and_only_if_that_can_help():
+    key = new_key()
+    runner = FakeRunner(error=RateLimitExceededError("used up"))
+    with TestClient(make_app(runner)) as client:
+        job_id = start(client, "Topic", key)["id"]
+        for _ in range(repo.MAX_RESUMES):
+            wait_for_status(client, job_id, DONE)
+            assert client.post(f"{RESEARCH}/{job_id}/resume", headers=key).status_code == 202
+        assert wait_for_status(client, job_id, DONE)["resumable"] is False
+
+        runner.error = NoSourcesError()
+        nothing = start(client, "Nothing to find", key)["id"]
+        assert wait_for_status(client, nothing, DONE)["resumable"] is False
 
 
 # --- how long a run is kept ------------------------------------------------

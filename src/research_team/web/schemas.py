@@ -196,6 +196,9 @@ class JobOut(BaseModel):
     error: JobError | None = None
     cached: bool = Field(default=False, description="True when served from a recent identical run.")
     result_available: bool = False
+    resumable: bool = Field(
+        default=False, description="Whether `POST /research/{id}/resume` can continue it."
+    )
 
 
 class JobCreated(JobOut):

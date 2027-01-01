@@ -22,7 +22,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, TypeVar
 
 import httpx
@@ -30,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from .config import AppConfig
 from .exceptions import ResearchTeamError, UnusableAnswerError, WorkflowError
+from .journal import Journal
 from .logging_config import get_logger
 from .progress import EventType, ProgressEvent, RunControl, emit
 from .providers import CallGuard, ProviderSpec, is_reasoning_model, request_timeout
@@ -233,6 +234,7 @@ class ChatClient:
         http: httpx.Client | None = None,
         meter: QuotaMeter | None = None,
         on_attempt: Callable[[Attempt], None] | None = None,
+        journal: Journal | None = None,
     ) -> None:
         self.spec = spec
         self.config = config
@@ -247,6 +249,7 @@ class ChatClient:
         self._owns_http = http is None
         self._meter = meter or METER
         self._on_attempt = on_attempt
+        self._journal = journal
         self._url = f"{base_url(spec)}/chat/completions"
         #: How this model takes a schema; lowered once the provider refuses the better way.
         self._schema_mode = "strict" if spec.name in {"groq", "openrouter"} else "schema"
@@ -271,6 +274,12 @@ class ChatClient:
         is the hard limit.
         """
         body = self._body(messages, max_tokens, temperature, response_format)
+        key = self._journal.key("chat", body) if self._journal else ""
+        kept = self._journal.get(key) if self._journal else None
+        if kept is not None:
+            usage = Usage(**kept["usage"])  # the report did cost this, if not today
+            self._record(purpose, 0.0, "ok", usage)
+            return Completion(kept["text"], usage, kept["finish_reason"], 0.0)
         prompt = sum(estimate_tokens(message["content"]) for message in messages)
         if response_format is not None:
             prompt += estimate_tokens(json.dumps(response_format))
@@ -282,6 +291,9 @@ class ChatClient:
         except RequestError as exc:
             raise WorkflowError(f"{self.spec.label} refused the request: {exc}") from exc
         assert isinstance(result, Completion)
+        if self._journal:
+            answer = {"text": result.text, "finish_reason": result.finish_reason}
+            self._journal.put(key, {**answer, "usage": asdict(result.usage)})
         return result
 
     def ask(
@@ -415,11 +427,13 @@ class ChatClient:
                 self._meter.update(key, exc.response.headers)
             raise
         finally:
-            if self._on_attempt is not None:
-                seconds = round(time.perf_counter() - started, 3)
-                self._on_attempt(
-                    Attempt(self.spec.name, self.spec.model, purpose, seconds, outcome, usage)
-                )
+            self._record(purpose, round(time.perf_counter() - started, 3), outcome, usage)
+
+    def _record(self, purpose: str, seconds: float, outcome: str, usage: Usage) -> None:
+        if self._on_attempt is not None:
+            self._on_attempt(
+                Attempt(self.spec.name, self.spec.model, purpose, seconds, outcome, usage)
+            )
 
     def _wait_for_quota(self, key: str, needed: int) -> None:
         wait = self._meter.reserve(key, needed)

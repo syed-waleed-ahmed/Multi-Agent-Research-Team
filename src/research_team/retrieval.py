@@ -25,6 +25,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 from .exceptions import WorkflowError
+from .journal import Journal
 from .logging_config import get_logger
 from .pages import Page
 from .progress import RunControl
@@ -282,8 +283,52 @@ _COPY_SHARE = 0.8
 _COPY_MIN_SENTENCES = 5
 
 
+#: A longer page is read again when a run continues, instead of being kept for that.
+_MAX_KEPT_CHARS = 400_000
+
+
 class Reader(Protocol):
     def read(self, url: str) -> Page: ...
+
+
+class JournaledSearch:
+    """A search provider that does not send a search again that has a result."""
+
+    def __init__(self, provider: SearchProvider, journal: Journal) -> None:
+        self.name = provider.name
+        self._provider = provider
+        self._journal = journal
+
+    def search(self, query: str, *, num_results: int) -> list[SearchResult]:
+        key = self._journal.key("search", [query, num_results])
+        kept = self._journal.get(key)
+        if kept is not None:
+            return [SearchResult(**result) for result in kept]
+        results = self._provider.search(query, num_results=num_results)
+        self._journal.put(key, [result.to_dict() for result in results])
+        return results
+
+
+class JournaledReader:
+    """A reader that gives back a page as it was when the run first saw it.
+
+    The sentences of a page are numbered, and a model's answer names numbers. A page that
+    changed in the meantime would turn every later question into a new one.
+    """
+
+    def __init__(self, reader: Reader, journal: Journal) -> None:
+        self._reader = reader
+        self._journal = journal
+
+    def read(self, url: str) -> Page:
+        key = self._journal.key("page", url)
+        kept = self._journal.get(key)
+        if kept is not None:
+            return Page(**kept)
+        page = self._reader.read(url)
+        if len(page.text) <= _MAX_KEPT_CHARS:
+            self._journal.put(key, {"url": page.url, "text": page.text, "error": page.error})
+        return page
 
 
 def split_page(text: str) -> tuple[str, ...]:
