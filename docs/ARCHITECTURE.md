@@ -36,8 +36,8 @@ flowchart TD
     subgraph Interfaces
         cli[cli.py]
         subgraph web[web/]
-            app[app.py · routes.py · middleware.py]
-            jobs[jobs.py · repository.py]
+            app[app.py · routes.py · *_routes.py · middleware.py]
+            jobs[jobs.py · repository.py · workspaces.py · insights.py]
             dbm[db.py · models.py · migrations/]
         end
     end
@@ -90,9 +90,15 @@ never imports the web layer.
 | `providers.py` | The known providers and their models; `CallGuard` retries one request with backoff and jitter, honours `Retry-After` and checks cancellation. |
 | `search.py` | Serper and Tavily behind one interface, with fallback and cleaned addresses. |
 | `claims.py` | A second look at a finished report: reads the cited pages again and asks a model for a verdict with a quote. Used by `--check-claims` and by the evaluation. |
+| `team.py` | What a visitor can change about the team, and what not. |
+| `journal.py` | What a run has asked and got, so that it can go on after a stop without repeating it. |
 | `progress.py` | The team (`AGENTS`), `ProgressEvent` types and `RunControl` (cancellation and deadline). |
 | `web/jobs.py` | Persist-then-execute job runner, bounded thread pool, restart recovery, cancellation, janitor. |
-| `web/routes.py` | REST + SSE endpoints, validation, quotas, caching, idempotency. |
+| `web/routes.py` | Runs: submit, follow, continue, download; validation, quotas, caching, idempotency. |
+| `web/team_routes.py` | The plan before a run and the saved team settings. |
+| `web/workspace_routes.py`, `web/workspaces.py` | Workspaces, projects and the lists of runs: the endpoints and their queries. |
+| `web/insight_routes.py`, `web/insights.py` | The sources and the figures of a workspace: the endpoints and their queries. |
+| `web/state.py` | Who is asking (`X-Workspace-Key`), and what all route modules share. |
 | `web/middleware.py` | Request IDs, security headers/CSP, body limit, per-IP rate limit (pure ASGI). |
 
 ## Runtime flow of one research job
@@ -134,7 +140,9 @@ sequenceDiagram
 ```
 
 **Failure handling.** A transient error repeats one request. If a model stays rate-limited or
-unavailable, the same request goes to the next one; finished work is never repeated. An answer
+unavailable, the same request goes to the next one; finished work is never repeated. A run that stopped, because the server restarted or an error
+ended it, goes on where it was: model answers, searches and pages are in its journal until it
+succeeds. An answer
 that cannot be used does not end a run either: without a plan the topic itself is searched, and
 statements without a verdict stay and are marked as not checked. A run without a readable page or
 without a finding ends with `no_sources`. Cancellation and the time budget are checked before
@@ -172,8 +180,22 @@ classDiagram
         status: queued|running|succeeded|failed|cancelled
         topic, instructions, depth, report_style, model
         stages: per-agent status, timestamps, counters
+        plan, team: what the visitor set
+        stats: figures of a finished run
         cache_key, owner_token_hash, client_hash
-        error_code, error_message, expires_at
+        error_code, error_message, expires_at, pinned
+    }
+    class Workspace {
+        id, key_hash, team, last_seen_at
+    }
+    class Project {
+        id, name, objective, defaults for its runs
+    }
+    class RunSource {
+        job_id, url, title, kind, number, statements, problem
+    }
+    class JournalEntry {
+        job_id, key, value (compressed)
     }
     class JobEvent {
         id, job_id, type, stage, message, data, created_at
@@ -183,6 +205,11 @@ classDiagram
     }
     ResearchJob "1" --> "*" JobEvent
     ResearchJob "1" --> "0..1" ResearchResultRow
+    ResearchJob "1" --> "*" RunSource
+    ResearchJob "1" --> "*" JournalEntry
+    Workspace "1" --> "*" Project
+    Workspace "1" --> "*" ResearchJob
+    Project "1" --> "*" ResearchJob
 ```
 
 `AppConfig` (engine) and `WebSettings` (server) are frozen, validated
@@ -191,7 +218,8 @@ dataclasses built from environment variables.
 ## Cross-cutting concerns
 
 * **Resilience** — retries and fallback for each request, bounded queues, timeouts,
-  restart recovery, graceful shutdown (running jobs recorded as `interrupted`).
+  restart recovery, graceful shutdown (running jobs are stopped and continued by the next
+  instance).
 * **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
 * **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider
@@ -199,7 +227,7 @@ dataclasses built from environment variables.
 * **Performance** — searches and pages are fetched four at a time; runs happen in worker
   threads, never on the event loop; the SSE endpoint is async and polls the database once per
   second; finished jobs expire.
-* **Privacy** — salted IP hashes only; the app sends no telemetry.
+* **Privacy** — salted IP hashes only, no accounts; the app sends no telemetry.
 * **Report quality** — measured outside the app, in `evals/`; see
   [EVALUATION.md](EVALUATION.md).
 

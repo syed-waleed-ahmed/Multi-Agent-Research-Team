@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,6 +32,24 @@ def _find_static_dir() -> Path | None:
     if configured:
         candidates.insert(0, Path(configured))
     return next((path for path in candidates if (path / "index.html").is_file()), None)
+
+
+def _parse_prices(value: str | None) -> dict[str, tuple[float, float]]:
+    """``openai/gpt-oss-120b=0.15/0.60``: dollars per million input and output tokens."""
+    prices: dict[str, tuple[float, float]] = {}
+    for entry in parse_csv(value):
+        model, _, both = entry.rpartition("=")
+        try:
+            paid_in, paid_out = (float(part) for part in both.split("/"))
+        except ValueError:
+            paid_in = paid_out = -1.0
+        if not model.strip() or not 0 <= paid_in < float("inf") or not 0 <= paid_out < float("inf"):
+            raise ConfigError(
+                "MODEL_PRICES must be a comma-separated list like "
+                "openai/gpt-oss-120b=0.15/0.60 (US dollars per million input/output tokens)."
+            )
+        prices[model.strip()] = (paid_in, paid_out)
+    return prices
 
 
 @dataclass(frozen=True)
@@ -76,11 +95,16 @@ class WebSettings:
     max_event_streams_per_ip: int = 4
     #: New workspaces that one visitor can create in a day.
     workspaces_per_ip: int = 20
+    #: Plans that can be looked at without starting a run; each is one small model request.
+    plans_per_ip_per_hour: int = 10
+    plans_per_day: int = 30
     #: Secret used to pseudonymise client IPs before they are stored.
     ip_hash_salt: str = field(default_factory=lambda: secrets.token_hex(16), repr=False)
 
     # --- presentation --------------------------------------------------------
     allowed_models: tuple[str, ...] = ()
+    #: US dollars per million input and output tokens, by model; for estimated costs.
+    model_prices: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     enable_api_docs: bool = True
     static_dir: Path | None = None
     repository_url: str = "https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team"
@@ -104,6 +128,8 @@ class WebSettings:
             "WORKSPACE_IDLE_DAYS": self.workspace_idle_days,
             "MAX_PROJECTS": self.max_projects,
             "WORKSPACES_PER_IP": self.workspaces_per_ip,
+            "PLANS_PER_IP_PER_HOUR": self.plans_per_ip_per_hour,
+            "PLANS_PER_DAY": self.plans_per_day,
         }
         errors += [f"{name} must be a positive integer." for name, v in positive.items() if v < 1]
         non_negative = {
@@ -158,8 +184,11 @@ class WebSettings:
             api_requests_per_ip_per_minute=integer("API_REQUESTS_PER_IP_PER_MINUTE"),
             max_event_streams_per_ip=integer("MAX_EVENT_STREAMS_PER_IP"),
             workspaces_per_ip=integer("WORKSPACES_PER_IP"),
+            plans_per_ip_per_hour=integer("PLANS_PER_IP_PER_HOUR"),
+            plans_per_day=integer("PLANS_PER_DAY"),
             ip_hash_salt=env("IP_HASH_SALT", "").strip() or secrets.token_hex(16),
             allowed_models=parse_csv(env("ALLOWED_MODELS")),
+            model_prices=_parse_prices(env("MODEL_PRICES")),
             enable_api_docs=parse_bool(env("ENABLE_API_DOCS"), cls.enable_api_docs),
             static_dir=_find_static_dir(),
         )

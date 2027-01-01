@@ -23,14 +23,17 @@ from .. import __version__
 from ..config import AppConfig, load_environment
 from ..exceptions import ConfigError
 from ..logging_config import configure_logging, get_logger
+from ..workflow import plan_topic
 from .db import Database
 from .health import ProviderHealth
+from .insight_routes import router as insight_router
 from .jobs import JobManager, Runner
 from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
 from .routes import health_router, router
 from .settings import WebSettings
-from .state import ApiError, WebState
+from .state import ApiError, Planner, WebState
+from .team_routes import router as team_router
 from .workspace_routes import router as workspace_router
 
 log = get_logger("web")
@@ -59,6 +62,7 @@ def create_app(
     *,
     config: AppConfig | None = None,
     runner: Runner | None = None,
+    planner: Planner = plan_topic,
     config_factory: Callable[[], AppConfig] | None = None,
 ) -> FastAPI:
     """Build the ASGI application.
@@ -96,6 +100,7 @@ def create_app(
         jobs=jobs,
         streams=ConcurrencyLimiter(settings.max_event_streams_per_ip),
         provider_health=ProviderHealth(),
+        planner=planner,
         config=config,
         config_error=config_error,
     )
@@ -135,7 +140,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=[
                 "Content-Type",
                 "Idempotency-Key",
@@ -176,7 +181,9 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(router)
+    app.include_router(team_router)
     app.include_router(workspace_router)
+    app.include_router(insight_router)
     _mount_frontend(app, settings.static_dir)
     return app
 

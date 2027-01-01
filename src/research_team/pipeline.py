@@ -302,13 +302,17 @@ class ResearchRun:
     # -- steps -------------------------------------------------------------
     def _plan(self) -> dict[str, object]:
         plan = self.given_plan or self.make_plan()
-        if self.settings.code != "auto":
-            plan = replace(plan, code=self.settings.code == "always")
         self.research.plan = replace(plan, questions=plan.questions[: self.limits.questions])
         return {"questions": [question.text for question in plan.questions]}
 
     def make_plan(self) -> Plan:
         """Ask the Planner. This is also all that a preview of the plan does."""
+        plan = self._ask_planner()
+        if self.settings.code == "auto":
+            return plan
+        return replace(plan, code=self.settings.code == "always")
+
+    def _ask_planner(self) -> Plan:
         try:
             return self.team.ask(
                 "fast",

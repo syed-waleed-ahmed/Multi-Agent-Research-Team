@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Research can be kept, continued and shaped, without an account.
+
+### Added
+
+- Workspaces: a random key, made in the browser, opens the runs, projects and settings that belong to it. The server
+  stores only its hash. Runs in a workspace stay for 90 days, pinned ones for as long as they are pinned, and everything
+  can be deleted at once.
+- Projects with an objective and default settings for their runs.
+- A list of runs with search and filters, and the deletion of a run.
+- The plan can be seen and changed before a run (`POST /api/v1/plan`).
+- Team settings for a run: notes for the Planner, the Researcher and the Writer, up to three own Researchers, a code
+  example always or never, and sites to use or to leave out. The methodology of the report names them.
+- A run that failed or was cancelled can go on where it stopped, without repeating a model request, a search or a page.
+- The sources of all runs in a workspace, with the reports that cite them, and figures about its runs, agents, models
+  and checks. Costs are shown only if the operator enters prices (`MODEL_PRICES`).
+- `GET /api/v1/research/{id}/log`: all events of a run as JSON.
+
+### Changed
+
+- A run that a restart of the server ends goes on by itself, at most three times. It used to fail as `interrupted`.
+- Deleted and expired runs count against the quota of their day.
+
+## [3.0.0] - in preparation
+
 The research engine is new. Agents used to write from search excerpts; now they read the pages, and every statement is
 checked before the report is delivered.
 

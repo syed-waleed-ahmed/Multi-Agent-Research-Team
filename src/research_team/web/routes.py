@@ -15,6 +15,7 @@ Versioned resource endpoints (``/api/v1``):
 * ``GET  /research/{id}``              — job details (+ result when finished)
 * ``GET  /research/{id}/status``       — lightweight status for polling
 * ``GET  /research/{id}/events``       — live progress (Server-Sent Events)
+* ``GET  /research/{id}/log``          — the same events at once, as JSON
 * ``GET  /research/{id}/result``       — final result (409 until it succeeds)
 * ``POST /research/{id}/cancel``       — cancel (requires ``X-Owner-Token``)
 * ``POST /research/{id}/resume``       — continue a run that stopped (the same)
@@ -24,7 +25,8 @@ Access model: job ids are unguessable (128-bit random), so a job URL acts as a
 private share link. Cancelling additionally requires the owner token that was
 returned (once) at creation, or the key of the workspace that the run belongs to;
 only SHA-256 hashes of both are stored. What needs a workspace is in
-:mod:`.workspace_routes`.
+:mod:`.workspace_routes` and :mod:`.insight_routes`; what shapes a run before it starts is
+in :mod:`.team_routes`.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ from ..progress import AGENTS
 from ..text import sanitize_user_text
 from . import repository as repo
 from . import workspaces as store
-from .models import ResearchJob, ResearchResultRow
+from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import (
     AgentOut,
     Depth,
@@ -78,6 +80,7 @@ from .schemas import (
 )
 from .settings import WebSettings
 from .state import ApiError, OptionalWorkspace, WebState, client_hash, get_state, sha256
+from .team_schemas import PlanIO, TeamIO
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
@@ -118,6 +121,8 @@ def job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict
             report_style=ReportStyle(job.report_style),
             model=job.model,
             instructions=job.instructions,
+            plan=PlanIO(**job.plan) if job.plan else None,
+            team=TeamIO(**job.team) if job.team else None,
         ),
         "stages": [StageOut(**stage) for stage in job.stages],
         "created_at": repo.as_utc(job.created_at),
@@ -274,6 +279,7 @@ def meta(request: Request) -> MetaOut:
             jobs_per_ip_per_hour=settings.jobs_per_ip_per_hour,
             jobs_per_ip_per_day=settings.jobs_per_ip_per_day,
             global_jobs_per_day=settings.global_jobs_per_day,
+            plans_per_ip_per_hour=settings.plans_per_ip_per_hour,
             job_timeout_seconds=settings.job_timeout_seconds,
             max_concurrent_jobs=settings.max_concurrent_jobs,
         ),
@@ -303,9 +309,8 @@ def usage(request: Request) -> UsageOut:
         )
 
 
-def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) -> dict[str, Any]:
-    settings = state.settings
-    topic = sanitize_user_text(body.topic, settings.max_topic_chars + 1)
+def clean_topic(given: str, settings: WebSettings) -> str:
+    topic = sanitize_user_text(given, settings.max_topic_chars + 1)
     if len(topic) < 3:
         raise ApiError(422, "invalid_topic", "Please enter a topic of at least 3 characters.")
     if len(topic) > settings.max_topic_chars:
@@ -314,13 +319,43 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
             "topic_too_long",
             f"Topics are limited to {settings.max_topic_chars} characters.",
         )
-    instructions = sanitize_user_text(body.instructions, settings.max_instructions_chars + 1)
+    return topic
+
+
+def clean_instructions(given: str | None, settings: WebSettings) -> str | None:
+    instructions = sanitize_user_text(given, settings.max_instructions_chars + 1)
     if len(instructions) > settings.max_instructions_chars:
         raise ApiError(
             422,
             "instructions_too_long",
             f"Instructions are limited to {settings.max_instructions_chars} characters.",
         )
+    return instructions or None
+
+
+def _check_plan(plan: PlanIO, team: TeamIO | None, depth: Depth) -> None:
+    """Refuse a plan that the run could only carry out in part."""
+    most = LIMITS[depth.value].questions
+    if len(plan.questions) > most:
+        raise ApiError(
+            422, "too_many_questions", f"A {depth.value} run works on up to {most} questions."
+        )
+    names = {researcher.name for researcher in team.researchers} if team else set()
+    if any(question.asked_by and question.asked_by not in names for question in plan.questions):
+        raise ApiError(
+            422, "unknown_researcher", "A question belongs to a Researcher who is not in the team."
+        )
+
+
+def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) -> dict[str, Any]:
+    settings = state.settings
+    topic = clean_topic(body.topic, settings)
+    instructions = clean_instructions(body.instructions, settings)
+    if body.plan:
+        _check_plan(body.plan, body.team, body.depth)
+    plan = body.plan.model_dump(mode="json") if body.plan else None
+    changed = body.team is not None and not body.team.is_standard
+    team = body.team.model_dump(mode="json") if body.team and changed else None
     models = available_models(config, settings)
     model = body.model or next(m.id for m in models if m.default)
     if model not in {m.id for m in models}:
@@ -329,17 +364,21 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
         # A report of an earlier version is not what this one would answer.
         "version": __version__,
         "topic": topic.lower(),
-        "instructions": instructions.lower(),
+        "instructions": (instructions or "").lower(),
         "depth": body.depth.value,
         "report_style": body.report_style.value,
         "model": model,
+        "plan": plan,
+        "team": team,
     }
     return {
         "topic": topic,
-        "instructions": instructions or None,
+        "instructions": instructions,
         "depth": body.depth.value,
         "report_style": body.report_style.value,
         "model": model,
+        "plan": plan,
+        "team": team,
         "cache_key": sha256(json.dumps(normalized, sort_keys=True)),
     }
 
@@ -604,6 +643,33 @@ def download(
     )
 
 
+def _event_out(row: JobEvent) -> EventOut:
+    return EventOut(
+        id=row.id,
+        type=row.type,
+        stage=row.stage,
+        message=row.message,
+        data=row.data or {},
+        timestamp=repo.utc(row.created_at),
+    )
+
+
+@router.get(
+    "/research/{job_id}/log",
+    response_model=list[EventOut],
+    summary="Everything that happened in the run so far",
+    responses=route_errors(_JOB_ERRORS),
+)
+def get_log(
+    job_id: str,
+    request: Request,
+    after: int = Query(0, ge=0, le=_MAX_EVENT_ID, description="Only events with a larger id"),
+) -> list[EventOut]:
+    with get_state(request).db.session() as session:
+        find_job(session, job_id)
+        return [_event_out(row) for row in repo.list_events(session, job_id, after, limit=1000)]
+
+
 class _CountedStream(StreamingResponse):
     """A stream that holds one of the visitor's places until the response is over.
 
@@ -650,18 +716,7 @@ async def stream_events(
         with state.db.session() as session:
             job = repo.get_job(session, job_id)
             rows = repo.list_events(session, job_id, after_id)
-            events = [
-                EventOut(
-                    id=row.id,
-                    type=row.type,
-                    stage=row.stage,
-                    message=row.message,
-                    data=row.data or {},
-                    timestamp=repo.utc(row.created_at),
-                )
-                for row in rows
-            ]
-            return events, job.status if job else JobStatus.FAILED.value
+            return [_event_out(row) for row in rows], job.status if job else JobStatus.FAILED.value
 
     async def generate() -> AsyncIterator[str]:
         nonlocal cursor

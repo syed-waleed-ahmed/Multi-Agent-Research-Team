@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
@@ -18,6 +19,7 @@ from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from ..config import AppConfig
+from ..roles import Plan
 from . import workspaces as store
 from .db import Database
 from .health import ProviderHealth
@@ -29,6 +31,10 @@ from .settings import WebSettings
 
 #: 32 random bytes as base64url without padding.
 _WORKSPACE_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+
+#: Signature of the function that makes a plan without a run (injectable for tests).
+Planner = Callable[..., Plan]
 
 
 class ApiError(Exception):
@@ -58,6 +64,7 @@ class WebState:
     jobs: JobManager
     streams: ConcurrencyLimiter
     provider_health: ProviderHealth
+    planner: Planner
     config: AppConfig | None
     config_error: str | None
 

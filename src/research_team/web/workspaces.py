@@ -17,7 +17,7 @@ from sqlalchemy import ColumnElement, Integer, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .models import JobEvent, Project, ResearchJob, ResearchResultRow, Workspace
+from .models import JobEvent, Project, ResearchJob, ResearchResultRow, RunSource, Workspace
 from .repository import ACTIVE_STATUSES, delete_jobs, utc, utcnow
 
 #: How often the last use of a workspace is written down.
@@ -267,7 +267,7 @@ def claim_runs(
 def copy_run(session: Session, source: ResearchJob, **fields: Any) -> ResearchJob:
     """A run of its own with the result of ``source``, for a request that was just answered."""
     copied = (
-        "status topic instructions depth report_style model cache_key stages stats "
+        "status topic instructions depth report_style model plan team cache_key stages stats "
         "started_at finished_at"
     ).split()
     job = ResearchJob(
@@ -281,6 +281,10 @@ def copy_run(session: Session, source: ResearchJob, **fields: Any) -> ResearchJo
     result = session.get(ResearchResultRow, source.id)
     if result is not None:
         session.add(ResearchResultRow(job_id=job.id, payload=result.payload))
+    pages = select(RunSource).where(RunSource.job_id == source.id).order_by(RunSource.id)
+    for page in session.scalars(pages).all():
+        names = "address url title kind published number statements problem".split()
+        session.add(RunSource(job_id=job.id, **{name: getattr(page, name) for name in names}))
     events = select(JobEvent).where(JobEvent.job_id == source.id).order_by(JobEvent.id)
     for event in session.scalars(events).all():
         session.add(

@@ -18,7 +18,14 @@ from sqlalchemy.orm import Session
 
 from ..progress import AGENTS
 from .db import Database
-from .models import JobEvent, JournalEntry, ResearchJob, ResearchResultRow
+from .models import (
+    JobEvent,
+    JournalEntry,
+    PlanPreview,
+    ResearchJob,
+    ResearchResultRow,
+    RunSource,
+)
 from .schemas import JobStatus, StageStatus
 
 ACTIVE_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
@@ -264,12 +271,25 @@ def update_stage(session: Session, job_id: str, stage: str, **changes: Any) -> N
                 if key.startswith("+"):
                     name = key[1:]
                     entry[name] = int(entry.get(name, 0)) + int(value)
+                elif key == "usage":
+                    entry[key] = _add_usage(entry.get(key) or [], value)
                 elif key == "started_at" and entry.get("started_at"):
                     continue  # keep the first start time across fallback attempts
                 else:
                     entry[key] = value
         stages.append(entry)
     job.stages = stages  # reassign so SQLAlchemy detects the JSON change
+
+
+def _add_usage(known: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add up two lists of figures by model; an agent that goes on later has both."""
+    models = {usage["model"]: dict(usage) for usage in known}
+    for usage in more:
+        total = models.setdefault(usage["model"], {"model": usage["model"]})
+        for name, value in usage.items():
+            if name != "model":
+                total[name] = total.get(name, 0) + value
+    return list(models.values())
 
 
 def can_resume(job: ResearchJob) -> bool:
@@ -372,6 +392,7 @@ def delete_jobs(session: Session, job_ids: Sequence[str], now: datetime | None =
     # Explicit child deletes keep this correct even where FK cascades are off.
     session.execute(delete(JobEvent).where(JobEvent.job_id.in_(job_ids)))
     session.execute(delete(JournalEntry).where(JournalEntry.job_id.in_(job_ids)))
+    session.execute(delete(RunSource).where(RunSource.job_id.in_(job_ids)))
     session.execute(delete(ResearchResultRow).where(ResearchResultRow.job_id.in_(job_ids)))
     chosen = ResearchJob.id.in_(job_ids)
     # Evaluating this in Python would compare SQLite's naive times with an aware one.
@@ -392,6 +413,8 @@ def delete_jobs(session: Session, job_ids: Sequence[str], now: datetime | None =
             pinned=False,
             stages=[],
             stats=None,
+            plan=None,
+            team=None,
             expires_at=now,
         )
     )
@@ -430,6 +453,19 @@ def list_events(
         .order_by(JobEvent.id)
         .limit(limit)
     ).all()
+
+
+def count_previews(session: Session, since: datetime, client_hash: str | None = None) -> int:
+    """Plans that were shown since then, by one visitor or by all."""
+    query = select(func.count()).select_from(PlanPreview).where(PlanPreview.created_at >= since)
+    if client_hash is not None:
+        query = query.where(PlanPreview.client_hash == client_hash)
+    return int(session.scalar(query) or 0)
+
+
+def add_preview(session: Session, client_hash: str, now: datetime) -> None:
+    session.execute(delete(PlanPreview).where(PlanPreview.created_at < now - QUOTA_WINDOW))
+    session.add(PlanPreview(client_hash=client_hash, created_at=now))
 
 
 def delete_old_journals(session: Session) -> None:

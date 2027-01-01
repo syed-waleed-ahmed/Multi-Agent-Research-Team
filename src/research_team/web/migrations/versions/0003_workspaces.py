@@ -33,6 +33,7 @@ def upgrade() -> None:
         sa.Column("client_hash", sa.String(64), nullable=False),
         _now_column("created_at"),
         _now_column("last_seen_at"),
+        sa.Column("team", sa.JSON(), nullable=True),
     )
     op.create_index("ix_workspaces_client_hash", "workspaces", ["client_hash"])
     op.create_index("ix_workspaces_last_seen_at", "workspaces", ["last_seen_at"])
@@ -73,7 +74,8 @@ def upgrade() -> None:
         sa.Column("pinned", sa.Boolean(), server_default=sa.false(), nullable=False),
     )
     op.add_column("research_jobs", sa.Column("copied_from", sa.String(32), nullable=True))
-    op.add_column("research_jobs", sa.Column("stats", sa.JSON(), nullable=True))
+    for name in ("stats", "plan", "team"):
+        op.add_column("research_jobs", sa.Column(name, sa.JSON(), nullable=True))
     op.create_index("ix_research_jobs_project_id", "research_jobs", ["project_id"])
     op.create_index(
         "ix_research_jobs_workspace_created", "research_jobs", ["workspace_id", "created_at"]
@@ -88,7 +90,7 @@ def downgrade() -> None:
         )
     op.drop_index("ix_research_jobs_workspace_created", table_name="research_jobs")
     op.drop_index("ix_research_jobs_project_id", table_name="research_jobs")
-    for column in ("stats", "copied_from", "pinned", "project_id", "workspace_id"):
+    for column in ("team", "plan", "stats", "copied_from", "pinned", "project_id", "workspace_id"):
         op.drop_column("research_jobs", column)
     op.drop_table("projects")
     op.drop_table("workspaces")

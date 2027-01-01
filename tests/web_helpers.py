@@ -9,6 +9,7 @@ from typing import Any
 
 from research_team.config import AppConfig
 from research_team.progress import STAGES, EventType, ProgressEvent, Stage
+from research_team.roles import Plan
 from research_team.search import SearchResult
 from research_team.web.app import create_app
 from research_team.web.settings import WebSettings
@@ -19,7 +20,7 @@ SOURCE = SearchResult(
 )
 
 EVIDENCE = {
-    "questions": [{"text": "What is it?", "query": "q", "gap": ""}],
+    "questions": [{"text": "What is it?", "query": "q", "asked_by": "", "gap": ""}],
     "sources": [
         {
             "number": 1,
@@ -144,11 +145,22 @@ def make_settings(**overrides: Any) -> WebSettings:
     return WebSettings(**values)
 
 
-def make_app(runner: FakeRunner | None = None, *, config: AppConfig | None = None, **settings: Any):
+def no_planner(*_: Any, **__: Any) -> Plan:
+    raise AssertionError("this test did not expect a request to the Planner")
+
+
+def make_app(
+    runner: FakeRunner | None = None,
+    *,
+    config: AppConfig | None = None,
+    planner: Any = no_planner,
+    **settings: Any,
+):
     return create_app(
         make_settings(**settings),
         config=config or AppConfig(groq_api_key="gk", serper_api_key="sk"),
         runner=runner or FakeRunner(),
+        planner=planner,
     )
 
 

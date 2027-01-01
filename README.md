@@ -65,7 +65,7 @@ citations, and the cited sources beside it](docs/screenshots/report.png)
   caches results, and limits runs per visitor and per day.
 - **Three report types.** Technical report, executive brief or tutorial, as Markdown,
   JSON, or print and PDF.
-- **Ready to operate.** Jobs survive a restart and can be cancelled, with SQLite or
+- **Ready to operate.** A run goes on where it was after a restart or a failure, with SQLite or
   Postgres, migrations, readiness checks and security headers.
 - **An evaluation you can run.** Reports are scored for the points they cover and for
   whether the cited page supports them: [results](docs/EVALUATION.md#results).

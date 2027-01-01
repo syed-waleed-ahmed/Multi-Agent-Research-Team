@@ -113,6 +113,14 @@ def test_a_workspace_on_postgres():
         assert pin.json()["expires_at"] is None
         assert client.get(f"{research}?pinned=true", headers=key).json()["total"] == 1
 
+        sources = client.get("/api/v1/sources?order=used&q=docs&cited=true", headers=key).json()
+        assert (sources["total"], sources["kinds"]) == (1, {"documentation": 1})
+        assert [use["job_id"] for use in sources["sources"][0]["runs"]] == ids[::-1]
+        figures = client.get("/api/v1/analytics", headers=key).json()
+        assert (figures["runs"], figures["statements"]) == ({"succeeded": 3}, {"supported": 3})
+        saved = client.put("/api/v1/team", json={"code": "never"}, headers=key).json()
+        assert client.get("/api/v1/team", headers=key).json() == saved
+
         assert client.delete(f"{research}/{ids[1]}", headers=key).status_code == 204
         assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
         assert client.get("/api/v1/workspace", headers=key).json()["runs"] == {"succeeded": 2}

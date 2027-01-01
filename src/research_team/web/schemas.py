@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..retrieval import SourceKind
 from ..verification import Outcome
+from .team_schemas import PlanIO, TeamIO
 
 
 def _values(kinds: type[Enum]) -> str:
@@ -79,6 +80,23 @@ class ResearchCreate(BaseModel):
     project_id: str | None = Field(
         default=None, description="Project of the caller's workspace that the run belongs to."
     )
+    plan: PlanIO | None = Field(
+        default=None, description="Questions from `POST /api/v1/plan`, changed or not."
+    )
+    team: TeamIO | None = Field(
+        default=None, description="What is different about the team; not taken from elsewhere."
+    )
+
+
+class PlanRequest(BaseModel):
+    """Body of ``POST /api/v1/plan``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    topic: str = Field(..., min_length=3)
+    instructions: str | None = None
+    depth: Depth = Depth.STANDARD
+    team: TeamIO | None = None
 
 
 class RunChange(BaseModel):
@@ -172,6 +190,8 @@ class JobOptions(BaseModel):
     report_style: ReportStyle
     model: str
     instructions: str | None = None
+    plan: PlanIO | None = Field(default=None, description="Null if the Planner made the plan.")
+    team: TeamIO | None = Field(default=None, description="Null for the standard team.")
 
 
 class JobError(BaseModel):
@@ -276,6 +296,86 @@ class ClaimOut(BaseModel):
     claimed: int
 
 
+class SourceUse(BaseModel):
+    """A run that read a page."""
+
+    job_id: str
+    topic: str
+    number: int | None = Field(..., description="Number of the page in that report.")
+    statements: int = Field(..., description="Statements of that report that rest on it.")
+
+
+class LibrarySource(BaseModel):
+    """A page with all runs of the workspace that read it."""
+
+    url: str
+    title: str
+    kind: str | None
+    published: str | None
+    statements: int
+    last_used: datetime
+    problem: str = Field(..., description="Why it could not be read the last time, if so.")
+    runs: list[SourceUse]
+
+
+class SourceLibrary(BaseModel):
+    sources: list[LibrarySource]
+    total: int
+    kinds: dict[str, int] = Field(..., description="Pages by kind, without the kind filter.")
+
+
+class DayCount(BaseModel):
+    date: str
+    succeeded: int = 0
+    failed: int = 0
+    cancelled: int = 0
+
+
+class AgentFigures(BaseModel):
+    stage: str
+    name: str
+    runs: int = Field(..., description="Runs in which it worked.")
+    failed: int = Field(..., description="Runs that ended while it was at work.")
+    requests: int
+    tokens: int
+    median_seconds: float | None
+
+
+class ModelFigures(BaseModel):
+    model: str
+    requests: int
+    failed: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost: float | None = Field(
+        ..., description="In US dollars at the prices the operator entered; null without them."
+    )
+
+
+class AnalyticsOut(BaseModel):
+    """What the runs of a workspace did, counted from what was stored about them."""
+
+    days: int
+    runs: dict[str, int] = Field(..., description="Runs by status.")
+    reused: int = Field(..., description="Runs answered with a recent report; not in the rest.")
+    per_day: list[DayCount]
+    errors: dict[str, int]
+    median_seconds: float | None
+    slowest_seconds: float | None
+    tokens: int
+    cost: float | None = Field(
+        ..., description="In US dollars; null unless every model that was used has a price."
+    )
+    median_tokens: float | None = Field(..., description="Per finished run.")
+    statements: dict[str, int]
+    searches: int
+    pages_read: int
+    pages_failed: int
+    pages_cited: int
+    agents: list[AgentFigures]
+    models: list[ModelFigures]
+
+
 class SourceOut(BaseModel):
     title: str
     url: str
@@ -294,6 +394,7 @@ class CitationCheckOut(BaseModel):
 
 class QuestionOut(BaseModel):
     text: str
+    asked_by: str = Field(default="", description="The visitor's own Researcher, if any.")
     query: str = Field(..., description="The search made for this question.")
     gap: str = Field(..., description="What the pages did not answer; empty if nothing is open.")
 
@@ -408,6 +509,7 @@ class LimitsOut(BaseModel):
     jobs_per_ip_per_hour: int
     jobs_per_ip_per_day: int
     global_jobs_per_day: int
+    plans_per_ip_per_hour: int
     job_timeout_seconds: int
     max_concurrent_jobs: int
 

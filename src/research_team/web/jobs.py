@@ -52,8 +52,10 @@ from ..workflow import ResearchOptions, ResearchResult, run_research_workflow
 from . import repository as repo
 from . import workspaces as store
 from .db import Database
+from .insights import save_sources
 from .schemas import JobStatus, StageStatus
 from .settings import WebSettings
+from .team_schemas import PlanIO, TeamIO
 
 log = get_logger("web.jobs")
 
@@ -85,7 +87,11 @@ class JobObserver:
             if stage is None:
                 return
             now = repo.utcnow().isoformat()
-            spent = {key: event.data[key] for key in ("tokens", "usage") if key in event.data}
+            spent = {
+                field: event.data[name]
+                for name, field in (("tokens", "+tokens"), ("usage", "usage"))
+                if name in event.data
+            }
             if event.type is EventType.STAGE_STARTED:
                 repo.update_stage(
                     session,
@@ -337,6 +343,8 @@ class JobManager:
                     report_style=job.report_style,
                     instructions=job.instructions,
                     model=job.model,
+                    plan=PlanIO(**job.plan).to_engine() if job.plan else None,
+                    team=TeamIO(**(job.team or {})).to_engine(),
                 )
         except Exception:
             log.exception("Job %s could not be claimed; the next sweep tries again", job_id)
@@ -361,6 +369,7 @@ class JobManager:
                     session, job_id, JobStatus.SUCCEEDED, stats=run_stats(result), resumes=resumes
                 ):
                     repo.save_result(session, job_id, result_payload(result))
+                    save_sources(session, job_id, result.evidence)
             kept.clear()
             log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
         except BaseException as exc:  # every failure must be recorded

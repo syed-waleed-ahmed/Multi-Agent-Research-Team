@@ -151,8 +151,8 @@ request still waits for the API to wake up.
   instance does not treat them as orphaned. A running job therefore gets about
   80 s to complete after a deploy starts.
   Queued jobs are picked up by the new instance. Only a job that outlives the
-  drain window is recorded as `interrupted` (requires the shared Postgres
-  database; with ephemeral SQLite each instance has its own data).
+  drain window is stopped; the new instance continues it where it was, at most three times
+  (requires the shared Postgres database; with ephemeral SQLite each instance has its own data).
 * **Rate limits.** Groq's free tier allows 8,000 tokens per minute per model. A
   run uses two models with separate budgets: the configured one selects evidence and
   writes, and `openai/gpt-oss-20b` plans and checks. The engine reads the quota headers
@@ -161,7 +161,9 @@ request still waits for the API to wake up.
   `LLM_FALLBACK_PROVIDERS`. If the provider asks for a longer wait, as after a used-up
   daily quota, the next model takes over at once; without one the run fails and the
   message names the wait.
-* **Retention.** Finished jobs are deleted after `JOB_RETENTION_DAYS` (default 7).
+* **Retention.** Finished jobs are deleted after `JOB_RETENTION_DAYS` (default 7), and after
+  `WORKSPACE_RETENTION_DAYS` (default 90) if they belong to a workspace. Pinned runs stay. A
+  workspace that nobody opens for `WORKSPACE_IDLE_DAYS` (default 180) is deleted with all it holds.
 * **Logs.** The application log goes to stderr and the access log to stdout; Render
   shows both. Client IPs are never logged or stored, only salted hashes.
 * **Model retirement.** If Groq retires the configured model, readiness turns
