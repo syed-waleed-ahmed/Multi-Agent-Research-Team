@@ -1,6 +1,7 @@
 import type { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import type { MetaOut, UsageOut } from "../../lib/types";
+import { LIMIT_REACHED, runsLeft } from "../../lib/quota";
+import type { UsageOut } from "../../lib/types";
 import { Skeleton } from "../ui/Skeleton";
 import { sheetClasses } from "../ui/styles";
 
@@ -25,30 +26,30 @@ function Meter({ used, limit, label }: { used: number; limit: number; label: str
 interface QuotaCardProps {
   usage: UsageOut | null;
   error: ApiError | null;
-  meta: MetaOut | null;
 }
 
-/** Remaining quota from `GET /api/v1/usage` (rolling 24 hours, per visitor and per instance). */
-export function QuotaCard({ usage, error, meta }: QuotaCardProps) {
-  const remaining = usage ? Math.max(0, usage.jobs_per_ip_per_day - usage.jobs_today) : null;
+/** Remaining quota from `GET /api/v1/usage`: rolling windows, per visitor and per instance. */
+export function QuotaCard({ usage, error }: QuotaCardProps) {
+  const left = usage ? runsLeft(usage) : null;
 
   return (
     <section aria-labelledby="quota-heading" className={cn(sheetClasses, "p-5")}>
       <h2 id="quota-heading" className="text-sm font-semibold">
         Free-tier quota
       </h2>
-      {usage ? (
+      {usage && left ? (
         <div className="mt-3 space-y-4">
-          <p className="flex items-baseline gap-2">
-            <span className="text-[2rem] leading-none font-extrabold tracking-tight tabular-nums">{remaining}</span>
-            <span className="text-sm text-fg-muted">research {remaining === 1 ? "run" : "runs"} left for you</span>
+          <p data-testid="runs-left" className="flex items-baseline gap-2">
+            <span className="text-[2rem] leading-none font-extrabold tracking-tight tabular-nums">{left.count}</span>{" "}
+            <span className="text-sm text-fg-muted">research {left.count === 1 ? "run" : "runs"} left for you</span>
           </p>
+          {left.count === 0 && <p className="text-sm leading-6 text-warning">{LIMIT_REACHED[left.limit]}</p>}
+          <Meter used={usage.jobs_this_hour} limit={usage.jobs_per_ip_per_hour} label="Your runs, last hour" />
           <Meter used={usage.jobs_today} limit={usage.jobs_per_ip_per_day} label="Your runs, last 24 h" />
           <Meter used={usage.global_jobs_today} limit={usage.global_jobs_per_day} label="Whole instance, last 24 h" />
           <p className="text-sm leading-6 text-fg-muted">
             {usage.active_jobs} of {usage.max_concurrent_jobs} running and {usage.queued_jobs} waiting in the queue.
-            {meta ? ` Each visitor can start up to ${meta.limits.jobs_per_ip_per_hour} runs per hour.` : ""} Repeating a
-            recent identical request reuses its report and does not use quota.
+            {" "}Repeating a recent identical request reuses its report and does not use quota.
           </p>
         </div>
       ) : error ? (

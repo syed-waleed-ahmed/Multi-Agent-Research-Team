@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { JobView } from "./JobView";
 
 function renderJob() {
@@ -17,6 +17,10 @@ async function settledTitle() {
   return document.title;
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("JobView when the job cannot be loaded", () => {
   it("says that an expired job is gone", async () => {
     const body = { error: { code: "not_found", message: "Research job not found." } };
@@ -27,10 +31,30 @@ describe("JobView when the job cannot be loaded", () => {
   });
 
   it("does not call a job missing because the server could not be reached", async () => {
+    vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     renderJob();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(screen.getByRole("alert")).toHaveTextContent("Can't reach the server");
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
-    expect(await settledTitle()).toMatch(/^Research ·/);
+    expect(document.title).toMatch(/^Research ·/);
+  });
+
+  it("keeps trying while a sleeping server wakes up", async () => {
+    vi.useFakeTimers();
+    const gone = { error: { code: "not_found", message: "Research job not found." } };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))
+      .mockResolvedValue(new Response(JSON.stringify(gone), { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    renderJob();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The server is not answering yet");
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("heading", { name: "This research is no longer available" })).toBeInTheDocument();
   });
 });

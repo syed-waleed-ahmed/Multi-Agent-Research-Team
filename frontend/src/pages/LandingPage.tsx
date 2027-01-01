@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { GitHubMark } from "../components/layout/GitHubMark";
 import { Button } from "../components/ui/Button";
@@ -82,12 +82,14 @@ function HeroForm() {
   const ids = useId();
   const [topic, setTopic] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = topic.trim();
     if (trimmed.length < MIN_TOPIC_CHARS) {
       setError(`Enter a topic of at least ${MIN_TOPIC_CHARS} characters.`);
+      inputRef.current?.focus();
       return;
     }
     void navigate("/research", { state: { topic: trimmed, autoStart: true } });
@@ -98,8 +100,9 @@ function HeroForm() {
       <label htmlFor={`${ids}-topic`} className="text-sm font-semibold">
         Research topic
       </label>
-      <div className="mt-2 flex flex-col gap-2 rounded-md border border-line-strong bg-surface p-1.5 focus-within:border-accent-line focus-within:outline-2 focus-within:outline-ring/35 sm:flex-row">
+      <div className="mt-2 flex flex-col gap-2 rounded-md border border-line-strong bg-surface p-1.5 focus-within:border-accent-line focus-within:outline-2 focus-within:outline-ring sm:flex-row">
         <input
+          ref={inputRef}
           id={`${ids}-topic`}
           type="text"
           name="topic"

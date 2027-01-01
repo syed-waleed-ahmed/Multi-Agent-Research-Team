@@ -1,4 +1,4 @@
-import { CircleCheck, Link2, TriangleAlert } from "lucide-react";
+import { Link2, TriangleAlert } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { domainOf, safeHttpUrl } from "../../lib/format";
 import type { CitationCheckOut } from "../../lib/types";
@@ -6,17 +6,17 @@ import type { CitationCheckOut } from "../../lib/types";
 export const UNVERIFIED_LABEL = "Not found in retrieved search results — verify before relying on them";
 
 /**
- * Result of the backend's citation check: which links in the report appeared
- * in the URLs the Research Agent actually retrieved. A match means the source
- * was retrieved, not that each claim was fact-checked.
+ * Result of the backend's citation check: which links in the report lead to pages
+ * the web search returned. It says nothing about the statements next to the links, so
+ * a full match gets no colour of success: a false report can pass this check.
  */
 export function CitationPanel({ check }: { check: CitationCheckOut }) {
   const matched = check.matched.length;
   const unmatched = check.unmatched.length;
   const total = matched + unmatched;
 
-  const tone = total === 0 ? "neutral" : unmatched > 0 ? "warning" : "success";
-  const Icon = unmatched > 0 ? TriangleAlert : total === 0 ? Link2 : CircleCheck;
+  const warning = unmatched > 0;
+  const Icon = warning ? TriangleAlert : Link2;
 
   return (
     <section
@@ -24,18 +24,13 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
       data-testid="citation-panel"
       className={cn(
         "max-w-[68ch] rounded-[3px] border-l-4 px-4 py-3.5 text-sm leading-6",
-        tone === "warning" && "border-warning bg-warning-soft",
-        tone === "success" && "border-success bg-success-soft",
-        tone === "neutral" && "border-line-strong bg-surface-muted",
+        warning ? "border-warning bg-warning-soft" : "border-line-strong bg-surface-muted",
       )}
     >
       <div className="flex gap-3">
         <Icon
           aria-hidden="true"
-          className={cn(
-            "mt-0.5 size-5 shrink-0",
-            tone === "warning" ? "text-warning" : tone === "success" ? "text-success" : "text-fg-subtle",
-          )}
+          className={cn("mt-0.5 size-5 shrink-0", warning ? "text-warning" : "text-fg-subtle")}
         />
         <div className="min-w-0 flex-1">
           <h3 id="citation-heading" className="font-semibold text-fg">
@@ -49,8 +44,8 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
                 <span className="font-semibold text-fg tabular-nums">
                   {matched} of {total}
                 </span>{" "}
-                {total === 1 ? "link" : "links"} in the report{" "}
-                {matched === 1 && total === 1 ? "was" : "were"} found in the search results retrieved during this run.
+                {total === 1 ? "link in the report leads to a page" : "links in the report lead to pages"} that the web
+                search returned.
               </>
             )}
           </p>
@@ -85,7 +80,8 @@ export function CitationPanel({ check }: { check: CitationCheckOut }) {
           )}
 
           <p className="mt-2 text-fg-muted">
-            A match means the page was retrieved by web search, not that every claim was independently fact-checked.
+            This checks where the links come from. It does not check whether a page supports the statement next to its
+            link: open the source before you rely on a statement.
           </p>
         </div>
       </div>

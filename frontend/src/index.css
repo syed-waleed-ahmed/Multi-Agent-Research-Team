@@ -522,6 +522,15 @@
     --accent: #5c3d00;
     --accent-solid: #b9851a;
     --accent-line: #5c3d00;
+    --success: #2d6a3e;
+    --success-soft: #e4f0e6;
+    --success-line: #9cc4a5;
+    --warning: #a84300;
+    --warning-soft: #fcebdd;
+    --warning-line: #e5a678;
+    --danger: #a3192d;
+    --danger-soft: #fbe6e8;
+    --danger-line: #e59aa5;
     --code-bg: #f6f6f3;
     --code-fg: #22241f;
     color-scheme: light;

@@ -1,8 +1,9 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { StartResearch } from "../../hooks/useStartResearch";
 import { ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { DEPTH_INFO, REPORT_STYLE_INFO } from "../../lib/labels";
+import { runsLeft } from "../../lib/quota";
 import { MIN_TOPIC_CHARS, type Depth, type MetaOut, type ReportStyle, type UsageOut } from "../../lib/types";
 import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
@@ -86,6 +87,8 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
   const [style, setStyle] = useState<ReportStyle>("technical_report");
   const [model, setModel] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
+  const topicRef = useRef<HTMLTextAreaElement>(null);
+  const instructionsRef = useRef<HTMLTextAreaElement>(null);
 
   const limits = meta?.limits;
   const models = meta?.models ?? [];
@@ -104,12 +107,16 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
     limits && instructions.trim().length > limits.max_instructions_chars
       ? `Keep instructions under ${limits.max_instructions_chars} characters.`
       : null;
-  const remaining = usage ? Math.max(0, usage.jobs_per_ip_per_day - usage.jobs_today) : null;
+  const left = usage ? runsLeft(usage).count : null;
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAttempted(true);
-    if (topicError || instructionsError || starter.submitting || notConfigured) return;
+    if (topicError || instructionsError) {
+      (topicError ? topicRef : instructionsRef).current?.focus();
+      return;
+    }
+    if (starter.submitting || notConfigured) return;
     void starter.start({
       topic: trimmedTopic,
       instructions: instructions.trim() || null,
@@ -142,6 +149,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
           <CharCount id={`${ids}-topic-count`} length={topic.length} max={limits?.max_topic_chars} />
         </div>
         <textarea
+          ref={topicRef}
           id={`${ids}-topic`}
           name="topic"
           rows={3}
@@ -168,6 +176,7 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
           <CharCount id={`${ids}-instructions-count`} length={instructions.length} max={limits?.max_instructions_chars} />
         </div>
         <textarea
+          ref={instructionsRef}
           id={`${ids}-instructions`}
           name="instructions"
           rows={2}
@@ -247,10 +256,10 @@ export function ResearchForm({ meta, usage, starter, initialTopic = "" }: Resear
 
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-fg-muted">
-          {remaining !== null && usage ? (
+          {left !== null ? (
             <>
-              <span className="font-medium text-fg">{remaining}</span> of {usage.jobs_per_ip_per_day} research runs
-              left for you in the last 24 hours.
+              You can start <span className="font-medium text-fg">{left}</span> more research {left === 1 ? "run" : "runs"}{" "}
+              now.
             </>
           ) : (
             "Each run counts toward a small per-visitor quota."

@@ -43,7 +43,7 @@ export const sheetClasses = "rounded-[3px] border border-line bg-surface";
 export const inputClasses = cn(
   "block w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-base text-fg",
   "placeholder:text-fg-subtle",
-  "focus:border-accent-line focus:outline-2 focus:outline-offset-0 focus:outline-ring/35",
+  "focus:border-accent-line focus:outline-2 focus:outline-offset-0 focus:outline-ring",
   "disabled:cursor-not-allowed disabled:opacity-60",
   "aria-invalid:border-danger",
 );
