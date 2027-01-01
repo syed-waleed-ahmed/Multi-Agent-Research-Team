@@ -2,6 +2,20 @@ import { formatRetryAfter } from "./format";
 import type { ApiError } from "./api";
 import type { Depth, JobStatus, ReportStyle, StageName, StageStatus } from "./types";
 
+/**
+ * The entry for a value of the API, or undefined for one this page does not know:
+ * the server may be newer than a page that is already open.
+ */
+export function lookup<T>(entries: Readonly<Record<string, T>>, value: string): T | undefined {
+  return Object.hasOwn(entries, value) ? entries[value] : undefined;
+}
+
+/** "fact_check" as "Fact check": the name of a value without a label of its own. */
+function readable(value: string): string {
+  const words = value.replaceAll("_", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const DEPTH_INFO: Record<Depth, { label: string; description: string }> = {
   quick: {
     label: "Quick",
@@ -48,13 +62,13 @@ export const STAGE_INFO: Record<StageName, { agent: string; role: string }> = {
 };
 
 export function stageInfo(stage: string): { agent: string; role: string } {
-  return (STAGE_INFO as Record<string, { agent: string; role: string } | undefined>)[stage] ?? {
-    agent: stage,
-    role: "",
-  };
+  return lookup(STAGE_INFO, stage) ?? { agent: readable(stage), role: "" };
 }
 
-export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
+export const depthLabel = (depth: string) => lookup(DEPTH_INFO, depth)?.label ?? readable(depth);
+export const reportStyleLabel = (style: string) => lookup(REPORT_STYLE_INFO, style)?.label ?? readable(style);
+
+const JOB_STATUS_LABEL: Record<JobStatus, string> = {
   queued: "Queued",
   running: "Running",
   succeeded: "Completed",
@@ -62,13 +76,16 @@ export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
   cancelled: "Cancelled",
 };
 
-export const STAGE_STATUS_LABEL: Record<StageStatus, string> = {
+const STAGE_STATUS_LABEL: Record<StageStatus, string> = {
   pending: "Waiting",
   running: "Running",
   completed: "Completed",
   failed: "Failed",
   cancelled: "Cancelled",
 };
+
+export const jobStatusLabel = (status: string) => lookup(JOB_STATUS_LABEL, status) ?? readable(status);
+export const stageStatusLabel = (status: string) => lookup(STAGE_STATUS_LABEL, status) ?? readable(status);
 
 export interface ErrorPresentation {
   title: string;
@@ -102,7 +119,7 @@ const API_ERROR_TITLES: Record<string, string> = {
 /** User-facing title, message and retry hint for an API error. */
 export function describeApiError(error: ApiError): ErrorPresentation {
   const title =
-    API_ERROR_TITLES[error.code] ??
+    lookup(API_ERROR_TITLES, error.code) ??
     (error.status >= 500 ? "The server ran into a problem" : "Something went wrong");
   const hint =
     error.retryAfterSeconds !== null && error.retryAfterSeconds > 0
@@ -144,6 +161,6 @@ const JOB_ERROR_INFO: Record<string, { title: string; hint: string | null }> = {
 
 /** Presentation for a job-level `error.code` (see `jobs._error_for`). */
 export function describeJobError(code: string, message: string): ErrorPresentation {
-  const info = JOB_ERROR_INFO[code] ?? { title: "The research run failed", hint: null };
+  const info = lookup(JOB_ERROR_INFO, code) ?? { title: "The research run failed", hint: null };
   return { title: info.title, message: message || "The run did not complete.", hint: info.hint };
 }

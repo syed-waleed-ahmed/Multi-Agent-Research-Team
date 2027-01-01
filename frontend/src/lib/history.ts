@@ -65,6 +65,8 @@ export interface HistoryStore {
   /** Add or update an entry (moved to the top). An existing owner token is never dropped. */
   upsert: (entry: HistoryEntry) => void;
   remove: (id: string) => void;
+  /** Put a removed entry back at its old position, unless it is there again. */
+  restore: (entry: HistoryEntry, index: number) => void;
   /** Whether entries survive a reload (false when localStorage is unavailable). */
   isPersistent: () => boolean;
 }
@@ -77,6 +79,10 @@ export function createHistoryStore(provider: StorageProvider = browserStorage): 
   const emit = () => {
     for (const listener of listeners) listener();
   };
+
+  /** The entries as stored now: another tab may have written since this one last read them. */
+  const current = (): readonly HistoryEntry[] =>
+    persistent ? parseHistory(safeGet(provider, HISTORY_KEY)) : entries;
 
   const commit = (next: HistoryEntry[]) => {
     entries = next.slice(0, MAX_HISTORY_ENTRIES);
@@ -94,6 +100,11 @@ export function createHistoryStore(provider: StorageProvider = browserStorage): 
     getSnapshot: () => entries,
 
     subscribe(listener) {
+      // React reads the snapshot again after this, so what changed before it listened is shown.
+      if (listeners.size === 0) {
+        const stored = current();
+        if (JSON.stringify(stored) !== JSON.stringify(entries)) entries = stored;
+      }
       listeners.add(listener);
       if (listeners.size === 1 && typeof window !== "undefined") {
         window.addEventListener("storage", onStorage);
@@ -107,19 +118,26 @@ export function createHistoryStore(provider: StorageProvider = browserStorage): 
     },
 
     upsert(entry) {
-      const existing = entries.find((item) => item.id === entry.id);
+      const stored = current();
+      const existing = stored.find((item) => item.id === entry.id);
       const merged: HistoryEntry = {
         ...existing,
         ...entry,
         owner_token: entry.owner_token ?? existing?.owner_token ?? null,
       };
       if (!merged.cached) delete merged.cached;
-      commit([merged, ...entries.filter((item) => item.id !== entry.id)]);
+      commit([merged, ...stored.filter((item) => item.id !== entry.id)]);
     },
 
     remove(id) {
       if (!entries.some((item) => item.id === id)) return;
-      commit(entries.filter((item) => item.id !== id));
+      commit(current().filter((item) => item.id !== id));
+    },
+
+    restore(entry, index) {
+      const stored = current();
+      if (stored.some((item) => item.id === entry.id)) return;
+      commit([...stored.slice(0, index), entry, ...stored.slice(index)]);
     },
 
     isPersistent: () => persistent,

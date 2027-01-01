@@ -9,6 +9,7 @@ import {
   type JobState,
 } from "../lib/jobState";
 import { isTerminal, type EventOut, type JobDetail, type JobOut } from "../lib/types";
+import { retryWhileWaking } from "../lib/wake";
 
 /** Reconciliation poll interval (the stream is the fast path). */
 const POLL_MS = 3000;
@@ -24,6 +25,8 @@ const EVENT_BATCH_MS = 60;
 
 export interface UseJobResult {
   state: JobState;
+  /** The server does not answer yet (a free instance wakes up), and loading is tried again. */
+  waiting: boolean;
   /** Try loading again after a load error. */
   reload: () => void;
   /** Apply a snapshot obtained elsewhere (e.g. the cancel response) and reconcile. */
@@ -38,6 +41,7 @@ export interface UseJobResult {
 export function useJob(jobId: string): UseJobResult {
   const [state, dispatch] = useReducer(jobReducer, initialJobState);
   const [loadKey, setLoadKey] = useState(0);
+  const [waiting, setWaiting] = useState(false);
   const refreshRef = useRef<((detail?: boolean) => void) | null>(null);
 
   useEffect(() => {
@@ -227,13 +231,15 @@ export function useJob(jobId: string): UseJobResult {
     const start = async () => {
       let detail: JobDetail;
       try {
-        detail = await api.getJob(jobId, signal);
+        detail = await retryWhileWaking(() => api.getJob(jobId, signal), signal, () => setWaiting(true));
       } catch (caught) {
         if (stopped || isAbortError(caught)) return;
+        setWaiting(false);
         dispatch({ type: "load_failed", error: toApiError(caught) });
         return;
       }
       if (stopped) return;
+      setWaiting(false);
       lastRefreshAt = Date.now();
       onSnapshot(detail, detail);
       // Finished jobs still get one pass over the stream: it replays the full
@@ -276,5 +282,5 @@ export function useJob(jobId: string): UseJobResult {
     refreshRef.current?.();
   }, []);
 
-  return { state, reload, applySnapshot };
+  return { state, waiting, reload, applySnapshot };
 }

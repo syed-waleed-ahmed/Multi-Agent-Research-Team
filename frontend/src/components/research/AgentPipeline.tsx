@@ -1,5 +1,5 @@
 import { cn } from "../../lib/cn";
-import { JOB_STATUS_LABEL, STAGE_STATUS_LABEL } from "../../lib/labels";
+import { jobStatusLabel, stageStatusLabel } from "../../lib/labels";
 import { STAGE_ORDER, isTerminal, type JobOut, type StageOut } from "../../lib/types";
 import { sheetClasses } from "../ui/styles";
 import { AgentCard } from "./AgentCard";
@@ -20,11 +20,11 @@ function announcement(job: JobOut, stages: StageOut[]): string {
   if (job.status === "running") {
     const parts = stages
       .filter((stage) => stage.status !== "pending")
-      .map((stage) => `${stage.agent} ${STAGE_STATUS_LABEL[stage.status].toLowerCase()}`);
+      .map((stage) => `${stage.agent} ${stageStatusLabel(stage.status).toLowerCase()}`);
     return parts.length ? `${parts.join(". ")}.` : "Starting the first agent.";
   }
   if (job.status === "succeeded") return "All three agents completed. The report is ready.";
-  return `Research ${JOB_STATUS_LABEL[job.status].toLowerCase()}.`;
+  return `Research ${jobStatusLabel(job.status).toLowerCase()}.`;
 }
 
 /** The routing slip: the agents in hand-off order, each signed off as it finishes. */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, isAbortError, toApiError, type ApiError } from "../lib/api";
 import type { UsageOut } from "../lib/types";
+import { retryWhileWaking } from "../lib/wake";
 
 export interface UsageState {
   usage: UsageOut | null;
@@ -16,8 +17,7 @@ export function useUsage(): UsageState {
 
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .usage(controller.signal)
+    retryWhileWaking(() => api.usage(controller.signal), controller.signal)
       .then((value) => {
         setUsage(value);
         setError(null);

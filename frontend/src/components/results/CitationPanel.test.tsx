@@ -13,7 +13,7 @@ describe("CitationPanel", () => {
       />,
     );
     const panel = screen.getByTestId("citation-panel");
-    expect(panel).toHaveTextContent("1 of 2 links in the report were found in the search results");
+    expect(panel).toHaveTextContent("1 of 2 links in the report lead to pages that the web search returned");
     expect(within(panel).getByText(/Not found in retrieved search results — verify before relying on them/)).toBeInTheDocument();
 
     const link = within(panel).getByRole("link", { name: "https://unverified.example.net/page" });
@@ -22,10 +22,13 @@ describe("CitationPanel", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
   });
 
-  it("confirms when every link was retrieved", () => {
+  it("does not present retrieved links as proven statements", () => {
+    // A report of the evaluation passed this check with a false statement next to its link.
     render(<CitationPanel check={{ matched: ["https://a.example/1", "https://b.example/2"], unmatched: [] }} />);
     const panel = screen.getByTestId("citation-panel");
     expect(panel).toHaveTextContent("2 of 2 links");
+    expect(panel).toHaveTextContent("It does not check whether a page supports the statement next to its link");
+    expect(panel.className).not.toContain("success");
     expect(panel).not.toHaveTextContent("Not found in retrieved search results");
   });
 

@@ -1,7 +1,7 @@
 import { CircleStop } from "lucide-react";
 import { useNow } from "../../hooks/useNow";
 import { formatDateTime, formatRelative } from "../../lib/format";
-import { DEPTH_INFO, REPORT_STYLE_INFO } from "../../lib/labels";
+import { depthLabel, reportStyleLabel } from "../../lib/labels";
 import type { ConnectionState } from "../../lib/jobState";
 import { isActive, type JobOut } from "../../lib/types";
 import { Badge } from "../ui/Badge";
@@ -46,11 +46,11 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
       <dl className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm print:hidden">
         <div className="flex gap-1.5">
           <dt className="text-fg-subtle">Depth</dt>
-          <dd className="font-semibold">{DEPTH_INFO[job.options.depth].label}</dd>
+          <dd className="font-semibold">{depthLabel(job.options.depth)}</dd>
         </div>
         <div className="flex gap-1.5">
           <dt className="text-fg-subtle">Style</dt>
-          <dd className="font-semibold">{REPORT_STYLE_INFO[job.options.report_style].label}</dd>
+          <dd className="font-semibold">{reportStyleLabel(job.options.report_style)}</dd>
         </div>
         <div className="flex min-w-0 gap-1.5">
           <dt className="text-fg-subtle">Model</dt>

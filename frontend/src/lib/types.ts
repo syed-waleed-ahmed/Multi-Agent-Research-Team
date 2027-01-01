@@ -182,6 +182,8 @@ export interface MetaOut {
 }
 
 export interface UsageOut {
+  jobs_this_hour: number;
+  jobs_per_ip_per_hour: number;
   jobs_today: number;
   jobs_per_ip_per_day: number;
   global_jobs_today: number;

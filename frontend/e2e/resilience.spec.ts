@@ -84,6 +84,22 @@ test("the print layout contains only the report and its sources", async ({ page 
   await expect(page.locator("#result-panel-methodology")).toBeHidden();
 });
 
+test("a report printed from the dark theme uses the colours of the light one", async ({ page }) => {
+  const statusColours = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return ["--success", "--warning", "--warning-soft", "--danger"].map((name) => style.getPropertyValue(name));
+    });
+  await page.goto("/");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  const light = await statusColours();
+
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  expect(await statusColours()).not.toEqual(light);
+  await page.emulateMedia({ media: "print" });
+  expect(await statusColours()).toEqual(light);
+});
+
 test("keyboard users can skip straight to the content", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Tab");

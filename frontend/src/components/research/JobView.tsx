@@ -11,6 +11,7 @@ import { historyStore } from "../../lib/history";
 import { isActive, isTerminal, type MetaOut } from "../../lib/types";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { RegionBoundary } from "../ui/RegionBoundary";
 import { Skeleton } from "../ui/Skeleton";
 import { buttonClasses, sheetClasses } from "../ui/styles";
 import { ActivityTimeline } from "./ActivityTimeline";
@@ -21,10 +22,14 @@ import { JobOutcome } from "./JobOutcome";
 
 const ResultsView = lazy(() => import("../results/ResultsView"));
 
-function JobSkeleton() {
+function JobSkeleton({ waiting }: { waiting: boolean }) {
   return (
     <div aria-busy="true" className="space-y-6">
-      <span className="sr-only">Loading research…</span>
+      {waiting ? (
+        <Alert role="status">The server is not answering yet. Trying again automatically.</Alert>
+      ) : (
+        <span className="sr-only">Loading research…</span>
+      )}
       <Skeleton className="h-6 w-28" />
       <Skeleton className="h-9 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
@@ -103,7 +108,7 @@ interface JobViewProps {
 
 /** Live monitoring and results for one job. Mount with `key={jobId}`. */
 export function JobView({ jobId, meta, onFinished }: JobViewProps) {
-  const { state, reload, applySnapshot } = useJob(jobId);
+  const { state, waiting, reload, applySnapshot } = useJob(jobId);
   const { job, result, events, connection, loadError, refreshError } = state;
   const history = useHistory();
   const entry = history.find((item) => item.id === jobId);
@@ -135,7 +140,7 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
   if (loadError && !job) {
     return <LoadFailure jobId={jobId} error={loadError} onRetry={reload} />;
   }
-  if (!job) return <JobSkeleton />;
+  if (!job) return <JobSkeleton waiting={waiting} />;
 
   const active = isActive(job.status);
   const showCancelling = cancelling && active;
@@ -181,18 +186,24 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
         }
       />
 
-      <AgentPipeline job={job} />
+      <RegionBoundary name="agents">
+        <AgentPipeline job={job} />
+      </RegionBoundary>
 
       {job.status === "succeeded" &&
         (result ? (
-          <Suspense fallback={<ResultsSkeleton />}>
-            <ResultsView result={result} jobId={job.id} ephemeral={meta?.persistence === "ephemeral"} />
-          </Suspense>
+          <RegionBoundary name="results">
+            <Suspense fallback={<ResultsSkeleton />}>
+              <ResultsView result={result} jobId={job.id} ephemeral={meta?.persistence === "ephemeral"} />
+            </Suspense>
+          </RegionBoundary>
         ) : (
           <ResultsSkeleton />
         ))}
 
-      <ActivityTimeline events={events} connection={connection} active={active} />
+      <RegionBoundary name="activity log">
+        <ActivityTimeline events={events} connection={connection} active={active} />
+      </RegionBoundary>
     </div>
   );
 }

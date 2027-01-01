@@ -3,17 +3,24 @@ import { useNow } from "../../hooks/useNow";
 import { parseServerDate, serverNow } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { formatClock, formatDuration, formatTime } from "../../lib/format";
-import { STAGE_STATUS_LABEL, stageInfo } from "../../lib/labels";
+import { lookup, stageInfo, stageStatusLabel } from "../../lib/labels";
 import type { StageOut, StageStatus } from "../../lib/types";
 
 /** How the sign-off mark and the status label look for each stage status. */
-const STATUS_STYLE: Record<StageStatus, { color: string; Icon: LucideIcon; mark?: "done" | "active" | "failed" }> = {
+interface StatusStyle {
+  color: string;
+  Icon: LucideIcon;
+  mark?: "done" | "active" | "failed";
+}
+
+const STATUS_STYLE: Record<StageStatus, StatusStyle> = {
   pending: { color: "text-fg-subtle", Icon: CircleDashed },
   running: { color: "text-accent", Icon: LoaderCircle, mark: "active" },
   completed: { color: "text-success", Icon: CircleCheck, mark: "done" },
   failed: { color: "text-danger", Icon: CircleX, mark: "failed" },
   cancelled: { color: "text-fg-muted", Icon: Ban },
 };
+const SKIPPED_STYLE: StatusStyle = { color: "text-fg-subtle", Icon: CircleMinus };
 
 interface AgentCardProps {
   stage: StageOut;
@@ -35,8 +42,8 @@ export function AgentCard({ stage, step, jobFinished = false, last = false }: Ag
   const now = useNow(1000, running);
   const info = stageInfo(stage.stage);
   const skipped = jobFinished && stage.status === "pending";
-  const { color, Icon, mark } = skipped ? { color: "text-fg-subtle", Icon: CircleMinus, mark: undefined } : STATUS_STYLE[stage.status];
-  const statusLabel = skipped ? "Not run" : STAGE_STATUS_LABEL[stage.status];
+  const { color, Icon, mark } = skipped ? SKIPPED_STYLE : (lookup(STATUS_STYLE, stage.status) ?? STATUS_STYLE.pending);
+  const statusLabel = skipped ? "Not run" : stageStatusLabel(stage.status);
 
   const started = parseServerDate(stage.started_at);
   const finished = parseServerDate(stage.finished_at);

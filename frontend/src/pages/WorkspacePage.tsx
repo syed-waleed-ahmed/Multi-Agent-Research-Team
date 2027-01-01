@@ -5,6 +5,7 @@ import { HistoryList } from "../components/research/HistoryList";
 import { JobView } from "../components/research/JobView";
 import { QuotaCard } from "../components/research/QuotaCard";
 import { ResearchForm } from "../components/research/ResearchForm";
+import { RegionBoundary } from "../components/ui/RegionBoundary";
 import { buttonClasses, sheetClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -69,8 +70,12 @@ export default function WorkspacePage() {
               New research
             </Link>
           )}
-          <QuotaCard usage={usage.usage} error={usage.error} meta={meta} />
-          <HistoryList />
+          <RegionBoundary name="quota">
+            <QuotaCard usage={usage.usage} error={usage.error} />
+          </RegionBoundary>
+          <RegionBoundary name="history">
+            <HistoryList />
+          </RegionBoundary>
         </aside>
       </div>
     </div>

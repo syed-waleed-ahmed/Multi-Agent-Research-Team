@@ -1,6 +1,6 @@
 import { Ban, CircleCheck, CircleX, Clock, LoaderCircle } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { JOB_STATUS_LABEL } from "../../lib/labels";
+import { jobStatusLabel, lookup } from "../../lib/labels";
 import type { JobStatus } from "../../lib/types";
 import { Badge, type Tone } from "../ui/Badge";
 
@@ -13,11 +13,11 @@ const STYLE: Record<JobStatus, { tone: Tone; Icon: typeof Clock }> = {
 };
 
 export function JobStatusBadge({ status }: { status: JobStatus }) {
-  const { tone, Icon } = STYLE[status];
+  const { tone, Icon } = lookup(STYLE, status) ?? STYLE.queued;
   return (
     <Badge tone={tone} size="md">
       <Icon aria-hidden="true" className={cn("size-3.5", status === "running" && "motion-safe:animate-spin")} />
-      <span data-testid="job-status">{JOB_STATUS_LABEL[status]}</span>
+      <span data-testid="job-status">{jobStatusLabel(status)}</span>
     </Badge>
   );
 }

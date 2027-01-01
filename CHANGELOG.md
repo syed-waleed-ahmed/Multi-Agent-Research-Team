@@ -17,12 +17,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing. Such a run used to produce a report from the model's memory.
 - The reference list of a report is built from the links in its text and the titles in the search results. Models
   wrote this list themselves, and the evaluation has a report in which one invented the title of a paper.
+- The citation check in the web app is no longer green when every link was retrieved, and says that it does not check
+  whether a page supports the statement next to its link.
+- "Runs left" counts every limit that applies: the hour, the day and the whole instance. It used to show only the day.
 - The model list of the web app no longer offers `qwen/qwen3.8-27b` by default: its 1,000 output tokens a minute on
   Groq's free tier are too few for a report. `ALLOWED_MODELS` can still name it.
 
 ### Fixed
 
 - A search provider that finds nothing no longer ends the search: the next provider is asked.
+- The page of a run no longer crashes on a status, stage, depth or report style it does not know, and a rendering
+  error stays inside its part of the page.
+- Two open tabs no longer overwrite each other's list of recent research, which also lost the tokens that cancel a run.
+- Removing a run from the list can be undone. The removal also discards the token that cancels the run.
+- The page of a run and the quota keep trying while a sleeping server wakes up, instead of showing an error.
+- Keyboard and screen reader use: the focus ring of text fields is fully visible, the focus moves to the first field
+  that needs a correction and to the new page after a navigation.
+- A report printed from the dark theme uses readable status colours.
 - A visitor who leaves before a progress stream starts gives its place back. Each such visit used to cost one of the
   visitor's stream places until the server restarted.
 
