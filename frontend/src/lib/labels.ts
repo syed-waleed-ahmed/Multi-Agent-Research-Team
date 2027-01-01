@@ -120,6 +120,10 @@ const JOB_ERROR_INFO: Record<string, { title: string; hint: string | null }> = {
     title: "AI provider unavailable",
     hint: "The language-model provider rejected or could not serve the request. This is usually temporary.",
   },
+  no_sources: {
+    title: "No sources to work with",
+    hint: "A report is only written from web sources, never from the model's memory.",
+  },
   timeout: {
     title: "Time limit exceeded",
     hint: "Try the Quick depth or a narrower topic so the run finishes within the limit.",

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from research_team.citations import add_missing_citations, link_source_numbers
+from research_team.citations import add_missing_citations, finish_report, link_source_numbers
 from research_team.exceptions import RateLimitExceededError, WorkflowCancelledError
 from research_team.search import SearchResult
 
@@ -19,6 +19,79 @@ SOURCES = [
     SearchResult("Migrate chat storage", "https://github.example/issues/55", "s"),
 ]
 ONE, TWO, THREE = (f"[[{n}]]({source.url})" for n, source in enumerate(SOURCES, start=1))
+
+
+# --------------------------------------------------------------------------- #
+# The reference list
+# --------------------------------------------------------------------------- #
+def _finished(report: str, max_chars: int = 10_000) -> str:
+    return finish_report(report, SOURCES, max_chars)[0]
+
+
+def test_the_reference_list_names_the_cited_sources_in_order():
+    report = f"# T\n\nA fact {THREE}. Another {ONE} {THREE}."
+
+    assert _finished(report) == (
+        f"{report}\n\n## References\n\n"
+        f"- {ONE} PostgreSQL vs SQLite | Better Stack\n- {THREE} Migrate chat storage"
+    )
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["## References", "## 7. References", "### Sources", "## **References**", "# Works cited:"]
+    + ["## Sources and references", "## References & Further Reading"],
+)
+def test_a_list_the_model_wrote_is_replaced(heading):
+    report = f"# T\n\nA fact {TWO}.\n\n{heading}\n\n1. An invented title, {SOURCES[1].url}\n"
+
+    finished = _finished(report)
+
+    assert "invented" not in finished
+    assert finished.endswith(f"## References\n\n- {TWO} SQLite for side projects")
+
+
+def test_only_the_list_is_replaced():
+    report = (
+        f"# T\n\n## Sources of error\nDrift {ONE}.\n\n## References\n- [1] Invented\n\n"
+        "### Papers\n- More\n\n## Appendix\nKept.\n\n```md\n## References\nIn code.\n```"
+    )
+
+    finished = _finished(report)
+
+    assert "Drift" in finished and "Kept." in finished and "In code." in finished
+    assert "Invented" not in finished and "More" not in finished
+
+
+def test_a_link_with_words_is_listed_without_a_number():
+    finished = _finished(f"See [the post]({SOURCES[1].url}).")
+
+    assert finished.endswith(f"- [SQLite for side projects]({SOURCES[1].url})")
+
+
+def test_a_report_that_cites_no_source_gets_no_list():
+    assert _finished("A fact. [x](https://invented.example)\n\n## References\n- [1] One") == (
+        "A fact. [x](https://invented.example)"
+    )
+
+
+def test_a_title_cannot_change_the_list():
+    odd = [SearchResult("[a](https://evil.example) __init__ <b>*x*", "https://ok.example/p", "s")]
+
+    finished, _ = finish_report("A fact [[1]](https://ok.example/p).", odd, 10_000)
+
+    assert finished.endswith(
+        r"- [[1]](https://ok.example/p) \[a\](https://evil.example) \_\_init\_\_ \<b>\*x\*"
+    )
+
+
+def test_a_long_report_keeps_its_reference_list():
+    report = f"# T\n\nA fact {ONE}.\n" + "More text here.\n" * 400
+
+    finished, truncated = finish_report(report, SOURCES, 1_000)
+
+    assert truncated
+    assert finished.endswith(f"- {ONE} PostgreSQL vs SQLite | Better Stack")
 
 
 # --------------------------------------------------------------------------- #

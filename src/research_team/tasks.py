@@ -44,8 +44,7 @@ REPORT_STYLES: dict[str, str] = {
         "## Key Findings (bullets; each ends with the numbers of its sources, like [3])\n"
         "## Recommended Approach\n"
         "## Technical Implementation Notes (include the most useful code examples)\n"
-        "## Risks, Limitations & Open Questions\n"
-        "## References (one bullet per source cited above: its number, like [3], and its title)"
+        "## Risks, Limitations & Open Questions"
     ),
     "executive_brief": (
         "A concise Markdown executive brief (at most ~600 words) with these sections:\n"
@@ -54,18 +53,16 @@ REPORT_STYLES: dict[str, str] = {
         "## Key Findings (at most 7 bullets; each ends with the numbers of its sources, like [3])\n"
         "## Recommendations\n"
         "## Risks & Open Questions\n"
-        "## References (one bullet per source cited above: its number, like [3], and its title)\n"
         "Include code only if it is essential."
     ),
     "tutorial": (
         "A practical Markdown tutorial with these sections:\n"
         "# <A concise, descriptive title>\n"
-        "## Overview\n"
+        "## Overview (facts end with the numbers of their sources, like [3])\n"
         "## Prerequisites\n"
         "## Step-by-Step Guide (numbered steps with code blocks)\n"
         "## Common Pitfalls\n"
-        "## Next Steps\n"
-        "## References (one bullet per source cited above: its number, like [3], and its title)"
+        "## Next Steps"
     ),
 }
 
@@ -74,7 +71,8 @@ REPORT_STYLES: dict[str, str] = {
 CITE_BY_NUMBER = (
     "after every statement that comes from a source, write its number in square brackets, "
     "like [3]. Do not write its address: the number becomes the link. A report without "
-    "these numbers is incomplete."
+    "these numbers is incomplete. Do not write a list of references: it is added from the "
+    "numbers you cite."
 )
 
 

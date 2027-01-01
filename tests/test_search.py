@@ -174,6 +174,36 @@ def test_fallback_search_moves_to_next_provider():
     assert results[0].provider == "tavily"
 
 
+class _Scripted:
+    """A provider that answers with a list of results, or raises."""
+
+    def __init__(self, name, answer):
+        self.name = name
+        self.answer = answer
+        self.calls = 0
+
+    def search(self, query, *, num_results):
+        self.calls += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def test_an_empty_answer_is_asked_again_from_the_next_provider():
+    found = [SearchResult("T", "https://ok.example", "s")]
+    first, second = _Scripted("a", []), _Scripted("b", found)
+
+    assert FallbackSearch([first, second]).search("q", num_results=1) == found
+    assert (first.calls, second.calls) == (1, 1)
+
+
+@pytest.mark.parametrize("answers", [([], WorkflowError("down")), (WorkflowError("down"), [])])
+def test_one_empty_answer_is_an_answer_even_if_the_other_provider_fails(answers):
+    providers = [_Scripted(str(number), answer) for number, answer in enumerate(answers)]
+
+    assert FallbackSearch(providers).search("q", num_results=1) == []
+
+
 def test_fallback_search_raises_last_error_when_all_fail():
     failing = SerperSearch("k", client=_client(lambda r: httpx.Response(429)))
     with pytest.raises(RateLimitExceededError):
@@ -253,7 +283,10 @@ def test_search_tool_degrades_gracefully_on_provider_failure():
 
     seen = []
     tool = build_search_tool(Broken(), SourceCollector(), on_search=lambda q, n: seen.append(n))
-    assert "temporarily unavailable" in tool.run(query="q")
+    answer = tool.run(query="q")
+    assert "temporarily unavailable" in answer
+    # It used to say "Continue with what you know", which is how reports from memory began.
+    assert "what you know" not in answer
     assert seen == [-1]
 
 

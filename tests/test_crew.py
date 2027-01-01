@@ -21,8 +21,10 @@ from research_team import crew  # noqa: E402
 from research_team.config import AppConfig  # noqa: E402
 from research_team.crew import ResearchOptions, ResearchResult, run_research_workflow  # noqa: E402
 from research_team.exceptions import (  # noqa: E402
+    NoSourcesError,
     RateLimitExceededError,
     WorkflowCancelledError,
+    WorkflowError,
 )
 from research_team.progress import EventType, RunControl  # noqa: E402
 from research_team.search import SearchResult  # noqa: E402
@@ -71,8 +73,9 @@ class ScriptedLLM:
             )
         transcript = json.dumps(params["messages"])
         if "You are the Research Agent" in transcript:
+            # Models without tool calling get the results in the text of a message.
             searched = any(m.get("role") == "tool" for m in params["messages"]) or (
-                "Observation" in transcript
+                "<untrusted_search_results>" in transcript
             )
             if not searched:
                 return self._search_call(params)
@@ -232,6 +235,53 @@ def test_a_report_with_links_costs_no_extra_request(monkeypatch, fake_search, co
     assert len(llm.calls) == 4  # two for the research, one each for code and report
 
 
+def test_the_reference_list_comes_from_the_search_results(monkeypatch, fake_search, config):
+    """The evaluation has a report with an invented paper title for a real address."""
+    llm = ScriptedLLM(monkeypatch)
+    written = (
+        "# T\n\nA sourced fact [1].\n\n## References\n"
+        "- [1] A Paper Nobody Wrote, https://docs.example.org/guide\n- [2] Another one\n"
+    )
+    monkeypatch.setitem(globals(), "REPORT", written)
+
+    result = run_research_workflow("Vector databases", config, ResearchOptions(depth="quick"))
+
+    assert result.report.endswith(
+        "## References\n\n- [[1]](https://docs.example.org/guide) Official guide (2026-01-01)"
+    )
+    assert "Nobody Wrote" not in result.document
+    synthesis = json.dumps(llm.calls[-1]["messages"])
+    assert "## References (" not in synthesis
+    assert "Do not write a list of references" in synthesis
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [([], "No web sources were found"), (WorkflowError("down"), "Web search was not available")],
+)
+def test_a_run_without_sources_ends_before_it_writes_a_report(
+    monkeypatch, fake_search, config, answer, message
+):
+    """Without sources the report would be the model's memory, presented as research."""
+
+    def search(query: str, *, num_results: int) -> list[SearchResult]:
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(fake_search, "search", search)
+    llm = ScriptedLLM(monkeypatch)
+    events = []
+
+    with pytest.raises(NoSourcesError) as caught:
+        run_research_workflow("Vector databases", config, on_progress=events.append)
+
+    assert caught.value.public_message.startswith(message)
+    assert not any("You are the Coding" in json.dumps(c["messages"]) for c in llm.calls)
+    assert events[-1].type is EventType.STAGE_FAILED
+    assert message in events[-1].message
+
+
 def test_rate_limit_falls_back_for_current_stage_only(monkeypatch, fake_search):
     config = AppConfig(
         groq_api_key="gk",
@@ -249,6 +299,7 @@ def test_rate_limit_falls_back_for_current_stage_only(monkeypatch, fake_search):
     fallbacks = [e for e in events if e.type is EventType.PROVIDER_FALLBACK]
     assert len(fallbacks) == 1 and fallbacks[0].data["to"] == "openrouter"
     assert result.provider == "OpenRouter"
+    assert fake_search.queries == ["fake query"]
     # Research was retried on the fallback; nothing ran twice after that.
     started = [e.stage.value for e in events if e.type is EventType.STAGE_STARTED]
     assert started == ["research", "research", "coding", "synthesis"]

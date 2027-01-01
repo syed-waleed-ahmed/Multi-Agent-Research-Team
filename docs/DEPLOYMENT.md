@@ -166,6 +166,9 @@ request still waits for the API to wake up.
 * **Model retirement.** If Groq retires the configured model, readiness turns
   `degraded` and runs fail with `provider_unavailable`; set `GROQ_MODEL` to a
   current model (see `GET /api/v1/meta` and the Groq console).
+* **Search.** With one search key, a used-up search quota ends every run with
+  `no_sources`. A free `TAVILY_API_KEY` next to `SERPER_API_KEY` gives the runs a
+  second provider, which is asked when the first one fails or finds nothing.
 * **Costs.** None by default. Render suspends (rather than bills) Free services
   that exceed their allowance when no payment method is on file.
 

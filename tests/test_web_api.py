@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import threading
 
@@ -10,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from research_team import __version__
 from research_team.exceptions import (
+    NoSourcesError,
     ProviderUnavailableError,
     RateLimitExceededError,
 )
@@ -84,6 +87,11 @@ def test_readiness_unavailable_without_engine_config():
 def test_meta_exposes_models_and_limits(client):
     body = client.get("/api/v1/meta").json()
     assert body["models"][0] == {"id": "openai/gpt-oss-120b", "provider": "groq", "default": True}
+    # qwen3.8-27b writes at most 1,000 tokens a minute on the free tier: too few for a report.
+    assert [model["id"] for model in body["models"]] == [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+    ]
     assert body["depths"] == ["quick", "standard", "deep"]
     assert body["limits"]["max_topic_chars"] == 300
     assert body["persistence"] == "ephemeral"
@@ -158,6 +166,48 @@ def test_a_last_event_id_that_is_no_event_does_no_harm(last_id):
             response = client.get(url, headers={"Last-Event-ID": last_id})
             assert response.status_code == 200
             assert "event: end" in response.text
+
+
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
+def test_a_client_that_leaves_before_the_stream_starts_gives_its_place_back(spec_version):
+    """The place was only given back inside the generator, which never ran in this case."""
+    with TestClient(make_app(max_event_streams_per_ip=1)) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        path = f"/api/v1/research/{job['id']}/events"
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": spec_version},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [(b"host", b"testserver")],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 80),
+            "state": {},
+        }
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if spec_version == "2.4":  # from this version on, a server reports it like this
+                raise OSError("the client left")
+            await asyncio.sleep(0.05)
+
+        async def leave_early():
+            with contextlib.suppress(Exception):
+                await client.app(scope, receive, send)
+
+        client.portal.call(leave_early)
+
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "event: end" in response.text
 
 
 def test_a_stream_after_an_id_beyond_any_event_just_ends(client):
@@ -301,6 +351,7 @@ def test_a_run_past_its_time_limit_ends_with_run_failed():
     [
         (RateLimitExceededError("429 from provider: secret details"), "rate_limited"),
         (ProviderUnavailableError("upstream exploded"), "provider_unavailable"),
+        (NoSourcesError(), "no_sources"),
         (RuntimeError("internal stack details"), "internal_error"),
     ],
 )
@@ -463,6 +514,7 @@ def test_usage_endpoint_counts_callers_jobs(client):
     _create(client)
     usage = client.get("/api/v1/usage").json()
     assert usage["jobs_today"] == 1
+    assert (usage["jobs_this_hour"], usage["jobs_per_ip_per_hour"]) == (1, 5)
     assert usage["jobs_per_ip_per_day"] == 10
 
 

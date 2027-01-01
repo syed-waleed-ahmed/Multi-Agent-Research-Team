@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from research_team.agents import _common_kwargs
-from research_team.citations import add_missing_citations
+from research_team.citations import add_missing_citations, finish_report
 from research_team.compat import configure_crewai_console
 from research_team.config import AppConfig
 from research_team.crew import (
@@ -29,7 +29,7 @@ from research_team.crew import (
 from research_team.exceptions import ResearchTeamError, WorkflowError
 from research_team.progress import ProgressCallback, RunControl
 from research_team.providers import CallGuard, build_llm, resolve_providers, token_usage
-from research_team.report import check_citations, enforce_max_length
+from research_team.report import check_citations
 from research_team.search import SourceCollector, build_search_provider, build_search_tool
 from research_team.tasks import CITE_BY_NUMBER, REPORT_STYLES, _user_block
 
@@ -132,7 +132,7 @@ def run_single_agent(
     text = add_missing_citations(
         text, collector.sources, _sources_context(collector.sources), llm.call
     )
-    report, truncated = enforce_max_length(text, DEFAULT_MAX_REPORT_CHARS)
+    report, truncated = finish_report(text, collector.sources, DEFAULT_MAX_REPORT_CHARS)
     return ResearchResult(
         topic=topic,
         report=report,

@@ -36,6 +36,7 @@ from ..config import AppConfig
 from ..crew import ResearchOptions, ResearchResult, run_research_workflow
 from ..exceptions import (
     ConfigError,
+    NoSourcesError,
     ProviderUnavailableError,
     RateLimitExceededError,
     ResearchTeamError,
@@ -138,6 +139,8 @@ def _error_for(exc: BaseException) -> tuple[JobStatus, str, str]:
         return JobStatus.FAILED, "rate_limited", exc.public_message
     if isinstance(exc, ProviderUnavailableError):
         return JobStatus.FAILED, "provider_unavailable", exc.public_message
+    if isinstance(exc, NoSourcesError):
+        return JobStatus.FAILED, "no_sources", exc.public_message
     if isinstance(exc, ConfigError):
         return JobStatus.FAILED, "configuration", exc.public_message
     if isinstance(exc, ResearchTeamError):

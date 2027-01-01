@@ -8,6 +8,9 @@ the search results instead of the model.
 If a report still cites nothing, :func:`add_missing_citations` asks once which source
 each statement came from. The answer can only add links to the end of lines: the text
 of the report is never rewritten.
+
+The reference list is not the model's either. :func:`finish_report` writes it from the
+links in the text and the titles in the search results.
 """
 
 from __future__ import annotations
@@ -19,8 +22,15 @@ from typing import Any
 
 from .exceptions import WorkflowCancelledError
 from .logging_config import get_logger
-from .report import BARE_ADDRESS, check_citations
-from .search import SearchResult
+from .report import (
+    BARE_ADDRESS,
+    LINK_TARGET,
+    check_citations,
+    enforce_max_length,
+    extract_urls,
+    source_title,
+)
+from .search import SearchResult, normalize_url
 
 log = get_logger("citations")
 
@@ -41,6 +51,14 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 REFERENCE_HEADING = re.compile(
     r"^\W*(?:\d+\W+)?(?:references|sources|bibliography|citations|further reading|links)\b", re.I
 )
+# A heading over nothing but a reference list, unlike "Sources of error".
+_LIST_NAME = r"(?:references?|sources?|bibliography|citations?|works cited)"
+_LIST_HEADING = re.compile(
+    rf"^\W*(?:\d+\W+)?{_LIST_NAME}(?:\s*(?:,|/|&|and)\s*(?:{_LIST_NAME}|further reading|links))*\W*$",
+    re.I,
+)
+_AFTER_ALL_NUMBERS = 1_000  # the patterns here read numbers of up to three digits
+_NUMBERED_LINK = re.compile(rf"\[{{1,2}}(\d{{1,3}})\]{{1,2}}\(({LINK_TARGET})\)")
 # These words need an interval after them: "on a scale of [1, 5]", "in the range [1, 5]".
 BEFORE_INTERVAL = re.compile(
     r"(?:\b(?:scale|range|interval)s?\s+(?:of|from)"
@@ -137,6 +155,56 @@ def link_source_numbers(markdown: str, sources: Sequence[SearchResult]) -> str:
         parts += [markdown[end : bracket.start()], space, links]
         end = bracket.end()
     return "".join([*parts, markdown[end:]])
+
+
+def _without_reference_list(markdown: str) -> str:
+    """The report without the reference list its model wrote, if it wrote one."""
+    kept: list[str] = []
+    fenced = False
+    list_level = 0  # the level of the heading of the list we are in; 0 outside it
+    for line in markdown.split("\n"):
+        if _FENCE_LINE.match(line):
+            fenced = not fenced
+        elif not fenced and (heading := HEADING.match(line.strip())):
+            level = len(heading.group(1))
+            if _LIST_HEADING.match(heading.group(2)):
+                list_level = list_level or level
+            elif level <= list_level:
+                list_level = 0
+        if not list_level:
+            kept.append(line)
+    return "\n".join(kept).rstrip()
+
+
+def finish_report(
+    markdown: str, sources: Sequence[SearchResult], max_chars: int
+) -> tuple[str, bool]:
+    """The report within ``max_chars``, followed by the list of the sources it cites.
+
+    A model that writes this list itself invents entries: the evaluation has a report with
+    the title of a paper that does not exist, over a real address. So the titles come from
+    the search results, and a source is listed only if the text links to it. Returns the
+    report and whether it was cut.
+    """
+    body, truncated = enforce_max_length(_without_reference_list(markdown), max_chars)
+    numbers: dict[str, int] = {}
+    for number, url in _NUMBERED_LINK.findall(body):
+        numbers.setdefault(normalize_url(url), int(number))
+    by_key = {normalize_url(source.url): source for source in sources}
+    cited = [key for key in dict.fromkeys(map(normalize_url, extract_urls(body))) if key in by_key]
+    if not cited:
+        return body, truncated
+
+    entries: list[str] = []
+    for key in sorted(cited, key=lambda key: numbers.get(key, _AFTER_ALL_NUMBERS)):
+        source = by_key[key]
+        date = f" ({source.published})" if source.published else ""
+        entries.append(
+            f"- [[{numbers[key]}]]({source.url}) {source_title(source)}{date}"
+            if key in numbers
+            else f"- [{source_title(source)}]({source.url}){date}"
+        )
+    return "\n".join([body, "", "## References", "", *entries]), truncated
 
 
 def parse_json_object(answer: str) -> dict[str, Any]:

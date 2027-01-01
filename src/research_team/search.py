@@ -250,7 +250,7 @@ class TavilySearch(_HttpProvider):
 
 
 class FallbackSearch:
-    """Try each provider in order; move on when one is rate-limited or failing."""
+    """Try each provider in order; move on when one fails or finds nothing."""
 
     def __init__(self, providers: Sequence[SearchProvider]):
         if not providers:
@@ -259,15 +259,20 @@ class FallbackSearch:
         self.name = "+".join(p.name for p in self.providers)
 
     def search(self, query: str, *, num_results: int) -> list[SearchResult]:
-        last_error: Exception | None = None
+        errors: list[WorkflowError] = []
         for provider in self.providers:
             try:
-                return provider.search(query, num_results=num_results)
+                results = provider.search(query, num_results=num_results)
             except WorkflowError as exc:
                 log.warning("Search provider %s failed: %s", provider.name, exc)
-                last_error = exc
-        assert last_error is not None
-        raise last_error
+                errors.append(exc)
+                continue
+            if results:
+                return results
+            log.info("Search provider %s found nothing", provider.name)
+        if len(errors) == len(self.providers):
+            raise errors[-1]
+        return []
 
 
 def build_search_provider(
@@ -416,8 +421,8 @@ def build_search_tool(
                 if on_search is not None:
                     on_search(query, -1)
                 return (
-                    "Web search is temporarily unavailable. Continue with what you know, "
-                    "and clearly mark any statement that is not backed by a retrieved source."
+                    "Web search is temporarily unavailable. Use only the results you already "
+                    "have, and do not add facts from memory."
                 )
             collector.add(results)
             if on_search is not None:
