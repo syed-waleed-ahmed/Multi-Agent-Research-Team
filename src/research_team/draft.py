@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from .text import sentences
+from .text import sentences, without_links
 
 _ONE = r"\s*[Ee]\d{1,3}(?:\s*[-–‑]\s*[Ee]?\d{1,3})?(?:†[^\]】)]{0,20})?\s*"
 _CARDS = re.compile(rf"(?:\*\*)?(?:\[\[?|【|\()({_ONE}(?:[,;]{_ONE})*)(?:\]\]?|】|\))(?:\*\*)?")
@@ -23,6 +23,7 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _BULLET = re.compile(r"^(\s*(?:[-*+]|\d{1,3}[.)])\s+)(.*)$")
 _HEADING = re.compile(r"^#{1,6}\s")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_LINK_DEFINITION = re.compile(r"^\[(?![Ee]\d)[^\]^]+\]:\s*\S")
 _RULE_ROW = re.compile(r"^\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?$")
 #: What a cell says that says nothing.
 _EMPTY_CELL = re.compile(
@@ -39,7 +40,7 @@ def _mark(text: str) -> str:
             numbers += range(start, end + 1) if end - start < 10 else [start, end]
         return " \x01" + ",".join(map(str, dict.fromkeys(numbers))) + "\x01"
 
-    marked = _CARDS.sub(mark, _CONTROL.sub("", text))
+    marked = without_links(_CARDS.sub(mark, _CONTROL.sub("", text)))
     marked = re.sub(r"\x01\s*[,;]?\s*\x01", ",", marked)  # [E2][E3] is one citation
     # "It is fast. [E1]" cites for the sentence before it.
     return _MARKS_AFTER_END.sub(lambda m: f"{m.group(2)}{m.group(1)}", marked)
@@ -74,7 +75,7 @@ class Statement:
         return f"{self.label}: {text}" if self.label else text
 
     def rewrite(self, text: str, cards: Sequence[int]) -> None:
-        self.marked = _MARK.sub("", _CONTROL.sub("", text)).strip()
+        self.marked = without_links(_MARK.sub("", _CONTROL.sub("", text))).strip()
         self.cite(cards)
 
     def cite(self, cards: Sequence[int]) -> None:
@@ -119,7 +120,7 @@ def _cells(row: str) -> tuple[str, ...]:
 def _read_table(block: _Block) -> None:
     """Take the rows apart: the first cell names the row, every other one is a statement."""
     header, *lines = block.lines
-    names = list(_cells(_CARDS.sub("", header)))
+    names = list(_cells(without_links(_CARDS.sub("", header))))
     width = len(names)
     first = min(1, width - 1)  # the cells of a list in table form have no name before them
     rows = [
@@ -193,20 +194,20 @@ class Draft:
         joined = False  # whether the last line can go on in this one
         for line in markdown.splitlines():
             opening = _FENCE.match(line)
-            if fence:
-                blocks[-1].lines.append(line)
+            if fence:  # code that no one checked; an example comes from the Coder
                 fence = "" if opening and opening.group(1) == fence else fence
                 continue
             bullet = _BULLET.match(line)
             stripped = line.strip()
             if opening:
                 fence = opening.group(1)
-                blocks.append(_Block("code", lines=[line]))
                 joined = False
-            elif not stripped:
+            elif not stripped or _LINK_DEFINITION.match(stripped):
                 joined = False
             elif _HEADING.match(stripped):
-                blocks.append(_Block("heading", lines=[_CARDS.sub("", stripped).strip()]))
+                blocks.append(
+                    _Block("heading", lines=[without_links(_CARDS.sub("", stripped)).strip()])
+                )
                 joined = False
             elif stripped.startswith("|"):
                 if blocks and blocks[-1].kind == "table" and joined:

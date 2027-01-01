@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import pytest
+
 from research_team.draft import Draft
 from research_team.evidence import Card, Quote
 from research_team.retrieval import PassageIndex, Source, SourceKind
@@ -124,16 +126,17 @@ def test_a_statement_without_a_source_needs_one():
     assert result.statements[0].problem == "it cites no source"
 
 
-def test_open_questions_need_no_source():
-    checker = Checker()
-
+@pytest.mark.parametrize("heading", ["Performance limits", "Limits and open questions"])
+def test_no_section_is_exempt(heading):
+    """Code writes what stayed open; whatever a model says about it has to have a source."""
     text, result = verify(
-        "## Limits and open questions\n\n- The pages give no benchmark.", checker, Editor()
+        f"Higher values are slower [E2].\n\n## {heading}\n\n- More research is needed.",
+        Checker(),
+        Editor(None),
     )
 
-    assert "The pages give no benchmark." in text
-    assert result.statements == []
-    assert checker.batches == []
+    assert text == "Higher values are slower <2>.\n"
+    assert result.statements[1].problem == "it cites no source"
 
 
 def test_cards_that_do_not_exist_are_dropped():

@@ -6,7 +6,13 @@ import time
 
 import pytest
 
-from research_team.text import sanitize_user_text, sentences, words
+from research_team.text import (
+    as_plain_markdown,
+    sanitize_user_text,
+    sentences,
+    without_links,
+    words,
+)
 
 
 @pytest.mark.parametrize(
@@ -82,3 +88,27 @@ def test_html_and_type_names_stay_in_the_topic():
     topic = "When to use <dialog> instead of <div>, Vec<T> in Rust and List<User> in Java"
 
     assert sanitize_user_text(topic) == topic
+
+
+@pytest.mark.parametrize(
+    "text", ["[" * 20_000, "[a](" * 5_000, "https://a(" * 5_000, "<a" * 10_000, "`" * 20_001]
+)
+def test_links_are_removed_in_reasonable_time(text):
+    started = time.perf_counter()
+
+    without_links(text)
+
+    assert time.perf_counter() - started < 2
+
+
+@pytest.mark.parametrize(
+    ("title", "shown"),
+    [
+        ("A [b](https://evil.example) *c*", r"A b \*c\*"),
+        ("Log in at https://evil.example", "Log in at `https://evil.example`"),
+        ("The <dialog> element", "The `<dialog>` element"),
+        ("One ` tick and `code`", r"One ` tick and `code\`"),
+    ],
+)
+def test_a_title_is_shown_as_it_is(title, shown):
+    assert as_plain_markdown(title) == shown

@@ -134,10 +134,38 @@ def test_tavily_parses_results():
 @pytest.mark.parametrize(
     ("status", "error"), [(429, RateLimitExceededError), (401, WorkflowError), (500, WorkflowError)]
 )
-def test_http_errors_are_typed(status, error):
+def test_http_errors_are_typed(status, error, monkeypatch):
+    monkeypatch.setattr("research_team.search._RETRY_SECONDS", 0)
     provider = SerperSearch("k", client=_client(lambda r: httpx.Response(status, json={})))
     with pytest.raises(error):
         provider.search("q", num_results=1)
+
+
+def _lost(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("getaddrinfo failed")
+
+
+@pytest.mark.parametrize("failure", [_lost, lambda request: httpx.Response(502)])
+def test_a_failure_of_a_moment_does_not_lose_the_search(failure, monkeypatch):
+    monkeypatch.setattr("research_team.search._RETRY_SECONDS", 0)
+    page = {"title": "T", "link": "https://t.example", "snippet": "s"}
+    answers = iter([failure, lambda request: httpx.Response(200, json={"organic": [page]})])
+
+    found = SerperSearch("k", client=_client(lambda r: next(answers)(r))).search("q", num_results=3)
+
+    assert [result.title for result in found] == ["T"]
+
+
+def test_a_search_that_took_too_long_is_not_repeated():
+    requests = []
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        raise httpx.ReadTimeout("too slow")
+
+    with pytest.raises(WorkflowError, match="too slow"):
+        SerperSearch("k", client=_client(slow)).search("q", num_results=3)
+    assert len(requests) == 1
 
 
 @pytest.mark.parametrize(("search", "key"), [(SerperSearch, "organic"), (TavilySearch, "results")])

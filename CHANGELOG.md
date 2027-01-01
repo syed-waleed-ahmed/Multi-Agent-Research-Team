@@ -17,6 +17,7 @@ checked before the report is delivered.
 - The Fact-checker compares every statement with the sentences it cites. What does not hold is corrected once or
   removed, and what could not be checked is marked in the report.
 - Citations open the page at the quoted words, in browsers that support text fragments.
+- A report ends with the questions that the pages did not answer, taken from the Researcher's notes.
 - Evidence tab in the web app and `evidence` in the API: each statement with its outcome, its quotes, what was changed
   and why, the planned questions, and what the pages did not answer.
 - `GET /api/v1/meta` describes the agents (`agents`) and what each depth may use (`depth_limits`).
@@ -52,6 +53,9 @@ checked before the report is delivered.
 
 ### Fixed
 
+- A search that fails because of a lost connection or an error of the provider is sent once more.
+- Links, images and HTML that a model writes, or that stand in the title of a page, can no longer be clicked in a
+  report. Only the links that code builds from the sources work.
 - `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
   frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
 - `--check-claims` no longer sends the request for one site over the connection of another site at the same address,

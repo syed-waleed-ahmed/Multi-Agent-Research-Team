@@ -110,8 +110,9 @@ flowchart LR
    answer is noted, and deeper runs search for it once more.
 4. **Code, if planned.** The Coder writes a short example from the findings. Python code is
    checked for syntax and never run.
-5. **Write.** The Writer sees the findings and nothing else. A statement that cites none is
-   taken out, except in the last section, which names what stayed open.
+5. **Write.** The Writer sees the findings and nothing else. A statement that cites none
+   gets one chance to find a source and is taken out otherwise. Code adds the questions that
+   the pages left open.
 6. **Check.** The Fact-checker compares every statement with the sentences it cites and the
    text around them. A statement that fails is corrected once with other passages from the
    pages that were read, and checked again. If it fails again, it is removed.

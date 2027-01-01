@@ -17,12 +17,12 @@ from .pipeline import Research
 from .report import source_title
 from .retrieval import SourceKind
 from .search import SearchResult, normalize_url
+from .text import without_links
 from .verification import Outcome
 
 #: Words of a quote that start and end its text fragment.
 _FRAGMENT_WORDS = 5
-#: The section a code example is put in front of.
-_LAST_SECTION = re.compile(r"^## [^\n]*(?:limit|open question)", re.I | re.M)
+_HEADING = re.compile(r"^## .*$", re.M)
 
 _KIND_NAMES = {
     SourceKind.PAPER: "research paper",
@@ -101,20 +101,40 @@ def write_example(research: Research, bibliography: Bibliography) -> str:
     ]
     tested = "Its syntax was checked; it was not run." if example.is_python else "It was not run."
     return (
-        f"## Code example\n\n{example.explanation} {bibliography.cite(quotes)}\n\n"
+        f"## Code example\n\n{without_links(example.explanation)} {bibliography.cite(quotes)}\n\n"
         f"```{example.language}\n{example.code}\n```\n\n"
         f"*Written for this report after the cited sources. {tested}*"
     )
 
 
 def insert_example(report: str, example: str) -> str:
-    """Put the example before the last section, which says what stays open."""
+    """Put the example at the end, or before the limits if they are the last section."""
     if not example:
         return report
-    last = _LAST_SECTION.search(report)
-    if last is None:
-        return f"{report.rstrip()}\n\n{example}\n"
-    return f"{report[: last.start()]}{example}\n\n{report[last.start() :]}"
+    headings = list(_HEADING.finditer(report))
+    if headings and re.search(r"\blimit", headings[-1].group(), re.I):
+        at = headings[-1].start()
+        return f"{report[:at]}{example}\n\n{report[at:]}"
+    return f"{report.rstrip()}\n\n{example}\n"
+
+
+def write_open_questions(research: Research) -> str:
+    """What the Researcher looked for and did not find; nothing if every question has findings.
+
+    A model asked for open questions thinks some up, also such that the pages answer.
+    """
+    if not research.gaps:
+        return ""
+    gaps = [without_links(gap) for _, gap in sorted(research.gaps.items())]
+    return "\n".join(
+        [
+            "## Open questions",
+            "",
+            "The pages that were read did not answer this:",
+            "",
+            *(f"- {gap[:1].upper()}{gap[1:]}" for gap in gaps),
+        ]
+    )
 
 
 def source_list(research: Research, bibliography: Bibliography) -> list[SearchResult]:
@@ -128,19 +148,19 @@ def write_evidence(research: Research) -> str:
     """The Researcher's findings as Markdown: question, statement, and the quoted words."""
     parts = []
     for position, question in enumerate(research.plan.questions):
-        lines = [f"### {question.text}", ""]
+        lines = [f"### {without_links(question.text)}", ""]
         for card in research.cards:
             if card.question != position:
                 continue
-            lines.append(f"- {card.statement}")
+            lines.append(f"- {without_links(card.statement)}")
             for cited in card.quotes:
                 link = quote_link(cited.source.url, [cited])
                 lines.append(
-                    f"  > {cited.text}\n  > ([{source_title(cited.source.result)}]({link}))"
+                    f"  > {without_links(cited.text)}\n  > ([{source_title(cited.source.result)}]({link}))"
                 )
         gap = research.gaps.get(position)
         if gap:
-            lines.append(f"- Not found: {gap}")
+            lines.append(f"- Not found: {without_links(gap)}")
         parts.append("\n".join(lines))
     return "\n\n".join(parts)
 
@@ -245,7 +265,10 @@ def write_methodology(
         timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
         lines.append(f"- **Time:** {timing}")
     lines += ["", "**Questions and searches**", ""]
-    lines += [f"{i}. {q.text} (`{q.query}`)" for i, q in enumerate(research.plan.questions, 1)]
+    lines += [
+        f"{i}. {without_links(q.text)} (`{q.query}`)"
+        for i, q in enumerate(research.plan.questions, 1)
+    ]
     lines += [
         "",
         "> **Limitations.** The check compares a statement with the page it cites. It does not "

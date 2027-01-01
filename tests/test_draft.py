@@ -58,7 +58,7 @@ def test_the_report_is_written_back_with_links_in_place_of_the_cards():
     )
     assert "| Rollback | blocked <8> | docs <8> |" in text
     assert "| --- | --- | --- |" in text
-    assert 'print("[E1] stays")' in text
+    assert "print" not in text  # the Writer's code was checked by no one
     assert text.startswith("# WAL mode\n\n## Summary\n\nReaders")
 
 
@@ -160,3 +160,51 @@ def test_a_statement_knows_the_section_it_stands_in():
         "Limits and open questions",
         "Limits and open questions",
     ]
+
+
+@pytest.mark.parametrize(
+    ("written", "rendered"),
+    [
+        ("See [the fix](https://evil.example/a) now [E1].", "See the fix now <1>."),
+        ("![shot](https://evil.example/t.png) Shown [E1].", "shot Shown <1>."),
+        ("[![a](https://evil.example/t.png)](https://evil.example) x [E1].", "a x <1>."),
+        ("Run [this](javascript:alert(1)) now [E1].", "Run this now <1>."),
+        ("Visit https://evil.example/b?x=1. [E1]", "Visit `https://evil.example/b?x=1` <1>."),
+        ("Ask www.evil.example, or not [E1].", "Ask `www.evil.example`, or not <1>."),
+        ("Mail help@evil.example now [E1].", "Mail `help@evil.example` now <1>."),
+        ("Go <https://evil.example> now [E1].", "Go `<https://evil.example>` now <1>."),
+        (
+            '<img src="https://evil.example/t"> ok [E1].',
+            '`<img src="https://evil.example/t">` ok <1>.',
+        ),
+        ("It is a <dialog> element [E1].", "It is a `<dialog>` element <1>."),
+        (
+            "The base is `https://api.example.com/v1` [E1].",
+            "The base is `https://api.example.com/v1` <1>.",
+        ),
+        (
+            "See https://en.example.org/wiki/Raft_(algorithm) [E1].",
+            "See `https://en.example.org/wiki/Raft_(algorithm)` <1>.",
+        ),
+        ("Latency is < 5 ms and > 1 ms [E1].", "Latency is < 5 ms and > 1 ms <1>."),
+    ],
+)
+def test_only_citations_can_be_clicked(written, rendered):
+    """A page can hold an address and a model repeats it; the reader must not land there."""
+    draft = Draft.parse(
+        f"# A [title](https://evil.example)\n\n{written}\n\n[1]: https://evil.example"
+    )
+
+    assert draft.render(lambda cards: "<1>") == f"# A title\n\n{rendered}\n"
+
+
+def test_links_in_tables_and_corrections_go_too():
+    draft = Draft.parse(
+        "| [A](https://e.example) | B |\n| --- | --- |\n| x | [y](https://e.example) [E1] |"
+    )
+    (cell,) = draft.statements
+    assert cell.text == "x, B: y"
+
+    cell.rewrite("Look at [z](https://e.example).", (2,))
+
+    assert "e.example" not in draft.render(lambda cards: "")

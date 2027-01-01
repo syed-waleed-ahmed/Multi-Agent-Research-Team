@@ -20,7 +20,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from .draft import Draft
 from .evidence import Card, Quote, Sheet, as_data, make_card
+from .exceptions import UnusableAnswerError
 from .llm import ChatClient
 from .search import clean_text
 from .text import sanitize_user_text
@@ -321,14 +323,14 @@ REPORT_OUTLINES = {
         "## Summary: one paragraph of 3 to 5 sentences that answers the topic\n"
         "## Two to five sections with the findings, each with a heading that names its subject\n"
         "## Recommendations: what to do, and when something else is better\n"
-        "## Limits and open questions"
+        "## Limits: risks, exceptions and conditions that the cards name"
     ),
     "executive_brief": (
         "# A precise title\n"
         "## Summary: 2 to 4 sentences that answer the topic\n"
         "## Key findings: bullets, the most important first\n"
         "## Recommendations\n"
-        "## Limits and open questions"
+        "## Limits: risks, exceptions and conditions that the cards name"
     ),
     "tutorial": (
         "# A precise title\n"
@@ -336,7 +338,7 @@ REPORT_OUTLINES = {
         "## Before you start: what has to be in place\n"
         "## Steps: a numbered list, each step with the facts it rests on\n"
         "## Common mistakes\n"
-        "## Limits and open questions"
+        "## Limits: exceptions and conditions that the cards name"
     ),
 }
 
@@ -364,9 +366,8 @@ WRITER_PROMPT = (
     "- Use a table only to compare the same properties of two or more things, and only if the "
     "cards state them for each. Every cell with a fact carries its own number. Write 'not "
     "stated' where no card says it.\n"
-    "- <open> lists what the research looked for and did not find. The last section says so, in "
-    "one bullet each and without numbers. Add nothing to the list; if it is empty, leave the "
-    "section out.\n"
+    "- Leave out a section for which there are no cards. Do not say what is unknown or needs "
+    "research: what the sources leave open is added elsewhere.\n"
     "- The reader knows nothing about cards: never mention them, say 'the sources'.\n"
     "- No list of references, no code block, no closing words: they are added elsewhere.\n\n"
     "Outline:\n{outline}\n\n"
@@ -380,44 +381,34 @@ def write_report(
     cards: Sequence[Card],
     questions: Sequence[Question],
     *,
-    gaps: Sequence[str] = (),
     instructions: str | None = None,
     style: str = "technical_report",
     max_tokens: int = 5_000,
 ) -> str:
-    """Let the Writer turn the cards into a report that cites them.
-
-    ``gaps`` is what the Researcher did not find. Without it, the Writer fills the section
-    on open questions from memory, with things that the pages do answer.
-    """
+    """Let the Writer turn the cards into a report that cites them."""
     parts = []
     for position, question in enumerate(questions):
         own = [card for card in cards if card.question == position]
         if own:
             parts.append(f"Question: {as_data(question.text)}\n{describe_cards(own)}")
     evidence = "\n\n".join(parts)
-    still_open = "\n".join(f"- {as_data(gap)}" for gap in gaps)
-    completion = client.chat(
-        [
-            {
-                "role": "system",
-                "content": WRITER_PROMPT.format(
-                    outline=REPORT_OUTLINES[style], notice=_REQUEST_NOTICE
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"<evidence>\n{evidence}\n</evidence>\n\n<open>\n{still_open}\n</open>\n\n"
-                    f"{_request(topic, instructions)}"
-                ),
-            },
-        ],
-        max_tokens=max_tokens,
-        purpose="write",
-        expected_tokens=2_500,
-    )
-    return completion.text
+    messages = [
+        {
+            "role": "system",
+            "content": WRITER_PROMPT.format(outline=REPORT_OUTLINES[style], notice=_REQUEST_NOTICE),
+        },
+        {
+            "role": "user",
+            "content": (f"<evidence>\n{evidence}\n</evidence>\n\n{_request(topic, instructions)}"),
+        },
+    ]
+    for _ in range(2):  # a model sometimes ends without a text
+        completion = client.chat(
+            messages, max_tokens=max_tokens, purpose="write", expected_tokens=2_500
+        )
+        if any(statement.cards for statement in Draft.parse(completion.text).statements):
+            return completion.text
+    raise UnusableAnswerError(f"{client.spec.model} wrote no report with a source")
 
 
 # --------------------------------------------------------------------------- #

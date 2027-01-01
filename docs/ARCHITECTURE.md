@@ -158,8 +158,9 @@ flowchart LR
 ```
 
 A model only ever returns numbers: of sentences, of findings, of statements. Code looks them up,
-rejects unknown ones, copies the words and builds the link. So a quote, an address or a reference
-that no page contains cannot appear in a report. What can still be wrong is the wording around it,
+rejects unknown ones, copies the words and builds the link. A link, an image or HTML that a model
+writes anyway becomes plain text. So every quote in a report is on the page it names, and every link
+leads to a page that the search returned. What can still be wrong is the wording around it,
 and that is what the Fact-checker looks at.
 
 ## Key data structures

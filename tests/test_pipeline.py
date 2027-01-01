@@ -14,6 +14,7 @@ from research_team.config import AppConfig
 from research_team.exceptions import (
     NoSourcesError,
     RateLimitExceededError,
+    UnusableAnswerError,
     WorkflowCancelledError,
 )
 from research_team.llm import ChatClient, QuotaMeter
@@ -279,12 +280,12 @@ def test_an_unanswered_question_gets_one_more_search():
         {**TEXT, third: "HNSW recall depends on the data. " + "It is well known. " * 30}
     )
 
-    start(models, search=search, reader=reader, depth="standard").run()
+    run = start(models, search=search, reader=reader, depth="standard")
+    run.run()
 
     assert search.queries == ["ef_search", "ivfflat memory", "hnsw recall"]
     assert models.kinds().count("research") == 3
-    # What stayed open is given to the Writer, and only that.
-    assert "<open>\n- hnsw recall benchmark\n</open>" in models.prompt("write")
+    assert run.research.gaps == {0: "hnsw recall benchmark"}
 
 
 def test_pages_are_read_once():
@@ -351,6 +352,29 @@ def test_the_larger_model_checks_when_the_smaller_one_gives_no_answer():
 
     assert [s.outcome for s in run.run().verification.statements] == [Outcome.SUPPORTED]
     assert models.kinds()[-3:] == ["check", "check", "check"]
+
+
+def test_a_report_of_which_nothing_holds_is_not_delivered():
+    models = Models(write="It is the best index of all.[E1]", check=refuse, repair="I cannot")
+
+    with pytest.raises(NoSourcesError) as caught:
+        start(models).run()
+
+    assert "could be confirmed" in caught.value.public_message
+
+
+def refuse(prompt: str) -> dict[str, Any]:
+    claim = {"statement": 1, "claim": "the best", "sentences": [], "found": "not stated"}
+    return {"claims": [claim]}
+
+
+def test_a_writer_without_a_source_gets_a_second_chance():
+    models = Models(write="")
+
+    with pytest.raises(UnusableAnswerError):
+        start(models).run()
+
+    assert models.kinds()[-2:] == ["write", "write"]
 
 
 def test_a_statement_that_nobody_can_correct_is_removed():

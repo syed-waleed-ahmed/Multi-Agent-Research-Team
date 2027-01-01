@@ -154,8 +154,7 @@ class Models:
             "## Recommended approach\n\n"
             f"| Index | Property |\n| --- | --- |\n| IVFFlat | Builds faster {faster} |\n"
             f"| HNSW | Better recall with a higher ef_search {higher} |\n\n"
-            f"{FEWER[:-1]} {fewer}.\n\n"
-            f"## Limits and open questions\n\n{GAP} was not answered by the pages.\n"
+            f"{FEWER[:-1]} {fewer}.\n"
         )
 
     def check(self, prompt: str) -> dict[str, Any]:

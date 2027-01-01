@@ -43,7 +43,7 @@ export const TEAM: readonly TeamMember[] = [
     text: "Writes the report from the findings alone and cites one for every statement.",
     points: [
       "It sees only the chosen sentences and never a whole page, which leaves hidden instructions on a page little room.",
-      "What stayed open goes into the last section, not into a guess.",
+      "It does not say what stayed open. That list comes from the Researcher's notes, so nothing is guessed.",
     ],
   },
   {

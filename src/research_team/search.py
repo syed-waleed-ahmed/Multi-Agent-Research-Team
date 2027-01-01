@@ -24,6 +24,7 @@ Design notes
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
@@ -132,6 +133,10 @@ def normalize_url(url: str) -> str:
 # --------------------------------------------------------------------------- #
 # Providers
 # --------------------------------------------------------------------------- #
+#: Pause before a failed search is sent once more.
+_RETRY_SECONDS = 1.0
+
+
 class _HttpProvider:
     name = "http"
 
@@ -142,18 +147,35 @@ class _HttpProvider:
         self._timeout = timeout
         self._client = client
 
-    def _post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> Any:
+    def _send(self, url: str, json: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
         import httpx
 
-        try:
-            if self._client is not None:
-                response = self._client.post(url, json=json, headers=headers, timeout=self._timeout)
+        if self._client is not None:
+            return self._client.post(url, json=json, headers=headers, timeout=self._timeout)
+        # follow_redirects=False: never let a provider bounce us elsewhere.
+        with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
+            return client.post(url, json=json, headers=headers)
+
+    def _post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> Any:
+        """Send a search; once more after a failure that is over in a moment.
+
+        A lost search is a question without an answer in the report, so it is worth a second.
+        A timeout is not repeated: it has cost a run 15 seconds already.
+        """
+        import httpx
+
+        for last in (False, True):
+            try:
+                response = self._send(url, json, headers)
+            except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+                if last:
+                    raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
+            except httpx.HTTPError as exc:
+                raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
             else:
-                # follow_redirects=False: never let a provider bounce us elsewhere.
-                with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
-                    response = client.post(url, json=json, headers=headers)
-        except httpx.HTTPError as exc:
-            raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
+                if response.status_code < 500 or last:
+                    break
+            time.sleep(_RETRY_SECONDS)
 
         if response.status_code == 429:
             raise RateLimitExceededError(

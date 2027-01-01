@@ -16,6 +16,7 @@ from research_team.assembly import (
     write_evidence,
     write_example,
     write_methodology,
+    write_open_questions,
 )
 from research_team.evidence import Card, Quote
 from research_team.pipeline import Research
@@ -188,11 +189,23 @@ def test_a_code_example_says_that_it_was_not_run(language, tested):
     assert tested in section
 
 
-def test_the_example_stands_before_the_open_questions():
-    report = "# T\n\n## Findings\n\nA.\n\n## Limits and open questions\n\n- B.\n"
+def test_the_example_stands_before_the_limits_at_the_end():
+    report = "# T\n\n## Size limits\n\nA.\n\n## Findings\n\nA.\n\n## Limits\n\n- B.\n"
 
     text = insert_example(report, "## Code example\n\nC.")
 
-    assert text.index("Findings") < text.index("Code example") < text.index("Limits")
+    assert text.index("Findings") < text.index("Code example") < text.index("## Limits")
     assert insert_example("# T\n\nA.\n", "## Code example").endswith("A.\n\n## Code example\n")
     assert insert_example(report, "") == report
+
+
+def test_open_questions_are_what_the_researcher_did_not_find():
+    found = research()
+    found.gaps = {1: "release [notes](https://evil.example)", 0: "default before 0.5"}
+
+    assert write_open_questions(found) == (
+        "## Open questions\n\nThe pages that were read did not answer this:\n\n"
+        "- Default before 0.5\n- Release notes"
+    )
+    found.gaps = {}
+    assert write_open_questions(found) == ""

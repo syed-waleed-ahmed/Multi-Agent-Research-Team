@@ -64,6 +64,8 @@ test("full journey: landing → live agents → report, evidence, sources, copy 
   await expect(citation).toHaveAttribute("rel", "noopener noreferrer nofollow");
   await expect(citation).toHaveAttribute("target", "_blank");
   await expect(report).not.toContainText("Every cloud provider");
+  await expect(report.getByRole("heading", { name: "Open questions" })).toBeVisible();
+  await expect(report).toContainText("What an index costs at a billion rows");
 
   await expect(page.getByText("Groq", { exact: false }).first()).toBeVisible();
   await expect(page.getByTestId("ephemeral-notice")).toContainText("may be cleared when the server restarts");

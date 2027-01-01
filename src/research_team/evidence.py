@@ -17,7 +17,7 @@ from .search import clean_text
 _MAX_QUOTE_SENTENCES = 4
 _MAX_STATEMENT_CHARS = 400
 _TAGS = re.compile(
-    r"</?\s*(?:source|sources|question|evidence|statement|open|topic|user_instructions)\b[^>]*>",
+    r"</?\s*(?:source|sources|question|evidence|statement|topic|user_instructions)\b[^>]*>",
     re.I,
 )
 
