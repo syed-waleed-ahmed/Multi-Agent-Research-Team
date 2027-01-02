@@ -46,7 +46,8 @@ the test server on port 8765, which has scripted answers and needs no keys. Star
 
 ## Run the checks
 
-A pull request has to pass these checks. CI runs them on Python 3.10, 3.11 and 3.12.
+A pull request has to pass these checks. CI runs them on Python 3.12 with the versions of `uv.lock`, and on 3.10 and
+3.11 with the newest releases of the dependencies.
 
 | Area | Command | In short |
 | --- | --- | --- |
@@ -74,11 +75,18 @@ empty database.
 
 No test uses the network. The engine runs with scripted model answers, search results and pages
 (`tests/test_pipeline.py`), the web layer with a database in memory (`tests/web_helpers.py`), and the browser tests with
-the real application in the same scripted world (`tests/e2e/server.py`). Code that calls an outside service has to
-accept a replacement for the tests.
+the real application in the same scripted world (`tests/e2e/server.py`). `tests/test_hostile_pages.py` starts a local
+server that misbehaves, and `tests/test_web_security.py` checks that a link alone changes nothing. It goes through every
+route of the API that writes, so a new one is covered without a change. Code that calls an outside service has to accept
+a replacement for the tests.
 
 A change to a prompt or a check can pass every test and still make reports worse.
-[docs/EVALUATION.md](docs/EVALUATION.md) explains how to measure that.
+[docs/EVALUATION.md](docs/EVALUATION.md) explains how to measure that. `tests/test_prompts.py` fails when a prompt
+changes, so that this does not happen unnoticed.
+
+`python -m tests.load` measures how the server copes with many visitors. It starts the real server with an engine that
+asks nobody anything, and prints waiting times, processor time and memory. `--followers` sets how many people watch a
+run.
 
 ## Rules for the code
 
@@ -92,9 +100,17 @@ A change to a prompt or a check can pass every test and still make reports worse
   feature.
 - **Everything that uses quota is bounded.** Model requests and searches have a limit that the operator can set or that
   the depth gives.
+- **The log says nothing about content.** Use `log_event(log, level, "message", name=value)`, and never log a topic, a
+  query, text of a page or a model, a key or the whole id of a run.
 - Python and TypeScript are fully typed.
 - Every change of behaviour comes with a test.
 - Documentation describes the current state. What changed belongs in [CHANGELOG.md](CHANGELOG.md).
+
+### Changes to the dependencies
+
+`pyproject.toml` has the lower limits for everybody who installs the package, and `uv.lock` the exact versions of the
+Docker image. Run [`uv lock`](https://docs.astral.sh/uv/concepts/projects/sync/) after a change of `pyproject.toml`; CI
+fails if the two do not fit together.
 
 ### Changes to the database
 
