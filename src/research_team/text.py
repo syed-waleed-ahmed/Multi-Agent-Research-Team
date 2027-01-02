@@ -11,8 +11,8 @@ from collections.abc import Callable, Sequence
 # with them, and so do the direction marks of Arabic and Hebrew. Half of a surrogate pair is
 # no character at all, and no database takes it.
 _INVISIBLE = re.compile(
-    "[\u00ad\u180e\u200b\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\ud800-\udfff"
-    "\U000e0000-\U000e0fff]"
+    r"[\u00ad\u180e\u200b\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\ud800-\udfff"
+    r"\U000e0000-\U000e0fff]"
 )
 
 

@@ -593,7 +593,7 @@ def test_papers_that_cannot_be_read_are_not_tried_without_end():
     reader = Reader()
     start(wanting_papers(), papers=Unreadable(), reader=reader).run()
 
-    tried = [url for url in reader.read_urls if "doi.org" in url]
+    tried = [url for url in reader.read_urls if url.startswith("https://doi.org/")]
     assert len(tried) == 2 * LIMITS["quick"].papers
 
 
