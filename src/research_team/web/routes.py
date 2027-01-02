@@ -19,7 +19,7 @@ Versioned resource endpoints (``/api/v1``):
 * ``GET  /research/{id}/result``       — final result (409 until it succeeds)
 * ``POST /research/{id}/cancel``       — cancel (requires ``X-Owner-Token``)
 * ``POST /research/{id}/resume``       — continue a run that stopped (the same)
-* ``GET  /research/{id}/download``     — Markdown or JSON download
+* ``GET  /research/{id}/download``     — Markdown, JSON or BibTeX download
 
 Access model: job ids are unguessable (128-bit random), so a job URL acts as a
 private share link. Cancelling additionally requires the owner token that was
@@ -47,9 +47,11 @@ from sqlalchemy.orm import Session
 from starlette.types import Receive, Scope, Send
 
 from .. import __version__
+from ..bibtex import write_bibtex
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
 from ..pipeline import LIMITS
 from ..progress import AGENTS
+from ..search import normalize_url
 from ..text import sanitize_user_text
 from . import repository as repo
 from . import workspaces as store
@@ -632,16 +634,22 @@ def resume_research(
 
 @router.get(
     "/research/{job_id}/download",
-    summary="Download the report (Markdown or JSON)",
+    summary="Download the report (Markdown or JSON) or its sources (BibTeX)",
     responses=route_errors({**_JOB_ERRORS, 409: "Job has not succeeded (yet)"}),
 )
 def download(
     job_id: str,
     request: Request,
-    format: str = Query("md", pattern="^(md|json)$"),
+    format: str = Query("md", pattern="^(md|json|bib)$"),
 ) -> Response:
     result = get_result(job_id, request)
     name = f"research-{_slug(result.topic)}-{job_id[:8]}"
+    if format == "bib":
+        return Response(
+            write_bibtex(_cited_pages(result), accessed=result.created_at.date().isoformat()),
+            media_type="application/x-bibtex; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}.bib"'},
+        )
     if format == "json":
         return Response(
             result.model_dump_json(indent=2),
@@ -653,6 +661,15 @@ def download(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}.md"'},
     )
+
+
+def _cited_pages(result: ResultOut) -> list[dict[str, Any]]:
+    """The pages that a report links to, in the order of their numbers."""
+    if result.evidence is None:  # made before version 3
+        cited = {normalize_url(url) for url in result.citation_check.matched}
+        return [page.model_dump() for page in result.sources if normalize_url(page.url) in cited]
+    numbered = [page for page in result.evidence.sources if page.number is not None]
+    return [page.model_dump() for page in sorted(numbered, key=lambda page: page.number or 0)]
 
 
 def _event_out(row: JobEvent) -> EventOut:

@@ -274,7 +274,7 @@ export const api = {
 
   saveTeam: (team: Team) => request<Team>("/api/v1/team", { method: "PUT", body: team, workspace: true }),
 
-  downloadUrl: (id: string, format: "md" | "json") =>
+  downloadUrl: (id: string, format: "md" | "json" | "bib") =>
     apiUrl(`${jobPath(id)}/download?format=${format}`),
 
   eventsUrl: (id: string, after: number) =>
