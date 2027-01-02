@@ -21,7 +21,7 @@ from research_team.assembly import (
 from research_team.evidence import Card, Quote
 from research_team.pipeline import Research
 from research_team.retrieval import Source, SourceKind
-from research_team.roles import CodeExample, Plan, Question
+from research_team.roles import CodeExample, Plan, Question, _clean_comments
 from research_team.search import Paper, SearchResult
 from research_team.verification import CheckedStatement, Outcome, Verification
 
@@ -314,3 +314,21 @@ def test_open_questions_are_what_the_researcher_did_not_find():
     )
     found.gaps = {}
     assert write_open_questions(found) == ""
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        ("token = new()  # unique token (E27)", "token = new()  # unique token"),
+        ("// SameSite (E2) and Secure (E6, E11) help", "// SameSite and Secure help"),
+        ("# Optimal size in bits (m) – from E10", "# Optimal size in bits (m)"),
+        ("-- E3: a partial index", "-- a partial index"),
+        ("    run()  # (see card E2)", "    run()"),
+        # Names and numbers of the code itself, and a number that no card has.
+        ("E1 = rows[E2]  # E1 is the first error", "E1 = rows[E2]  # E1 is the first error"),
+        ("limit = 1E27", "limit = 1E27"),
+        ("# the additive (E951) is a sweetener", "# the additive (E951) is a sweetener"),
+    ],
+)
+def test_the_numbers_of_the_cards_do_not_reach_a_code_example(line, shown):
+    assert _clean_comments(line, known=set(range(1, 31))) == shown
