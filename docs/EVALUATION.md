@@ -155,9 +155,14 @@ python -m evals report --run my-run     # print the tables
 - `generate` writes the reports of the current engine. `--topics` limits it to some topic ids, `--depth` and `--model`
   change the run.
 - `generate` and `score` save one file for each report under `evals/results/my-run/` and skip what is there. When the
-  quota is used up they stop with the exit code 3; the same command goes on later.
+  quota is used up they stop with the exit code 3; the same command goes on later. A report that was stopped in the
+  middle goes on where it was: what it had asked and got is kept in `unfinished/` until it is done.
 - `generate` also stops while 30 requests of the day are left, so that a server with the same key keeps working.
-  `--reserve` changes this number.
+  `--reserve` changes this number. The provider does not say how many tokens of the day are left, and these can end
+  first: one report at standard depth needs about 30,000 tokens of `gpt-oss-120b`, and Groq's free plan has 200,000 a
+  day. Write a few topics at a time (`--topics`) if a server uses the same key.
+- `model_changes` in the file of a report names the model that took over for another one. Such a report measures a
+  different team: delete it and write it again.
 - `report --against gpt-oss-120b` adds the systems of an earlier run on the topics that both have.
 
 Leave `OPENALEX_API_KEY` empty for a measurement, or set it for all runs that you compare: with it the Planner is also

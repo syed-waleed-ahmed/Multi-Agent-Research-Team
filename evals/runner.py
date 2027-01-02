@@ -1,23 +1,31 @@
 """Writes the reports and scores them, one file per report.
 
 A finished file is never written again, so an evaluation that runs into a free
-provider's daily quota goes on where it stopped when it is started again. The judge's
-answers for a report that was stopped halfway wait in ``unfinished/`` until then.
+provider's daily quota goes on where it stopped when it is started again. What a report
+and its judge had already asked and got waits in ``unfinished/`` until then.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import threading
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from research_team.claims import check_claims
-from research_team.exceptions import RateLimitExceededError, ResearchTeamError
+from research_team.exceptions import (
+    ProviderUnavailableError,
+    RateLimitExceededError,
+    ResearchTeamError,
+    WorkflowTimeoutError,
+)
+from research_team.journal import Journal
 from research_team.pages import Page
 from research_team.progress import EventType, ProgressCallback, ProgressEvent
 from research_team.report import check_python_blocks
@@ -26,7 +34,7 @@ from research_team.workflow import ResearchResult
 from .scoring import Ask, score_rounds
 from .topics import Topic
 
-System = Callable[[str, ProgressCallback], ResearchResult]
+System = Callable[[str, ProgressCallback, Journal], ResearchResult]
 Log = Callable[[str], None]
 
 
@@ -62,6 +70,58 @@ def schedule(topics: Sequence[Topic], systems: Sequence[str]) -> Iterator[tuple[
             yield topic, system
 
 
+class _KeptWork:
+    """What an unfinished report has asked and got, in one file (see ``JournalStore``).
+
+    The daily tokens of a free plan can end in the middle of a report. Without this file,
+    everything that the report had used until then would be paid for again.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        kept = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        self._entries: dict[str, str] = kept.get("entries", {})
+        #: Time and waiting time of the earlier parts, in seconds.
+        self.seconds: float = kept.get("seconds", 0.0)
+        self._waited: float = kept.get("waited", 0.0)
+        self._waits: list[float] = []
+        #: Which model took over for which; such a report measures another team.
+        self.model_changes: list[str] = []
+        self._started = time.perf_counter()
+        self._lock = threading.Lock()  # searches and pages come from several threads
+
+    @property
+    def waited(self) -> float:
+        return self._waited + sum(self._waits)
+
+    def observe(self, event: ProgressEvent) -> None:
+        if event.type in (EventType.RETRY, EventType.QUOTA_WAIT):
+            self._waits.append(float(event.data.get("delay_seconds", 0)))
+        elif event.type is EventType.PROVIDER_FALLBACK:
+            self.model_changes.append(event.message)
+
+    def load(self) -> dict[str, str]:
+        return dict(self._entries)
+
+    def save(self, key: str, value: str) -> None:
+        with self._lock:
+            # A page can hold half a surrogate pair, which no file can.
+            self._entries[key] = value.encode("utf-8", "replace").decode("utf-8")
+            self._write()
+
+    def forget(self, prefix: str) -> None:
+        with self._lock:
+            self._entries = {k: v for k, v in self._entries.items() if not k.startswith(prefix)}
+            self._write()
+
+    def delete(self) -> None:
+        self._path.unlink(missing_ok=True)
+
+    def _write(self) -> None:
+        seconds = self.seconds + time.perf_counter() - self._started
+        _save(self._path, {"seconds": seconds, "waited": self.waited, "entries": self._entries})
+
+
 def generate(
     topics: Sequence[Topic],
     systems: Mapping[str, System],
@@ -84,20 +144,21 @@ def generate(
         left = requests_left()
         if left is not None and left < reserve:
             return Outcome(done, f"{left} model requests left, and {reserve} are kept in reserve")
-        waits: list[float] = []
-
-        def observe(event: ProgressEvent, waited: list[float] = waits) -> None:
-            if event.type in (EventType.RETRY, EventType.QUOTA_WAIT):
-                waited.append(float(event.data.get("delay_seconds", 0)))
-
+        kept = _KeptWork(folder / "unfinished" / f"{path.stem}.journal.json")
         log(f"writing {path.stem}")
         try:
-            result = systems[name](topic.topic, observe)
+            result = systems[name](topic.topic, kept.observe, Journal(kept))
         except RateLimitExceededError as exc:
             return Outcome(done, f"quota reached at {path.stem}: {exc}")
+        except (ProviderUnavailableError, WorkflowTimeoutError) as exc:
+            return Outcome(done, f"{path.stem} stopped: {exc}")
         except ResearchTeamError as exc:
+            kept.delete()  # the same answers would end it the same way
             return Outcome(done, f"{path.stem} failed: {exc}")
-        _save(path, _run_record(topic, name, result, sum(waits)))
+        result = replace(result, duration_seconds=kept.seconds + result.duration_seconds)
+        record = _run_record(topic, name, result, kept.waited)
+        _save(path, {**record, "model_changes": kept.model_changes})
+        kept.delete()
         done += 1
     return Outcome(done)
 

@@ -9,7 +9,7 @@ import pytest
 
 from evals import runner, scoring, summary
 from evals.topics import TOPIC_SETS, Point, Topic, find_missing_anchors, load_topics
-from research_team.exceptions import RateLimitExceededError
+from research_team.exceptions import NoSourcesError, RateLimitExceededError
 from research_team.pages import Page
 from research_team.progress import EventType, ProgressEvent
 from research_team.report import CitationCheck
@@ -176,7 +176,7 @@ def result(topic: str = "A demo topic", report: str | None = None) -> ResearchRe
 def test_reports_are_saved_once_and_not_paid_for_twice(tmp_path):
     calls: list[str] = []
 
-    def system(topic: str, on_progress) -> ResearchResult:
+    def system(topic: str, on_progress, journal) -> ResearchResult:
         calls.append(topic)
         return result(topic)
 
@@ -195,10 +195,10 @@ def test_reports_are_saved_once_and_not_paid_for_twice(tmp_path):
 
 
 def test_a_used_up_quota_stops_the_run_and_keeps_what_is_done(tmp_path):
-    def limited(topic: str, on_progress) -> ResearchResult:
+    def limited(topic: str, on_progress, journal) -> ResearchResult:
         raise RateLimitExceededError("tokens per day")
 
-    systems = {"three_agents": lambda t, p: result(t), "single_agent": limited}
+    systems = {"three_agents": lambda t, p, j: result(t), "single_agent": limited}
     outcome = runner.generate([TOPIC], systems, tmp_path)
 
     assert outcome.done == 1
@@ -206,9 +206,59 @@ def test_a_used_up_quota_stops_the_run_and_keeps_what_is_done(tmp_path):
     assert [path.name for path in (tmp_path / "runs").iterdir()] == ["demo.three_agents.json"]
 
 
+def _stopped_once(error: Exception, asked: list[str]):
+    """A system that asks two questions; the first time, it stops before the second."""
+
+    def system(topic: str, observe, journal) -> ResearchResult:
+        for question in ("first", "second"):
+            key = journal.key("chat", question)
+            if journal.get(key) is None:
+                asked.append(question)
+                if asked == ["first", "second"]:
+                    raise error
+                observe(ProgressEvent(EventType.QUOTA_WAIT, None, "wait", {"delay_seconds": 2.0}))
+                journal.put(key, "answer")
+        return replace(result(topic), duration_seconds=10.0)
+
+    return system
+
+
+def test_a_report_that_the_quota_stopped_goes_on_without_asking_again(tmp_path, monkeypatch):
+    clock = iter([100.0, 130.0, 200.0, 210.0])
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: next(clock))
+    asked: list[str] = []
+    systems = {summary.CURRENT: _stopped_once(RateLimitExceededError("tokens per day"), asked)}
+
+    first = runner.generate([TOPIC], systems, tmp_path)
+    second = runner.generate([TOPIC], systems, tmp_path)
+
+    assert (first.done, second.done) == (0, 1)
+    assert asked == ["first", "second", "second"]
+    saved = json.loads((tmp_path / "runs" / "demo.version_3.json").read_text("utf-8"))
+    assert saved["seconds"] == 40.0  # 30 until the last answer of the first part, and 10
+    assert saved["active_seconds"] == 36.0
+    assert not list((tmp_path / "unfinished").iterdir())
+
+
+def test_the_text_of_any_page_can_be_kept(tmp_path):
+    path = tmp_path / "demo.journal.json"
+    runner._KeptWork(path).save("research:1:1", "caf\u00e9 \ud83d")
+
+    assert runner._KeptWork(path).load() == {"research:1:1": "caf\u00e9 ?"}
+
+
+def test_a_report_that_cannot_succeed_starts_anew(tmp_path):
+    asked: list[str] = []
+    systems = {summary.CURRENT: _stopped_once(NoSourcesError("nothing found"), asked)}
+
+    assert "nothing found" in runner.generate([TOPIC], systems, tmp_path).stopped
+    assert runner.generate([TOPIC], systems, tmp_path).done == 1
+    assert asked == ["first", "second", "first", "second"]
+
+
 def test_the_run_stops_before_it_eats_into_the_reserve(tmp_path):
     left = iter([None, 40, 29])
-    systems = {"three_agents": lambda t, p: result(t), "single_agent": lambda t, p: result(t)}
+    systems = {"three_agents": lambda t, p, j: result(t), "single_agent": lambda t, p, j: result(t)}
     topics = [TOPIC, Topic("other", "k", "t", TOPIC.points)]
 
     outcome = runner.generate(
@@ -228,7 +278,7 @@ def test_the_system_that_goes_first_alternates():
 
 
 def test_scores_are_saved_without_the_text_of_the_cited_pages(tmp_path):
-    runner.generate([TOPIC], {"three_agents": lambda t, p: result(t)}, tmp_path)
+    runner.generate([TOPIC], {"three_agents": lambda t, p, j: result(t)}, tmp_path)
 
     def ask(system: str, user: str) -> str:
         quote = "the default is 40"
@@ -251,7 +301,7 @@ def test_scores_are_saved_without_the_text_of_the_cited_pages(tmp_path):
 
 
 def test_scoring_goes_on_where_the_quota_stopped_it(tmp_path):
-    runner.generate([TOPIC], {"three_agents": lambda t, p: result(t)}, tmp_path)
+    runner.generate([TOPIC], {"three_agents": lambda t, p, j: result(t)}, tmp_path)
     page = Page(URL, text="In this product the default is 40 for everyone.")
     asked: list[str] = []
 
@@ -280,7 +330,7 @@ def test_scoring_goes_on_where_the_quota_stopped_it(tmp_path):
 
 
 def test_answers_of_another_judge_are_not_used_again(tmp_path):
-    runner.generate([TOPIC], {"three_agents": lambda t, p: result(t)}, tmp_path)
+    runner.generate([TOPIC], {"three_agents": lambda t, p, j: result(t)}, tmp_path)
     page = Page(URL, text="In this product the default is 40 for everyone.")
     asked: list[str] = []
 
@@ -433,12 +483,14 @@ def test_one_system_alone_is_shown_without_differences(tmp_path):
 
 
 def test_waits_for_the_quota_are_no_work(tmp_path):
-    def system(topic, observe):
+    def system(topic, observe, journal):
         for kind in (EventType.RETRY, EventType.QUOTA_WAIT):
             observe(ProgressEvent(kind, None, "wait", {"delay_seconds": 2.0}))
+        observe(ProgressEvent(EventType.PROVIDER_FALLBACK, None, "small -> large"))
         return replace(result(topic), duration_seconds=10.0)
 
     runner.generate([TOPIC], {summary.CURRENT: system}, tmp_path)
 
     saved = json.loads((tmp_path / "runs" / "demo.version_3.json").read_text("utf-8"))
     assert saved["active_seconds"] == 6.0
+    assert saved["model_changes"] == ["small -> large"]

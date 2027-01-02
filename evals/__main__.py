@@ -118,8 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "generate":
         options = ResearchOptions(depth=args.depth, model=args.model)
         systems: dict[str, runner.System] = {
-            summary.CURRENT: lambda topic, observe: run_research_workflow(
-                topic, config, options, on_progress=observe
+            summary.CURRENT: lambda topic, observe, journal: run_research_workflow(
+                topic, config, options, on_progress=observe, journal=journal
             ),
         }
         # One tiny request, so that the reserve also holds for the first report.
