@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
 from .calls import outgoing
-from .search import safe_url
+from .search import Paper, safe_url
 from .text import visible
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -70,6 +70,12 @@ class Page:
     url: str
     text: str = ""
     error: str = ""
+    #: Whether the text is the abstract of a paper and not all that the page says.
+    abstract: bool = False
+    #: What is known about the paper on this page.
+    paper: Paper | None = None
+    #: The day it was read, as an ISO date; empty means now.
+    accessed: str = ""
 
     @property
     def ok(self) -> bool:
@@ -185,6 +191,8 @@ class PageReader:
             except Exception as exc:  # whatever an untrusted server managed to break
                 slow = limit.over or isinstance(exc, httpx.TimeoutException)
                 return Page(url, error="took too long" if slow else type(exc).__name__)
+        if limit.over:  # a cut connection can look like the end of the page
+            return Page(url, error="took too long")
         return Page(url, text=text) if text else Page(url, error="no readable text")
 
     def _read(self, url: str, limit: _TimeLimit) -> str:

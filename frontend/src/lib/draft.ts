@@ -127,6 +127,7 @@ export function teamDifferences(team: Team): string[] {
 /** The plan as it is sent. A question whose Researcher is gone goes to the standard one. */
 export const cleanPlan = (plan: Plan, researchers: readonly OwnResearcher[]): Plan => ({
   code: plan.code,
+  papers: plan.papers,
   questions: plan.questions.map(({ text, query, asked_by }) => ({
     text: text.trim(),
     // Without a search of its own, a question is searched as it stands.

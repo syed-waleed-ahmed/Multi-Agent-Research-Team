@@ -72,7 +72,9 @@ class Visitors:
                 self.most_open = max(self.open, self.most_open)
                 async for line in answer.aiter_lines():
                     if line.startswith("data: {") and "timestamp" in line:
-                        written = datetime.fromisoformat(json.loads(line[6:])["timestamp"])
+                        written = datetime.fromisoformat(
+                            json.loads(line[6:])["timestamp"].replace("Z", "+00:00")  # Python 3.10
+                        )
                         if written > began:
                             now = datetime.now(timezone.utc)
                             self.delays.append((now - written).total_seconds())

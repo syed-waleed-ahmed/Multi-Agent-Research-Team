@@ -70,6 +70,7 @@ describe("the plan", () => {
       code: false,
       questions: [{ text: "What is it?", query: "What is it?", asked_by: "" }],
     });
+    expect(cleanPlan({ ...plan, papers: true }, []).papers).toBe(true);
   });
 
   it("names what is missing", () => {

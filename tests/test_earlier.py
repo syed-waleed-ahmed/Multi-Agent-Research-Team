@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+from datetime import date
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from research_team.pages import Page
 from research_team.pipeline import MAX_EVIDENCE_CHARS
 from research_team.progress import EventType, ProgressEvent
 from research_team.roles import Plan, Question
+from research_team.search import Paper
 from research_team.team import TeamSettings
 from research_team.workflow import ResearchOptions, ResearchResult, complete
 from tests.test_journal import USED_UP, Store
@@ -41,8 +43,14 @@ def finish(models: Models, **options: Any) -> ResearchResult:
 
 @pytest.fixture(scope="module")
 def evidence() -> dict[str, Any]:
-    """What a finished run stored, as it comes back from the database."""
-    return json.loads(json.dumps(finish(Models()).evidence))
+    """What a finished run stored, as it comes back from the database.
+
+    Its pages have no day of their own, so the day on which the run finished counts.
+    """
+    stored = json.loads(json.dumps(finish(Models()).evidence))
+    for page in stored["sources"]:
+        page["accessed"] = None
+    return stored
 
 
 def continued(models: Models, evidence: dict[str, Any], **options: Any) -> ResearchResult:
@@ -107,7 +115,7 @@ def test_the_evidence_says_what_comes_from_the_earlier_run(evidence):
     assert {(s["url"], s["number"], s["accessed"], s["reused"]) for s in found["sources"]} == {
         (GUIDE, 1, DAY, True),
         (BLOG, None, DAY, True),
-        (RECALL, 2, None, False),
+        (RECALL, 2, date.today().isoformat(), False),
     }
     old = next(f for f in found["findings"] if f["id"] == 1)
     assert old["quotes"] == evidence["findings"][0]["quotes"]
@@ -116,6 +124,22 @@ def test_the_evidence_says_what_comes_from_the_earlier_run(evidence):
     assert f"(`ef_search`), asked on {DAY}" in result.methodology
     assert result.search_queries == ("hnsw recall",)
     assert not result.citation_check.unmatched
+
+
+def test_a_paper_stays_a_paper(evidence):
+    """Its authors and journal are needed for the BibTeX file of the later report too."""
+    evidence = copy.deepcopy(evidence)
+    page = next(page for page in evidence["sources"] if page["url"] == GUIDE)
+    paper = Paper(title="On ef_search", doi="10.1/x", authors=("Wu, L", "others"), year="2019")
+    page |= {"accessed": "2026-10-01", "abstract": True, "paper": paper.to_dict()}
+
+    result = continued(Models(write=BOTH), json.loads(json.dumps(evidence)))
+
+    kept = next(page for page in result.evidence["sources"] if page["url"] == GUIDE)
+    assert (kept["accessed"], kept["abstract"], kept["reused"]) == ("2026-10-01", True, True)
+    assert kept["paper"] == paper.to_dict()
+    cited = next(s for s in result.evidence["statements"] if "ef_search is 40" in s["text"])
+    assert cited["origins"] == ["doi.org/10.1/x"]
 
 
 def test_the_fact_checker_sees_an_old_quote_with_its_neighbours(evidence):

@@ -16,11 +16,11 @@ from .earlier import EarlierRun
 from .evidence import Quote
 from .pipeline import Research
 from .report import source_title
-from .retrieval import Source, SourceKind
+from .retrieval import Source, SourceKind, is_on_site, origin_of
 from .search import SearchResult, normalize_url
 from .team import TeamSettings
 from .text import without_links
-from .verification import Outcome
+from .verification import CheckedStatement, Outcome
 
 #: Words of a quote that start and end its text fragment.
 _FRAGMENT_WORDS = 5
@@ -179,39 +179,69 @@ def write_evidence(research: Research) -> str:
     return "\n\n".join(parts)
 
 
+# Sections that a reader takes the message of a report from. The first section is one too,
+# whatever it is called: every outline starts with a summary.
+_MESSAGE = re.compile(r"\b(?:summary|key findings|overview)\b", re.I)
+_INFORMAL = {SourceKind.BLOG, SourceKind.FORUM}
+
+
+def _standing(research: Research) -> list[tuple[list[str], list[str]]]:
+    """For each statement, who stands behind it and what a reader should know about that.
+
+    Counted from the pages it cites; no model judges anything here. Only statements that
+    carry the message of the report get a label, and none that were taken out.
+    """
+    statements = research.verification.statements
+    cards = research.verification.cards
+    first = next((s.section for s in statements if s.outcome is not Outcome.REMOVED), "")
+
+    def describe(statement: CheckedStatement) -> tuple[list[str], list[str]]:
+        sources = [
+            source
+            for number in statement.cards
+            if number in cards
+            for source in cards[number].sources
+        ]
+        origins = list(dict.fromkeys(map(origin_of, sources)))
+        labels = []
+        in_message = statement.section == first or _MESSAGE.search(statement.section)
+        if origins and in_message and statement.outcome is not Outcome.REMOVED:
+            if len(origins) == 1:
+                labels.append("single_source")
+            if all(source.kind in _INFORMAL for source in sources):
+                labels.append("forum_or_blog")
+        return origins, labels
+
+    return [describe(statement) for statement in statements]
+
+
 def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, Any]:
     """Plan, pages, findings and checked statements, for whoever shows or checks them."""
     numbers = {
         normalize_url(source.url): number
         for number, source in enumerate(bibliography.sources, start=1)
     }
-    sources = [
-        {
+
+    def describe(source: Source, *, problem: str = "") -> dict[str, Any]:
+        paper = source.result.paper
+        return {
             "number": numbers.get(normalize_url(source.url)),
             "url": source.url,
             "title": source.title,
             "kind": source.kind.value,
             "published": source.result.published,
-            "problem": "",
+            "problem": problem,
             "accessed": source.accessed or None,
-            "reused": False,
+            "reused": source.kept,
+            "abstract": source.abstract,
+            "paper": paper.to_dict() if paper else None,
         }
-        for source in research.sources
-    ]
+
+    sources = [describe(source) for source in research.sources]
     problems = {normalize_url(result.url): problem for result, problem in research.unread}
     earlier = {normalize_url(source.url): source for source in earlier_pages(research)}
     sources += [
-        {
-            "number": numbers.get(address),
-            "url": source.url,
-            "title": source.title,
-            "kind": source.kind.value,
-            "published": source.result.published,
-            "problem": problems.get(address, ""),
-            "accessed": source.accessed,
-            "reused": True,
-        }
-        for address, source in earlier.items()
+        describe(source, problem=problems.get(address, "")) for address, source in earlier.items()
     ]
     sources += [
         {
@@ -223,6 +253,8 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "problem": problem,
             "accessed": None,
             "reused": False,
+            "abstract": False,
+            "paper": result.paper.to_dict() if result.paper else None,
         }
         for result, problem in research.unread
         if normalize_url(result.url) not in earlier
@@ -267,8 +299,12 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
                 "findings": list(statement.cards),
                 "before": statement.before,
                 "problem": statement.problem,
+                "origins": origins,
+                "labels": labels,
             }
-            for statement in research.verification.statements
+            for statement, (origins, labels) in zip(
+                research.verification.statements, _standing(research), strict=True
+            )
         ],
     }
 
@@ -321,11 +357,29 @@ def _describe_earlier(
     return lines
 
 
+def _describe_papers(research: Research, paper_provider: str) -> list[str]:
+    """Where papers came from, with the credit that their providers ask for."""
+    lines = []
+    if research.paper_queries:
+        credit = " (openalex.org, data under CC0)" if paper_provider == "openalex" else ""
+        lines.append(
+            f"- **Searches for papers:** {len(research.paper_queries)} with "
+            f"{paper_provider}{credit}"
+        )
+    abstracts = [source.url for source in research.sources if source.abstract]
+    if abstracts:
+        pubmed = any(is_on_site(url, "ncbi.nlm.nih.gov") for url in abstracts)
+        credit = "; PubMed: courtesy of the U.S. National Library of Medicine" if pubmed else ""
+        lines.append(f"- **Read as an abstract only:** {len(abstracts)} of these pages{credit}")
+    return lines
+
+
 def write_methodology(
     research: Research,
     *,
     models: Sequence[str],
     search_provider: str,
+    paper_provider: str = "",
     stage_durations: dict[str, float],
     settings: TeamSettings | None = None,
     given_plan: bool = False,
@@ -346,6 +400,7 @@ def write_methodology(
         f"- **Models:** {', '.join(f'`{model}`' for model in models)}",
         f"- **Web searches:** {len(research.queries)} with {search_provider}",
         f"- **Pages:** {len(research.sources)} of {tried} could be read",
+        *_describe_papers(research, paper_provider),
         f"- **Findings:** {len(research.cards)}, each with the sentences it was taken from",
         f"- **Check:** {checked} statements compared with their sources: "
         f"{count(Outcome.SUPPORTED)} supported, {count(Outcome.CORRECTED)} corrected, "

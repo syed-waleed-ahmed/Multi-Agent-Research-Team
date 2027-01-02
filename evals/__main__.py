@@ -21,6 +21,7 @@ from research_team.config import AppConfig
 from research_team.llm import METER, complete, meter_key
 from research_team.pages import PageReader
 from research_team.providers import provider_spec
+from research_team.scholar import PubMedReader
 from research_team.workflow import DEPTHS, ResearchOptions, run_research_workflow
 
 from . import runner, summary
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     topics = load_topics(TOPIC_SETS[args.set])
 
     if args.command == "check-topics":
-        problems = find_missing_anchors(topics, PageReader().read)
+        problems = find_missing_anchors(topics, PubMedReader(PageReader()).read)
         for problem in problems:
             print(problem)
         points = sum(len(topic.points) for topic in topics)
@@ -137,7 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     spec = provider_spec(config.llm_provider, config, args.judge)
     ask = partial(complete, spec, config, max_tokens=MAX_ANSWER_TOKENS, json_mode=True)
     outcome = runner.score(
-        topics, folder, ask=ask, fetch=PageReader().read, judge=args.judge, log=_log
+        topics,
+        folder,
+        ask=ask,
+        fetch=PubMedReader(PageReader(), api_key=config.ncbi_api_key).read,
+        judge=args.judge,
+        log=_log,
     )
     return _finish(outcome, "scores")
 

@@ -32,6 +32,16 @@ def test_from_env_uses_defaults_for_optional_values(monkeypatch, clean_env):
     assert cfg.llm_provider == "groq"
     assert cfg.fallback_providers == ()
     assert cfg.search_providers == ("serper", "tavily")
+    assert (cfg.openalex_api_key, cfg.ncbi_api_key) == ("", "")
+
+
+def test_the_keys_for_papers_are_read(monkeypatch, clean_env):
+    for name in ("GROQ_API_KEY", "SERPER_API_KEY", "OPENALEX_API_KEY", "NCBI_API_KEY"):
+        monkeypatch.setenv(name, f" {name.lower()} ")
+
+    cfg = AppConfig.from_env(load_dotenv_file=False)
+
+    assert (cfg.openalex_api_key, cfg.ncbi_api_key) == ("openalex_api_key", "ncbi_api_key")
 
 
 def test_from_env_reads_overrides(monkeypatch, clean_env):

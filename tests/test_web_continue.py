@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import threading
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -455,6 +455,7 @@ def test_a_remembered_finding_is_marked_in_the_report_and_in_the_log():
         elsewhere = "https://docs.old.example/guide"
         for entry in (stored["sources"][0], stored["findings"][0]["quotes"][0]):
             entry["url"] = elsewhere
+        stored["sources"][0]["accessed"] = None  # as in the results of version 3.0
         change_evidence(client, first, stored)
         finished_at = repo.utcnow() - timedelta(days=3)
         change(client, first, finished_at=finished_at)
@@ -467,7 +468,7 @@ def test_a_remembered_finding_is_marked_in_the_report_and_in_the_log():
         found = {f["id"]: f["found_on"] for f in result["evidence"]["findings"]}
         assert found == {1: day, 2: None, 3: None}
         pages = {s["url"]: (s["accessed"], s["reused"]) for s in result["evidence"]["sources"]}
-        assert pages[elsewhere] == (day, True) and pages[GUIDE] == (None, False)
+        assert pages[elsewhere] == (day, True) and pages[GUIDE] == (date.today().isoformat(), False)
         assert f"made on {day}" in result["methodology_markdown"]
         assert f", found on {day})" in user(engine.models, "write", 1)
         log = client.get(f"{RESEARCH}/{job_id}/log").json()

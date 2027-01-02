@@ -22,7 +22,7 @@ from typing import Any
 from .evidence import Card, Quote
 from .retrieval import Source, SourceKind, overlap, rank_texts, source_kind
 from .roles import Question
-from .search import SearchResult, normalize_url
+from .search import Paper, SearchResult, normalize_url
 from .verification import Outcome
 
 #: Findings of earlier runs that one question is offered at most.
@@ -52,17 +52,28 @@ class KnownQuote:
     #: The sentences next to the quote: they can limit what it says.
     before: str = ""
     after: str = ""
+    #: Whether it is from the abstract of a paper, and what is known about that paper.
+    abstract: bool = False
+    paper: dict[str, Any] | None = None
 
     @property
     def place(self) -> Place:
         return normalize_url(self.url), self.text
 
     def quote(self) -> Quote:
-        page = SearchResult(self.title, self.url, "", published=self.published, query=self.query)
+        page = SearchResult(
+            self.title,
+            self.url,
+            "",
+            published=self.published,
+            query=self.query,
+            paper=Paper.from_dict(self.paper),
+        )
         source = Source(
             page,
             _KINDS.get(self.kind) or source_kind(self.url),
             tuple(filter(None, (self.before, self.text, self.after))),
+            abstract=self.abstract,
             accessed=self.accessed,
             kept=True,
         )
@@ -123,6 +134,8 @@ def _findings(
                     text=quote["text"],
                     before=quote.get("before", ""),
                     after=quote.get("after", ""),
+                    abstract=bool(page.get("abstract")),
+                    paper=page.get("paper"),
                 )
             )
         if quotes:

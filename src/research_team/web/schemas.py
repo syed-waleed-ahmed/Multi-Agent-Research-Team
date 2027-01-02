@@ -425,14 +425,30 @@ class QuestionOut(BaseModel):
     )
 
 
+class PaperOut(BaseModel):
+    """What PubMed or OpenAlex states about a paper; empty where they state nothing."""
+
+    title: str
+    doi: str
+    authors: list[str] = Field(
+        ..., description='"First Last" or "Last, First"; ends with "others" if there are more.'
+    )
+    groups: list[str] = Field(..., description="Authors that are a group and not a person.")
+    year: str
+    journal: str
+    volume: str
+    issue: str
+    pages: str
+
+
 class PageOut(BaseModel):
     number: int | None = Field(..., description="Its number in the report; null if not cited.")
     url: str
     title: str
     kind: str | None = Field(
         ...,
-        description=f"{_values(SourceKind)}; judged by the address alone. Null if the page "
-        "was not read.",
+        description=f"{_values(SourceKind)}; judged by the address, or paper if OpenAlex "
+        "lists it. Null if the page was not read.",
     )
     published: str | None = None
     problem: str = Field(..., description="Why the page could not be read; empty if it was.")
@@ -440,6 +456,8 @@ class PageOut(BaseModel):
         default=None, description="Day on which it was read; null if that was not noted."
     )
     reused: bool = Field(default=False, description="An earlier run read it, and this one did not.")
+    abstract: bool = Field(default=False, description="Only the abstract of a paper was read.")
+    paper: PaperOut | None = None
 
 
 class QuoteOut(BaseModel):
@@ -469,6 +487,14 @@ class StatementOut(BaseModel):
     findings: list[int] = Field(..., description="Ids of the findings it cites.")
     before: str = Field(..., description="Wording before it was corrected; empty if unchanged.")
     problem: str = Field(..., description="What the fact-checker objected to.")
+    origins: list[str] = Field(
+        default_factory=list,
+        description="Who stands behind it: the sites of its pages, or single papers.",
+    )
+    labels: list[str] = Field(
+        default_factory=list,
+        description="single_source | forum_or_blog; only in the summary and the key findings.",
+    )
 
 
 class EvidenceOut(BaseModel):
@@ -593,6 +619,7 @@ class DepthOut(BaseModel):
     id: Depth
     questions: int
     pages: int
+    papers: int = Field(..., description="Papers on top of the pages; 0 without a search for them.")
 
 
 class MetaOut(BaseModel):

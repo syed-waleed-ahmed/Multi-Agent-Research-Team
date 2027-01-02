@@ -31,8 +31,10 @@ EVIDENCE = {
             "kind": "documentation",
             "published": None,
             "problem": "",
-            "accessed": None,
+            "accessed": "2026-12-30",
             "reused": False,
+            "abstract": False,
+            "paper": None,
         }
     ],
     "findings": [
@@ -60,6 +62,8 @@ EVIDENCE = {
             "findings": [1],
             "before": "",
             "problem": "",
+            "origins": ["example.org"],
+            "labels": ["single_source"],
         }
     ],
 }

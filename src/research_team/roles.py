@@ -64,6 +64,10 @@ class _PlanAnswer(_Answer):
     code_example_helps: bool
 
 
+class _PlanAnswerWithPapers(_PlanAnswer):
+    papers_help: bool
+
+
 @dataclass(frozen=True)
 class Question:
     text: str
@@ -79,6 +83,8 @@ class Plan:
     questions: tuple[Question, ...]
     #: Whether a short code example would help the reader of this topic.
     code: bool = False
+    #: Whether to look for papers too, and not only for web pages.
+    papers: bool = False
 
 
 PLANNER_PROMPT = (
@@ -94,9 +100,14 @@ PLANNER_PROMPT = (
     "into a search engine. Name the product, standard, law or person, and the exact terms the "
     "original source uses. Leave out words such as explained, guide or best practices.\n"
     "- code_example_helps is true only if the reader wants to program or configure something.\n"
+    "{papers}"
     "- Today is {today}.\n"
     "{views}\n"
     "{notice}"
+)
+_PAPERS_RULE = (
+    "- papers_help is true only if scientific studies are a main source on the topic, as in "
+    "medicine.\n"
 )
 
 
@@ -124,11 +135,16 @@ def plan_research(
     count: int = 4,
     today: str = "",
     researchers: Sequence[Researcher] = (),
+    papers: bool = False,
 ) -> Plan:
-    """Split the topic into ``count`` questions, each with a search query."""
+    """Split the topic into ``count`` questions, each with a search query.
+
+    ``papers`` says that there is a search for papers, and lets the Planner decide on it.
+    """
     prompt = PLANNER_PROMPT.format(
         count=count,
         today=today or date.today().isoformat(),
+        papers=_PAPERS_RULE if papers else "",
         views=_describe_views(researchers[:count]),
         notice=_REQUEST_NOTICE,
     )
@@ -137,7 +153,7 @@ def plan_research(
             {"role": "system", "content": prompt},
             {"role": "user", "content": _request(topic, instructions)},
         ],
-        _PlanAnswer,
+        _PlanAnswerWithPapers if papers else _PlanAnswer,
         max_tokens=2_000,
         purpose="plan",
         expected_tokens=600,
@@ -151,7 +167,8 @@ def plan_research(
             questions.setdefault(query.lower(), Question(text, query, name))
     if not questions:
         return topic_as_plan(topic)
-    return Plan(tuple(questions.values())[:count], answer.code_example_helps)
+    wanted = isinstance(answer, _PlanAnswerWithPapers) and answer.papers_help
+    return Plan(tuple(questions.values())[:count], answer.code_example_helps, wanted)
 
 
 # --------------------------------------------------------------------------- #

@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
+from itertools import zip_longest
 from typing import TypeVar
 
 from .config import AppConfig
@@ -61,6 +62,7 @@ from .roles import (
     write_code_example,
     write_report,
 )
+from .scholar import PubMedReader, build_paper_search
 from .search import SearchProvider, SearchResult, build_search_provider
 from .team import TeamSettings, add_note
 from .verification import Verification, verify_draft
@@ -88,6 +90,8 @@ class Limits:
     findings: int
     #: Questions that get a second search when the first pages did not answer them.
     follow_ups: int
+    #: Papers read besides the pages, if the plan asks for papers: one search per question.
+    papers: int
     results: int = 8
     follow_up_pages: int = 2
 
@@ -97,9 +101,11 @@ class Limits:
 
 
 LIMITS = {
-    "quick": Limits(questions=2, pages=4, evidence_chars=8_000, findings=8, follow_ups=0),
-    "standard": Limits(questions=4, pages=8, evidence_chars=8_000, findings=8, follow_ups=1),
-    "deep": Limits(questions=6, pages=12, evidence_chars=8_000, findings=8, follow_ups=2),
+    "quick": Limits(questions=2, pages=4, evidence_chars=8_000, findings=8, follow_ups=0, papers=2),
+    "standard": Limits(
+        questions=4, pages=8, evidence_chars=8_000, findings=8, follow_ups=1, papers=4
+    ),
+    "deep": Limits(questions=6, pages=12, evidence_chars=8_000, findings=8, follow_ups=2, papers=6),
 }
 
 
@@ -109,6 +115,8 @@ class Research:
 
     plan: Plan = field(default_factory=lambda: Plan(()))
     queries: list[str] = field(default_factory=list)
+    #: The queries that the search for papers answered.
+    paper_queries: list[str] = field(default_factory=list)
     results: list[SearchResult] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
     unread: list[tuple[SearchResult, str]] = field(default_factory=list)
@@ -240,6 +248,7 @@ class ResearchRun:
         control: RunControl | None = None,
         search: SearchProvider | None = None,
         reader: Reader | None = None,
+        papers: SearchProvider | None = None,
         team: Team | None = None,
         journal: Journal | None = None,
         plan: Plan | None = None,
@@ -263,13 +272,18 @@ class ResearchRun:
             tavily_api_key=config.tavily_api_key,
             order=config.search_providers,
         )
-        self._own_reader = None if reader else PageReader(max_bytes=MAX_PAGE_BYTES)
-        self.reader: Reader = reader or self._own_reader or PageReader()
+        self.papers: SearchProvider | None = papers or build_paper_search(config.openalex_api_key)
+        self._close_reader: Callable[[], None] = lambda: None
+        if reader is None:
+            own = PubMedReader(PageReader(max_bytes=MAX_PAGE_BYTES), api_key=config.ncbi_api_key)
+            reader, self._close_reader = own, own.close
+        self.reader: Reader = reader
         self.journal = journal
         self.today = date.today().isoformat()
         if journal is not None:
             self.search = JournaledSearch(self.search, journal)
             self.reader = JournaledReader(self.reader, journal)
+            self.papers = self.papers and JournaledSearch(self.papers, journal, "papers")
             # The Planner is told the date. Another day would make its question a new one.
             key = journal.key("today", "")
             self.today = journal.get(key) or self.today
@@ -278,9 +292,9 @@ class ResearchRun:
             config, model, control=self.control, on_progress=on_progress, journal=journal
         )
         if self.settings.only_sites or self.settings.blocked_sites:
-            self.search = SiteSearch(
-                self.search, self.settings.only_sites, self.settings.blocked_sites
-            )
+            sites = (self.settings.only_sites, self.settings.blocked_sites)
+            self.search = SiteSearch(self.search, *sites)
+            self.papers = self.papers and SiteSearch(self.papers, *sites, tell=False)
         self.research = Research()
         self.stage_durations: dict[str, float] = {}
         self._stage = Stage.PLANNING
@@ -306,8 +320,7 @@ class ResearchRun:
     def close(self) -> None:
         """Close the connections that this run opened."""
         self.team.close()
-        if self._own_reader is not None:
-            self._own_reader.close()
+        self._close_reader()
 
     # -- steps -------------------------------------------------------------
     def _plan(self) -> dict[str, object]:
@@ -337,6 +350,7 @@ class ResearchRun:
                     count=self.limits.questions,
                     today=self.today,
                     researchers=self.settings.researchers,
+                    papers=self.papers is not None,
                 ),
             )
         except UnusableAnswerError as exc:
@@ -350,6 +364,8 @@ class ResearchRun:
         questions = research.plan.questions[first:]
         self._take_over(first, questions)
         rankings = self._search_and_read(questions, limits.pages)
+        if research.plan.papers and self.papers is not None and any(rankings):
+            rankings = self._add_papers(self.papers, questions, rankings)
         for position, question in enumerate(questions):
             self._extract(first + position, question, rankings[position])
         for position, missing in list(research.gaps.items())[: limits.follow_ups]:
@@ -541,6 +557,46 @@ class ResearchRun:
         research.index.add(reading.sources)
         return [[result.url for result in ranking or []] for ranking in found]
 
+    def _add_papers(
+        self, search: SearchProvider, questions: Sequence[Question], rankings: list[list[str]]
+    ) -> list[list[str]]:
+        """Papers on the same questions, read besides the web pages; returns both rankings in one.
+
+        A run does not depend on them: if this search fails, it goes on with the web pages.
+        """
+        research, wanted = self.research, self.limits.papers
+        queries = [question.query for question in questions]
+        found = search_all(
+            search,
+            queries,
+            num_results=self.limits.results,
+            control=self.control,
+            on_search=lambda query, count: self._tell_search(query, count, " for papers"),
+        )
+        research.paper_queries += [q for q, r in zip(queries, found, strict=True) if r is not None]
+        leads = [merge_rankings([ranking]) for ranking in found]
+        research.results += [lead.result for ranked in leads for lead in ranked]
+        tried = [source.url for source in research.sources]
+        tried += [result.url for result, _ in research.unread]
+        reading = read_leads(
+            self.reader,
+            # Their addresses name an archive, not a publisher, so a limit per site says nothing.
+            reading_order(leads, read=tried, per_site=None)[: 2 * wanted],
+            wanted=wanted,
+            control=self.control,
+            on_read=self._on_read,
+            known=research.sources,
+        )
+        research.sources += reading.sources
+        research.unread += reading.unread
+        research.index.add(reading.sources)
+        return [
+            [url for pair in zip_longest(web, papers) for url in pair if url]
+            for web, papers in zip(
+                rankings, ([lead.result.url for lead in ranked] for ranked in leads), strict=True
+            )
+        ]
+
     def _extract(self, position: int, question: Question, ranking: Sequence[str]) -> None:
         """Collect the cards for one question, and note what stays open."""
         research = self.research
@@ -644,14 +700,17 @@ class ResearchRun:
         )
 
     def _on_search(self, query: str, count: int) -> None:
+        self._search_failed |= count < 0
+        self._tell_search(query, count)
+
+    def _tell_search(self, query: str, count: int, wanted: str = "") -> None:
         ok = count >= 0
-        self._search_failed |= not ok
         emit(
             self.on_progress,
             ProgressEvent(
                 EventType.SEARCH,
                 self._stage,
-                f"Searched: {query}" if ok else f"Search failed: {query}",
+                f"Searched{wanted}: {query}" if ok else f"Search{wanted} failed: {query}",
                 {"query": query, "results": max(count, 0), "ok": ok},
             ),
         )

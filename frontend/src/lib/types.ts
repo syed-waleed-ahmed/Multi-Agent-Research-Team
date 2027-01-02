@@ -29,6 +29,8 @@ export interface Plan {
   questions: PlanQuestion[];
   /** Whether the report gets a code example. */
   code: boolean;
+  /** Whether papers are searched for too. */
+  papers?: boolean;
 }
 
 export type CodeChoice = "auto" | "always" | "never";
