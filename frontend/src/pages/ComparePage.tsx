@@ -32,7 +32,7 @@ function RunChoice({ label, value, runs, other, onChange }: {
       <label htmlFor={id} className="text-sm font-semibold">
         {label}
       </label>
-      <Select id={id} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 flex w-full">
+      <Select id={id} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1.5 w-full">
         <option value="">Choose a run</option>
         {value && !runs.some((run) => run.id === value) && <option value={value}>A run from a link</option>}
         {runs.map((run) => (

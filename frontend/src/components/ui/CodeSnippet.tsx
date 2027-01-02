@@ -8,7 +8,8 @@ export function CodeSnippet({ code, label = "shell" }: { code: string; label?: s
         <span className="font-mono text-xs text-fg-subtle">{label}</span>
         <CopyButton text={code} />
       </div>
-      <pre className="overflow-x-auto bg-code-bg px-4 py-3 font-mono text-sm leading-6 text-code-fg">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long line scrolls with the arrow keys */}
+      <pre tabIndex={0} className="overflow-x-auto bg-code-bg px-4 py-3 font-mono text-sm leading-6 text-code-fg">
         <code>{code}</code>
       </pre>
     </div>

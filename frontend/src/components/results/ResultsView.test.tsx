@@ -1,9 +1,14 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { EvidenceOut, ResultOut, StatementOut } from "../../lib/types";
+import type { EvidenceOut, JobOut, ResultOut, StatementOut } from "../../lib/types";
 import { CheckSummary } from "./CheckSummary";
 import ResultsView from "./ResultsView";
 
+const JOB: Pick<JobOut, "id" | "topic" | "options"> = {
+  id: "a",
+  topic: "T",
+  options: { depth: "standard", report_style: "technical_report", model: "m", instructions: null, team: null, plan: null },
+};
 const PAGE = "https://docs.example.org/guide";
 const LINK = `${PAGE}#:~:text=The%20default%20is%2040.`;
 
@@ -52,7 +57,7 @@ function result(overrides: Partial<ResultOut> = {}): ResultOut {
 
 describe("a checked report", () => {
   it("leads from the summary to every statement, its correction and its quote", () => {
-    render(<ResultsView result={result()} jobId="a" ephemeral={false} agents={null} />);
+    render(<ResultsView result={result()} job={JOB} ephemeral={false} agents={null} />);
     expect(screen.getByTestId("check-summary")).toHaveTextContent(
       "confirmed 1 of 1 statement against the pages they cite. Before that, 1 statement was corrected and 1 statement was removed.",
     );
@@ -71,7 +76,7 @@ describe("a checked report", () => {
   });
 
   it("opens the evidence of a number and gives the focus back", () => {
-    render(<ResultsView result={result()} jobId="a" ephemeral={false} agents={null} />);
+    render(<ResultsView result={result()} job={JOB} ephemeral={false} agents={null} />);
     const number = screen.getByRole("button", { name: "Evidence from source 1" });
     expect(number).toHaveAttribute("title", "“The default is 40.”");
     fireEvent.click(number);
@@ -88,7 +93,7 @@ describe("a checked report", () => {
   });
 
   it("sorts the pages by their use", () => {
-    render(<ResultsView result={result()} jobId="a" ephemeral={false} agents={null} />);
+    render(<ResultsView result={result()} job={JOB} ephemeral={false} agents={null} />);
     fireEvent.click(screen.getByRole("tab", { name: "Sources (3)" }));
     expect(screen.getByRole("region", { name: "Cited in the report" })).toHaveTextContent("Documentation");
     expect(screen.getByRole("region", { name: "Read, but not cited" })).toHaveTextContent("A post");
@@ -105,7 +110,7 @@ describe("a checked report", () => {
 describe("a report made before version 3", () => {
   it("keeps the check of its links and promises nothing about its statements", () => {
     const old = result({ evidence: null, research_notes: "Old notes", report_markdown: `[docs](${PAGE})` });
-    render(<ResultsView result={old} jobId="a" ephemeral={false} agents={null} />);
+    render(<ResultsView result={old} job={JOB} ephemeral={false} agents={null} />);
     expect(screen.getByTestId("citation-panel")).toBeInTheDocument();
     expect(screen.queryByTestId("check-summary")).not.toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([

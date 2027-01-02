@@ -109,9 +109,6 @@ export function AgentCard({ stage, step, task, children, lastSign = null, jobFin
             ))}
           </dl>
         )}
-        {stage.attempts > 1 && (
-          <p className="mt-1 text-sm text-fg-muted">Started {stage.attempts} times, because the run was continued.</p>
-        )}
         {quiet >= QUIET_SECONDS && (
           <p className="mt-1 text-sm text-warning">
             No news for {formatClock(quiet)}. A model can take this long to answer on a free plan; the run stops by itself

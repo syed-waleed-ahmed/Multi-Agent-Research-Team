@@ -3,8 +3,9 @@ import { parseServerDate } from "./clock";
 /** "1.2s", "42s", "3m 05s", "1h 02m". */
 export function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "0s";
-  if (totalSeconds < 10) return `${(Math.floor(totalSeconds * 10) / 10).toFixed(1)}s`;
-  const seconds = Math.floor(totalSeconds);
+  // Rounded like the figures in the messages of the server.
+  if (totalSeconds < 9.95) return `${totalSeconds.toFixed(1)}s`;
+  const seconds = Math.max(10, Math.floor(totalSeconds));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;

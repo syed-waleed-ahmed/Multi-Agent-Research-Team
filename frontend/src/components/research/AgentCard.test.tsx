@@ -123,10 +123,4 @@ describe("AgentCard", () => {
     expect(screen.getByRole("article", { name: "Fact check" })).toBeInTheDocument();
     expect(screen.getByText("Timed out")).toBeInTheDocument();
   });
-
-  it("mentions retries after a provider switch", () => {
-    render(<AgentCard stage={stage({ status: "failed", attempts: 2 })} step={1} />);
-    expect(screen.getByText("Failed")).toBeInTheDocument();
-    expect(screen.getByText(/Attempt 2/)).toBeInTheDocument();
-  });
 });

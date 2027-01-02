@@ -52,8 +52,8 @@ export function CheckSummary({ checked, onInspect }: { checked: StatementOut[]; 
             </p>
           )}
           <p className="mt-2">
-            The check is done by a language model and can be wrong. Each number in the text opens its page at the quoted
-            sentence, so you can look for yourself.
+            A language model does the check and can be wrong. Look for yourself: each number in the text shows the quoted
+            sentence and links to its place on the page.
           </p>
           {checked.length > 0 && (
             <Button variant="secondary" size="sm" onClick={onInspect} className="mt-3 print:hidden">

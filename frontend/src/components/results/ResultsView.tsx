@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { formatDateTime, formatDuration, formatNumber, normalizeUrl } from "../../lib/format";
-import type { EvidenceOut, ResultOut } from "../../lib/types";
+import { withoutTitle } from "../../lib/report";
+import type { EvidenceOut, JobOut, ResultOut } from "../../lib/types";
 import { Alert } from "../ui/Alert";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import { sheetClasses } from "../ui/styles";
@@ -15,7 +17,7 @@ import { SourcesList } from "./SourcesList";
 
 interface ResultsViewProps {
   result: ResultOut;
-  jobId: string;
+  job: Pick<JobOut, "id" | "topic" | "options">;
   /** The server stores results on an ephemeral disk. */
   ephemeral: boolean;
   /** What each agent did, for a tab of its own. */
@@ -35,13 +37,13 @@ function textTab(id: string, label: string, text: string, sourceUrls?: readonly 
 }
 
 /** The tabs of a report whose statements were checked. */
-function checkedTabs(result: ResultOut, evidence: EvidenceOut, openEvidence: () => void): TabItem[] {
+function checkedTabs(result: ResultOut, report: string, evidence: EvidenceOut, openEvidence: () => void): TabItem[] {
   return [
     {
       id: "report",
       label: "Report",
       printable: true,
-      content: <CheckedReport markdown={result.report_markdown} evidence={evidence} onShowAll={openEvidence} />,
+      content: <CheckedReport markdown={report} evidence={evidence} onShowAll={openEvidence} />,
     },
     {
       id: "evidence",
@@ -63,7 +65,7 @@ function checkedTabs(result: ResultOut, evidence: EvidenceOut, openEvidence: () 
 }
 
 /** The tabs of a report made before version 3: its links were checked, its statements were not. */
-function uncheckedTabs(result: ResultOut): TabItem[] {
+function uncheckedTabs(result: ResultOut, report: string): TabItem[] {
   const { matched, unmatched } = result.citation_check;
   const citedUrls = new Set(matched.map(normalizeUrl));
   const sourceUrls = result.sources.map((source) => source.url);
@@ -81,7 +83,7 @@ function uncheckedTabs(result: ResultOut): TabItem[] {
           <ReportGrid>
             <article aria-label="Report" className="min-w-0">
               <Markdown unverifiedUrls={unmatched} sourceUrls={sourceUrls}>
-                {result.report_markdown}
+                {report}
               </Markdown>
             </article>
             <SourceMargin sources={cited} />
@@ -106,19 +108,21 @@ function uncheckedTabs(result: ResultOut): TabItem[] {
 }
 
 /** The finished report and everything behind it. Default export for lazy loading. */
-export default function ResultsView({ result, jobId, ephemeral, agents }: ResultsViewProps) {
+export default function ResultsView({ result, job, ephemeral, agents }: ResultsViewProps) {
   const [tab, setTab] = useState("report");
   const tokens = totalTokens(result.token_usage);
   // The button sits in another tab, so the focus moves along with the reader.
   const showEvidence = useCallback(() => {
-    setTab("evidence");
-    document.getElementById("result-tab-evidence")?.focus();
+    flushSync(() => setTab("evidence"));
+    const button = document.getElementById("result-tab-evidence");
+    button?.focus();
+    button?.scrollIntoView({ block: "nearest" });
   }, []);
   const { evidence } = result;
-  const resultTabs = useMemo(
-    () => (evidence ? checkedTabs(result, evidence, showEvidence) : uncheckedTabs(result)),
-    [result, evidence, showEvidence],
-  );
+  const resultTabs = useMemo(() => {
+    const report = withoutTitle(result.report_markdown, job.topic);
+    return evidence ? checkedTabs(result, report, evidence, showEvidence) : uncheckedTabs(result, report);
+  }, [result, job.topic, evidence, showEvidence]);
   const items = [...resultTabs, { id: "agents", label: "Agents", content: agents }];
 
   return (
@@ -132,12 +136,15 @@ export default function ResultsView({ result, jobId, ephemeral, agents }: Result
             Results
           </h2>
           <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-fg-muted">
-            <div className="flex gap-1.5">
-              <dt>Model</dt>
-              <dd className="font-semibold text-fg">
-                {result.model} via {result.provider}
-              </dd>
-            </div>
+            {/* Another model steps in when the chosen one is not available. */}
+            {result.model !== job.options.model && (
+              <div className="flex gap-1.5">
+                <dt>Model</dt>
+                <dd className="font-semibold text-fg">
+                  {result.model} via {result.provider}
+                </dd>
+              </div>
+            )}
             <div className="flex gap-1.5">
               <dt>Duration</dt>
               <dd className="font-semibold text-fg tabular-nums">{formatDuration(result.duration_seconds)}</dd>
@@ -150,7 +157,7 @@ export default function ResultsView({ result, jobId, ephemeral, agents }: Result
             )}
           </dl>
         </div>
-        <ResultActions jobId={jobId} reportMarkdown={result.report_markdown} />
+        <ResultActions jobId={job.id} reportMarkdown={result.report_markdown} />
       </div>
 
       <p className="mb-6 hidden text-xs text-fg-muted print:block">

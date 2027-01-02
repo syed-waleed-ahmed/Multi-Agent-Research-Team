@@ -5,7 +5,7 @@ import { cn } from "../../lib/cn";
 /** A native select that looks like the other controls. */
 export function Select({ className, children, ...props }: ComponentPropsWithRef<"select">) {
   return (
-    <span className={cn("relative inline-flex min-w-0", className)}>
+    <span className={cn("relative flex min-w-0", className)}>
       <select
         {...props}
         className={cn(

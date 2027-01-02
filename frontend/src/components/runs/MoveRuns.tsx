@@ -47,7 +47,7 @@ function MoveForm({ runs, current, projects, onClose, onMoved }: MoveRunsProps &
         <label htmlFor={id} className="text-sm font-semibold">
           Project
         </label>
-        <Select id={id} value={target} onChange={(event) => setTarget(event.target.value)} className="mt-1.5 flex w-full">
+        <Select id={id} value={target} onChange={(event) => setTarget(event.target.value)} className="mt-1.5 w-full">
           <option value="">No project</option>
           {projects.map((project) => (
             <option key={project.id} value={project.id}>

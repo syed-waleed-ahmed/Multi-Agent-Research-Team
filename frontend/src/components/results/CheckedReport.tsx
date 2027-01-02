@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { indexStatements } from "../../lib/citations";
 import { findingsById, pagesByUrl, quotesByLink } from "../../lib/evidence";
 import type { EvidenceOut } from "../../lib/types";
@@ -47,10 +48,15 @@ export function CheckedReport({ markdown, evidence, onShowAll }: CheckedReportPr
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
+  // An open sheet would keep the page behind it blocked, so it has to be gone before the tab changes.
+  const showAll = () => {
+    flushSync(() => setOpen(null));
+    onShowAll();
+  };
 
   return (
     <div className="space-y-8">
-      <CheckSummary checked={evidence.statements} onInspect={onShowAll} />
+      <CheckSummary checked={evidence.statements} onInspect={showAll} />
       <ReportGrid evidence={statement !== null}>
         <article aria-label="Report" className="min-w-0">
           <Markdown sourceUrls={sourceUrls} quotes={quotes} citations={citations}>
@@ -64,7 +70,7 @@ export function CheckedReport({ markdown, evidence, onShowAll }: CheckedReportPr
           quotes={statement?.findings.flatMap((id) => findings.get(id)?.quotes ?? []) ?? []}
           pages={pages}
           onClose={close}
-          onShowAll={onShowAll}
+          onShowAll={showAll}
         />
       </ReportGrid>
     </div>
