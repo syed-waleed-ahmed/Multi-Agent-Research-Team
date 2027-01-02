@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -17,6 +18,8 @@ MARKS = {"covered": 1.0, "partial": 0.5}
 #: How often the points of a report are marked; the score is the mean.
 ROUNDS = 3
 _NEEDS_QUOTE = {"covered", "partial", "contradicted"}
+#: The part of a link that holds the quoted words of the page (see ``assembly.py``).
+_QUOTE_IN_LINK = re.compile(r"#:~:[^)\s>]*")
 
 COVERAGE_SYSTEM_PROMPT = (
     "You mark a report against a list of points. For each numbered point decide whether the "
@@ -42,7 +45,12 @@ class ScoredPoint:
 
 
 def score_points(report: str, topic: Topic, ask: Ask) -> list[ScoredPoint]:
-    """Which of the topic's points the report makes, according to the judge."""
+    """Which of the topic's points the report makes, according to the judge.
+
+    The judge does not get the quotes in the links: a reader does not see them, and a point
+    that only the cited page makes is not a point of the report.
+    """
+    report = _QUOTE_IN_LINK.sub("", report)
     numbered = "\n".join(f"{n}. {point.text}" for n, point in enumerate(topic.points, start=1))
     body = report.replace("</report>", "")
     prompt = f"Points:\n{numbered}\n\n<report>\n{body}\n</report>"

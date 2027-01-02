@@ -99,6 +99,20 @@ def test_missing_points_need_no_quote_and_unknown_verdicts_are_not_trusted():
     }
 
 
+def test_the_judge_does_not_see_the_quotes_in_the_links():
+    asked: list[str] = []
+
+    def ask(system: str, user: str) -> str:
+        asked.append(user)
+        return "{}"
+
+    scoring.score_points(
+        f"It is so. [[1]]({URL}#:~:text=The%20default%20is,40.) Really.", TOPIC, ask
+    )
+
+    assert f"It is so. [[1]]({URL}) Really." in asked[0]
+
+
 def test_the_judge_is_not_told_which_system_wrote_the_report():
     seen: list[str] = []
 

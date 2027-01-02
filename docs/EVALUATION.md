@@ -34,6 +34,7 @@ A second model is the judge. It comes from another family than the model that wr
 `openai/gpt-oss-120b`.
 
 **Coverage.** The judge marks every point as covered, partial, contradicted or missing. A partial point counts half.
+The judge gets the report without the quotes in its links, because a reader does not see them.
 Each report is marked three times, and the score is the mean.
 
 **Citation support.** [`claims.py`](../src/research_team/claims.py) collects up to 24 statements with a citation, reads
