@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from research_team.exceptions import ConfigError
+from research_team.exceptions import ConfigError, RateLimitExceededError
 from research_team.web import repository as repo
 from research_team.web.db import Database, normalize_database_url
 from research_team.web.models import Base
@@ -198,6 +198,62 @@ def test_a_run_goes_on_after_a_restart_unless_it_was_tried_too_often(tmp_path):
         for job_id in ("2" * 32, "3" * 32):
             assert wait_for_status(client, job_id, {"succeeded"})["result_available"] is True
     assert len(runner.calls) == 2
+
+
+def _let_it_work(client, job_id, seconds):
+    """Make the Researcher of a stopped run have worked this long."""
+    with client.app.state.web.db.session() as session:
+        job = repo.get_job(session, job_id)
+        end = repo.utcnow()
+        start = end - timedelta(seconds=seconds)
+        job.stages = [
+            {**stage, "started_at": start.isoformat(), "finished_at": end.isoformat()}
+            if stage["stage"] == "research"
+            else {**stage, "started_at": None}
+            for stage in job.stages
+        ]
+
+
+def test_the_time_of_a_resumed_run_has_all_its_parts():
+    runner = FakeRunner(error=RateLimitExceededError("used up"))
+    with TestClient(make_app(runner)) as client:
+        created = client.post("/api/v1/research", json={"topic": "A topic"}).json()
+        url = f"/api/v1/research/{created['id']}"
+        for _ in range(2):
+            wait_for_status(client, created["id"], {"failed"})
+            _let_it_work(client, created["id"], 40)
+            if len(runner.calls) == 2:
+                runner.error = None
+            client.post(f"{url}/resume", headers={"X-Owner-Token": created["owner_token"]})
+        wait_for_status(client, created["id"], {"succeeded"})
+        run = client.get(url).json()
+
+    assert 80 <= run["result"]["duration_seconds"] < 90
+    assert {stage["stage"]: round(stage["seconds_before"]) for stage in run["stages"]} == {
+        "planning": 0,
+        "research": 80,
+        "coding": 0,
+        "writing": 0,
+        "checking": 0,
+    }
+
+
+def test_an_agent_that_a_restart_stopped_has_worked_until_the_last_sign_of_life(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'time.db'}")
+    db.migrate()
+    _insert(db, "4" * 32, "running")
+    with db.session() as session:
+        job = repo.get_job(session, "4" * 32)
+        start = repo.utcnow() - timedelta(minutes=10)
+        job.stages = [{**job.stages[0], "started_at": start.isoformat()}, *job.stages[1:]]
+        job.heartbeat_at = start + timedelta(seconds=30)
+    with db.session() as session:
+        repo.resume_or_fail(session, repo.get_job(session, "4" * 32))
+    with db.session() as session:
+        first, *others = repo.get_job(session, "4" * 32).stages
+        assert (first["status"], first["seconds_before"]) == ("pending", 30)
+        assert not any(stage["seconds_before"] for stage in others)
+    db.dispose()
 
 
 #: The stages of a job that version 2 wrote.

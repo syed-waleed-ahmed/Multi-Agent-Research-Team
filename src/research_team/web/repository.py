@@ -9,7 +9,7 @@ and API requests can never move a job backwards (e.g. resurrect a cancelled job)
 from __future__ import annotations
 
 import zlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -64,7 +64,9 @@ def as_utc(value: datetime | None) -> datetime | None:
     return None if value is None else utc(value)
 
 
-def new_stages() -> list[dict[str, Any]]:
+def new_stages(earlier: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The agents before they start; a run that goes on keeps how long each has worked."""
+    before = {stage["stage"]: stage.get("seconds_before", 0.0) for stage in earlier}
     return [
         {
             "stage": agent.stage.value,
@@ -78,6 +80,7 @@ def new_stages() -> list[dict[str, Any]]:
             "llm_calls": 0,
             "tokens": 0,
             "usage": [],
+            "seconds_before": before.get(agent.stage.value, 0.0),
         }
         for agent in AGENTS
     ]
@@ -190,13 +193,14 @@ def queue_position(session: Session, job: ResearchJob) -> int | None:
 
 def mark_running(session: Session, job_id: str) -> bool:
     """Atomically move ``queued`` -> ``running``. False if it was cancelled meanwhile."""
+    earlier = session.scalar(select(ResearchJob.stages).where(ResearchJob.id == job_id))
     result = session.execute(
         update(ResearchJob)
         .where(ResearchJob.id == job_id, ResearchJob.status == JobStatus.QUEUED.value)
         .values(
             status=JobStatus.RUNNING.value,
             # A job that waited through an update may still list the agents of the old version.
-            stages=new_stages(),
+            stages=new_stages(earlier or ()),
             started_at=utcnow(),
             heartbeat_at=utcnow(),
         )
@@ -307,9 +311,27 @@ def resume_job(session: Session, job: ResearchJob, message: str) -> None:
     """Put a stopped run back into the queue; its journal lets it go on where it was."""
     job.status = JobStatus.QUEUED.value
     job.resumes += 1
+    worked = [
+        {**stage, "seconds_before": stage.get("seconds_before", 0.0) + _worked(stage, job)}
+        for stage in job.stages
+    ]
+    job.stages = new_stages(worked)
     job.started_at = job.finished_at = job.heartbeat_at = None
     job.error_code = job.error_message = None
     add_event(session, job.id, "resumed", None, message, {"resumes": job.resumes})
+
+
+def _worked(stage: Mapping[str, Any], job: ResearchJob) -> float:
+    """How many seconds an agent worked in the part of a run that has just ended."""
+    if not stage.get("started_at"):
+        return 0.0
+    if stage.get("finished_at"):
+        end = datetime.fromisoformat(stage["finished_at"])
+    elif job.heartbeat_at:  # the server stopped while the agent was at work
+        end = utc(job.heartbeat_at)
+    else:
+        return 0.0
+    return max(0.0, (end - datetime.fromisoformat(stage["started_at"])).total_seconds())
 
 
 def resume_or_fail(session: Session, job: ResearchJob) -> bool:

@@ -15,6 +15,7 @@ function stage(name: string, status: StageOut["status"] = "pending"): StageOut {
     pages: 0,
     llm_calls: 0,
     tokens: 0,
+    seconds_before: 0,
   };
 }
 

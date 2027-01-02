@@ -137,6 +137,8 @@ export interface StageOut {
   pages: number;
   llm_calls: number;
   tokens: number;
+  /** How long the agent worked before the run was last resumed. */
+  seconds_before: number;
 }
 
 export interface JobOptions {

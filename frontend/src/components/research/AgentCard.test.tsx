@@ -18,6 +18,7 @@ function stage(overrides: Partial<StageOut> = {}): StageOut {
     pages: 0,
     llm_calls: 0,
     tokens: 0,
+    seconds_before: 0,
     ...overrides,
   };
 }
@@ -44,6 +45,12 @@ describe("AgentCard", () => {
     expect(within(card).getByText("Waiting")).toBeInTheDocument();
     expect(card.querySelector("dl")).toBeNull();
     expect(card).toHaveAttribute("data-status", "pending");
+  });
+
+  it("counts the time before a stopped run was resumed", () => {
+    const times = { started_at: "2026-11-15T11:59:00Z", finished_at: "2026-11-15T11:59:02Z", attempts: 1, seconds_before: 47 };
+    render(<AgentCard stage={stage({ status: "completed", ...times })} step={1} />);
+    expect(valueOf("Took")).toBe("49s");
   });
 
   it("shows the elapsed time of a running stage from the server timestamp", () => {

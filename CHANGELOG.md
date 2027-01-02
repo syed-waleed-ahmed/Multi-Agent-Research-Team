@@ -36,7 +36,7 @@ Research can be kept, continued and shaped without an account. The website is ne
 - Projects with an objective and default settings for their runs.
 - A list of runs with search and filters. A run can be pinned, moved to a project and deleted.
 - A run that failed or was cancelled can be resumed where it stopped, without repeating a model request, a search or a
-  page (`POST /api/v1/research/{id}/resume`).
+  page (`POST /api/v1/research/{id}/resume`). Its duration, and that of each agent, adds up all parts.
 - The sources of all runs in a workspace, with the reports that cite them, and figures about its runs, agents, models
   and checks. Costs are shown only if the operator enters prices (`MODEL_PRICES`).
 - The cited pages as BibTeX (`GET /api/v1/research/{id}/download?format=bib`), with authors, journal, year and DOI where

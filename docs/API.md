@@ -127,7 +127,8 @@ Neither of them uses quota.
     {
       "stage": "planning", "agent": "Planner", "status": "completed",
       "started_at": "2027-01-02T10:00:01Z", "finished_at": "2027-01-02T10:00:03Z",
-      "attempts": 1, "searches": 0, "pages": 0, "llm_calls": 1, "tokens": 700
+      "attempts": 1, "searches": 0, "pages": 0, "llm_calls": 1, "tokens": 700,
+      "seconds_before": 0
     }
   ],
   "created_at": "2027-01-02T10:00:00Z",
@@ -148,6 +149,8 @@ Neither of them uses quota.
   and order from the response.
 - The status of a stage is `pending`, `running`, `completed`, `skipped`, `failed` or `cancelled`. The Coder is `skipped`
   when the plan asks for no code example.
+- `seconds_before` is the time that an agent worked before the run was last resumed. The time from `started_at` to
+  `finished_at` comes on top.
 - `continues` names the run that this one [continues](#ask-further-questions), with `id`, `topic` and `finished_on`.
 - `queue_position` starts at 1 and is `null` unless the run is queued.
 - `GET /research/{id}` adds `result` (`null` until the run has succeeded) and `own`, which says where the run is kept if
@@ -203,7 +206,7 @@ For simple clients, `GET /research/{id}/status` every few seconds is enough.
 | `code_examples` | The code example; empty if there is none |
 | `sources` | Pages that were cited or read: `title`, `url`, `snippet`, `published`, `provider`, `query` |
 | `citation_check` | `matched` and `unmatched`: links of the report that a search did or did not return |
-| `search_queries`, `model`, `provider`, `duration_seconds`, `token_usage`, `truncated`, `created_at` | Facts about the run; `truncated` means that the report was cut at `MAX_REPORT_CHARS` |
+| `search_queries`, `model`, `provider`, `duration_seconds`, `token_usage`, `truncated`, `created_at` | Facts about the run; `truncated` means that the report was cut at `MAX_REPORT_CHARS`, and `duration_seconds` leaves out the time in which a stopped run stood still |
 
 ### Evidence
 
@@ -422,7 +425,7 @@ default 50) and `offset`. `kinds` in the answer counts the pages of each kind wi
 
 `GET /analytics?days=30` takes 1 to 366 days and returns runs by status and day, errors, durations, tokens, statements
 by outcome, pages, and the work of each agent and model. A run that was answered with a recent report is counted only
-under `reused`. The durations leave out resumed runs, because what such a run takes from its journal takes no time.
+under `reused`. The durations describe runs without an interruption, so resumed runs are left out.
 `cost` is `null` unless the operator entered a price in `MODEL_PRICES` for every model that was used.
 
 ## Limits

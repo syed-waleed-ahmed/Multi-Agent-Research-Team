@@ -261,7 +261,7 @@ def figures(session: Session, workspace_id: str, since: datetime, prices: Prices
     statements: Counter[str] = Counter()
     for one in stats:
         statements.update(one["statements"])
-    # A resumed run knows only how long its last part took.
+    # Like the times of the agents: of runs without an interruption.
     durations = [run.stats["duration_seconds"] for run in runs if run.stats and not run.resumes]
     agents, models = _agents(runs), _models(runs, prices)
     costs = [model["cost"] for model in models]

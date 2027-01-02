@@ -60,10 +60,10 @@ export function AgentCard({ stage, step, task, children, lastSign = null, jobFin
   const quiet = running ? Math.floor((serverNow(now) - (parseServerDate(lastSign) ?? Number.POSITIVE_INFINITY)) / 1000) : 0;
   const facts: [label: string, value: string | number][] = [];
   if (started !== null && running) {
-    facts.push(["Elapsed", formatClock((serverNow(now) - started) / 1000)]);
+    facts.push(["Elapsed", formatClock(stage.seconds_before + (serverNow(now) - started) / 1000)]);
   } else if (started !== null && finished !== null) {
     const label = stage.status === "completed" ? "Took" : "Ran for";
-    facts.push([label, formatDuration(Math.max(0, finished - started) / 1000)]);
+    facts.push([label, formatDuration(stage.seconds_before + Math.max(0, finished - started) / 1000)]);
   }
   // A counter that stays at zero says nothing about an agent that never searches.
   if (stage.searches > 0) facts.push(["Web searches", stage.searches]);
