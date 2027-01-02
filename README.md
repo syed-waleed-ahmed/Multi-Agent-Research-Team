@@ -27,8 +27,8 @@ after a pause takes about a minute, and the number of runs per day is limited.
 - **Another agent checks each statement.** What its source does not say is corrected once or removed. What could not be
   checked is marked in the text.
 - **You can look behind every sentence.** Click a citation to see the quote, the verdict, and what was changed and why.
-- **The cost is known before a run.** The order of the steps and the number of searches and pages are fixed in code, so
-  a web page cannot add a step.
+- **The cost is limited before a run.** Code fixes the order of the steps and the largest number of searches and pages.
+  Nothing on a web page can change them.
 
 Other projects have parts of this, and a few small ones all of it. [docs/LANDSCAPE.md](docs/LANDSCAPE.md) compares them.
 
@@ -108,7 +108,8 @@ flowchart LR
 - **Evidence inspector, source library, comparison and analytics.** See what a statement rests on, which pages your runs
   read, how two reports differ, and how many requests and tokens each agent used.
 - **Reports** as technical report, executive brief or tutorial, with download as Markdown or JSON and a print view.
-- **Runs that survive.** After a restart or a used-up quota a run continues where it stopped.
+- **Runs that survive.** After a restart of the server a run continues where it stopped. A run that ended because a
+  quota was used up can be continued later.
 - **Several model providers.** Groq is the default; Gemini, OpenRouter, Ollama and any server with the chat API of
   OpenAI work too, also as a fallback.
 
@@ -126,8 +127,8 @@ multi-agent-research-team --topic "Vector databases for RAG" --style executive_b
 ```
 
 The report goes to the standard output, progress and errors to the error output. `-o` saves the report with its sources
-and the methodology. `--check-claims` opens the cited pages once more and lets another model judge the finished report.
-`--help` lists all options.
+and the methodology. `--check-claims` opens the cited pages once more and judges the finished report against them;
+`--check-model` names the model for that. `--help` lists all options.
 
 The exit code is `0` after success, `1` if the run failed, `2` for a wrong configuration, `3` for a missing package and
 `130` after an interruption.

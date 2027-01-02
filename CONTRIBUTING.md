@@ -58,7 +58,7 @@ A pull request has to pass these checks. CI runs them on Python 3.10, 3.11 and 3
 | | `npm run typecheck` | |
 | | `npm run test` | |
 | | `npm run build` | |
-| Browser tests, in `frontend/` | `npm run test:e2e` | `make e2e` builds first |
+| Browser tests, in `frontend/` | `npm run test:e2e` | They need the build; `make e2e` does both |
 
 `ruff format .` formats the code. Run one test file with `pytest tests/test_report.py`, or one test with `-k` and a part
 of its name.
@@ -66,8 +66,9 @@ of its name.
 The browser tests start the server with the command `python`. If that is not the Python of your virtual environment, set
 `E2E_PYTHON`, for example to `../.venv/Scripts/python` on Windows.
 
-CI also runs `tests/test_postgres.py` against Postgres 16, audits the dependencies and builds the Docker image. To run
-the Postgres tests, set `TEST_DATABASE_URL` to an empty database.
+CI also runs `tests/test_postgres.py` against Postgres 16, audits the dependencies and builds the Docker image. An
+action in a workflow has to be pinned to a full commit SHA. To run the Postgres tests, set `TEST_DATABASE_URL` to an
+empty database.
 
 ### How the tests work
 

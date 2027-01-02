@@ -111,7 +111,7 @@ Keys are not part of log messages, and the browser never receives them.
 - Keep keys in `.env` or in the secret store of your host. Git ignores `.env`, and the Docker image does not contain it.
 - Replace a key that may have been seen by others: [Groq](https://console.groq.com/keys),
   [Serper](https://serper.dev/api-keys).
-- Put HTTPS in front of the server. The container runs as a user without rights.
+- Put HTTPS in front of the server. The container runs as an unprivileged user.
 - Watch the releases of this repository for fixes.
 
 ## Dependencies

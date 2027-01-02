@@ -64,7 +64,8 @@ one run and request `$APP/api/v1/usage` a few times. `jobs_today` has to stay at
 addresses of proxies.
 
 - `CLIENT_IP_HEADERS` names headers that **your proxy always overwrites**. On Render this is `CF-Connecting-IP`, which
-  the blueprint sets. A header that the proxy only passes on lets visitors choose their own address.
+  the blueprint sets. A header that the proxy only passes on, such as `True-Client-IP` there, lets visitors choose their
+  own address.
 - `TRUSTED_PROXY_HOPS` is the fallback: the number of your own proxies at the end of `X-Forwarded-For`. It does not work
   on Render alone, because the last entry there is an internal address that changes between requests.
 
@@ -78,8 +79,8 @@ docker build -t multi-agent-research-team .
 docker run --rm -p 8000:8000 --env-file .env -v research-data:/app/data multi-agent-research-team
 ```
 
-The volume keeps the SQLite database between starts. The container runs as a user without rights (uid 10001), so a
-folder that you mount instead has to be writable for it. Put a proxy with HTTPS in front of the container before you
+The volume keeps the SQLite database between starts. The container runs as an unprivileged user (uid 10001), so a folder
+that you mount instead has to be writable for that user. Put a proxy with HTTPS in front of the container before you
 open it to others.
 
 ## Run without Docker

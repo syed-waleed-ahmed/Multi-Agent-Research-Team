@@ -38,9 +38,10 @@ Plan, search, read, select evidence, write code if it is planned, write, check, 
 the limits of each step. (2027-01-01)
 
 - **Alternatives:** an agent that searches until it is satisfied; agents that discuss or vote.
-- **Reason:** the cost is known before a run starts, every run ends, and nothing a web page says can add a step. More
-  searching is also no guarantee of better citations: in a [study](https://arxiv.org/abs/2605.06635) with two models,
-  the share of supported facts fell by 42 percentage points on average between 2 and 150 tool calls.
+- **Reason:** the largest cost is known before a run starts, every run ends, and nothing a web page says can make a run
+  longer than that. More searching is also no guarantee of better citations: in a
+  [study](https://arxiv.org/abs/2605.06635) with two models, the share of supported facts fell by 42 percentage points
+  on average between 2 and 150 tool calls.
 - **Price:** a topic that needs many rounds gets only one or two follow-up searches. The report names what stayed open.
 
 ## D4: Retries for single requests

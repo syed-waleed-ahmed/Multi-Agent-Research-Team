@@ -7,7 +7,7 @@ What works, what waits for a key or an account, what is being built, and what wa
 
 | Feature | Why it is there |
 | --- | --- |
-| Five agents in a fixed order, with limits for each depth | The cost of a run is known before it starts. |
+| Five agents in a fixed order, with limits for each depth | The largest cost of a run is known before it starts. |
 | Quotes copied by code and links to the quoted sentence | A reader can check a statement with one click. |
 | A check of every statement, with one correction | What the cited page does not say should not stay in a report. |
 | Evidence inspector | The quote, the verdict and the correction belong next to the statement. |
