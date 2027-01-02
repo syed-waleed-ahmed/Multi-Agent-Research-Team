@@ -236,6 +236,10 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
     }
 
 
+def _statements(count: int) -> str:
+    return f"{count} statement{'' if count == 1 else 's'}"
+
+
 def _in_code(text: str) -> str:
     return text.replace("`", "'")
 
@@ -258,10 +262,6 @@ def _describe_settings(settings: TeamSettings, given_plan: bool) -> list[str]:
     )
     lines += [f"- **Note to the {who}:** {without_links(note)}" for who, note in notes if note]
     return lines
-
-
-def _statements(count: int) -> str:
-    return f"{count} statement{'' if count == 1 else 's'}"
 
 
 def write_methodology(
