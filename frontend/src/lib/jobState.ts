@@ -8,6 +8,7 @@
  *   the activity timeline and to trigger an immediate snapshot refresh.
  */
 import type { ApiError } from "./api";
+import { domainOf } from "./format";
 import type { EventOut, JobDetail, JobOut, ResultOut } from "./types";
 import { isTerminal } from "./types";
 
@@ -149,7 +150,9 @@ export const SNAPSHOT_EVENTS: ReadonlySet<string> = new Set([
   "stage_started",
   "stage_completed",
   "stage_failed",
+  "stage_skipped",
   "search",
+  "page_read",
   "llm_call",
   "provider_fallback",
   "run_completed",
@@ -168,10 +171,14 @@ export type TimelineKind =
   | "stage_started"
   | "stage_completed"
   | "stage_failed"
+  | "stage_skipped"
   | "llm"
   | "search"
   | "search_failed"
+  | "page"
+  | "page_failed"
   | "retry"
+  | "wait"
   | "fallback"
   | "completed"
   | "failed"
@@ -238,6 +245,8 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
         ? { kind: "cancelled", tone: "neutral", title, detail: null }
         : { kind: "stage_failed", tone: "danger", title, detail: null };
     }
+    case "stage_skipped":
+      return { kind: "stage_skipped", tone: "neutral", title: event.message || "Not needed", detail: null };
     case "llm_call":
       return { kind: "llm", tone: "neutral", title: "Model request sent", detail: null };
     case "search": {
@@ -253,14 +262,33 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
         detail: results !== null ? `${results} result${results === 1 ? "" : "s"}` : null,
       };
     }
+    case "page_read": {
+      const title = str(data.title) ?? event.message;
+      const url = str(data.url);
+      const domain = url ? domainOf(url) : null;
+      if (data.ok === false) {
+        const reason = str(data.problem);
+        return {
+          kind: "page_failed",
+          tone: "neutral",
+          title: `Could not read “${title}”`,
+          detail: [domain, reason].filter(Boolean).join(", ") || null,
+        };
+      }
+      return { kind: "page", tone: "neutral", title: `Read “${title}”`, detail: domain };
+    }
+    case "quota_wait":
+      return { kind: "wait", tone: "neutral", title: event.message || "Waiting for the model's quota", detail: null };
     case "retry": {
       const delay = num(data.delay_seconds);
       const attempt = num(data.attempt);
       const max = num(data.max_retries);
+      const limited = data.rate_limited === true;
       const parts = [
-        data.rate_limited === true ? "Rate limited by the provider" : null,
+        limited ? "Rate limited by the provider" : null,
         delay !== null ? `waiting ${delay}s` : null,
-        attempt !== null && max !== null ? `retry ${attempt} of ${max}` : null,
+        // Waits for a rate limit end with a time budget, not with a number of attempts.
+        attempt !== null && max !== null && !limited ? `retry ${attempt} of ${max}` : null,
       ].filter(Boolean);
       return {
         kind: "retry",
@@ -300,4 +328,11 @@ export function buildTimeline(events: readonly EventOut[]): TimelineItem[] {
     items.push({ ...describe(event), key: event.id, count: 1, stage: event.stage, timestamp: event.timestamp });
   }
   return items;
+}
+
+/** The questions of the plan, once the Planner has finished. */
+export function plannedQuestions(events: readonly EventOut[]): string[] {
+  const planned = events.find((event) => event.type === "stage_completed" && Array.isArray(event.data.questions));
+  const questions = planned?.data.questions as unknown[] | undefined;
+  return (questions ?? []).filter((question): question is string => typeof question === "string");
 }

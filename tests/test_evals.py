@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
 from evals import runner, scoring, summary
 from evals.topics import TOPIC_SETS, Point, Topic, find_missing_anchors, load_topics
-from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError
 from research_team.pages import Page
+from research_team.progress import EventType, ProgressEvent
 from research_team.report import CitationCheck
 from research_team.search import SearchResult
+from research_team.workflow import ResearchResult
 
 URL = "https://docs.example.org/guide"
 TOPIC = Topic(
@@ -217,22 +219,6 @@ def test_the_run_stops_before_it_eats_into_the_reserve(tmp_path):
     assert "29 model requests left" in outcome.stopped
 
 
-def test_the_provider_says_how_many_requests_are_left(monkeypatch):
-    litellm = pytest.importorskip("litellm")
-    from evals.quota import watch_requests
-
-    class Reply:
-        _hidden_params = {
-            "additional_headers": {"llm_provider-x-ratelimit-remaining-requests": "41"}
-        }
-
-    monkeypatch.setattr(litellm, "completion", lambda **kwargs: Reply())
-    with watch_requests() as left:
-        assert left() is None
-        litellm.completion(model="m")
-        assert left() == 41
-
-
 def test_the_system_that_goes_first_alternates():
     topics = [Topic(str(n), "k", f"t{n}", TOPIC.points) for n in range(4)]
 
@@ -420,4 +406,39 @@ def test_only_topics_with_both_systems_are_compared(tmp_path):
 
 
 def test_a_summary_without_finished_pairs_says_so(tmp_path):
-    assert "No topic has been scored for both systems yet." in summary.render(tmp_path)
+    assert "No topic has been scored for every system yet." in summary.render(tmp_path)
+
+
+def test_a_new_version_is_compared_with_the_saved_reports_of_the_old_one(tmp_path):
+    new, old = tmp_path / "new", tmp_path / "old"
+    saved_run(new, "one", summary.CURRENT, ["covered", "covered"], ["supported"])
+    for system in ("three_agents", "single_agent"):
+        saved_run(old, "one", system, ["covered", "missing"], ["partial"])
+
+    text = summary.render(new, old)
+
+    assert "| Version 3 | Three agents (version 2) | One agent (version 2) |" in text
+    assert "| Points covered | 100% | 50% | 50% |" in text
+    assert "Version 3 minus three agents (version 2)" in text
+    assert "Version 3 minus one agent (version 2)" in text
+
+
+def test_one_system_alone_is_shown_without_differences(tmp_path):
+    saved_run(tmp_path, "one", summary.CURRENT, ["covered"], ["supported"])
+
+    text = summary.render(tmp_path)
+
+    assert "| Points covered | 100% |" in text
+    assert "minus" not in text
+
+
+def test_waits_for_the_quota_are_no_work(tmp_path):
+    def system(topic, observe):
+        for kind in (EventType.RETRY, EventType.QUOTA_WAIT):
+            observe(ProgressEvent(kind, None, "wait", {"delay_seconds": 2.0}))
+        return replace(result(topic), duration_seconds=10.0)
+
+    runner.generate([TOPIC], {summary.CURRENT: system}, tmp_path)
+
+    saved = json.loads((tmp_path / "runs" / "demo.version_3.json").read_text("utf-8"))
+    assert saved["active_seconds"] == 6.0

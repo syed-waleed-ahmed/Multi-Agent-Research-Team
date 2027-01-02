@@ -16,6 +16,7 @@ flowchart LR
   end
   runner --> groq["Groq (LLM)"]
   runner --> search["Serper / Tavily (search)"]
+  runner --> pages["Pages that the search returned"]
   runner --> db[("DATABASE_URL: Neon Postgres (persistent)<br/>or SQLite on the container disk (ephemeral)")]
 ```
 
@@ -42,9 +43,8 @@ defines one Free Docker web service with conservative limits.
    * `DATABASE_URL` (optional, see [the next section](#add-persistent-storage-with-neon);
      leave empty to use ephemeral SQLite)
    * `TAVILY_API_KEY` (optional)
-4. Apply. Render builds the image (several minutes on the first build: the
-   frontend is compiled and CrewAI's dependencies are installed) and starts the
-   service. Health check path: `/api/health`.
+4. Apply. Render builds the image (the frontend is compiled and the Python
+   package installed) and starts the service. Health check path: `/api/health`.
 5. Your site is live at `https://<service-name>.onrender.com`.
 
 `IP_HASH_SALT` is generated automatically. Change limits later under
@@ -77,8 +77,8 @@ curl -s $APP/api/v1/meta | jq .models   # models offered to visitors
 Then in a browser:
 
 1. Open the site; the landing page loads (first visit after idle may take ~1 minute).
-2. Start a research run with depth **quick**; watch the three agents progress.
-3. Open the report, the sources, and the citation check; download Markdown.
+2. Start a research run with depth **quick**; watch the agents work.
+3. Open the report, follow a citation to the page, look at the Evidence tab; download Markdown.
 4. Check the browser console for errors.
 5. Try a second identical request: it is served instantly from the result cache.
 
@@ -154,12 +154,13 @@ request still waits for the API to wake up.
   drain window is recorded as `interrupted` (requires the shared Postgres
   database; with ephemeral SQLite each instance has its own data).
 * **Rate limits.** Groq's free tier allows 8,000 tokens per minute per model. A
-  request waits out rate limits for up to `RATE_LIMIT_MAX_WAIT_SECONDS` (using
-  the provider's own retry hint), then the stage continues on the next entry of
-  `LLM_FALLBACK_PROVIDERS` (the blueprint uses `groq:openai/gpt-oss-20b`, which
-  has its own free budget). If the provider asks for a longer wait than that, as
-  after a used-up daily quota, the stage moves on at once; without a fallback the
-  run fails and the message names the wait.
+  run uses two models with separate budgets: the configured one selects evidence and
+  writes, and `openai/gpt-oss-20b` plans and checks. The engine reads the quota headers
+  and waits before a request that would not fit. If a limit is hit anyway, a request
+  waits for up to `RATE_LIMIT_MAX_WAIT_SECONDS` and then goes to the next entry of
+  `LLM_FALLBACK_PROVIDERS`. If the provider asks for a longer wait, as after a used-up
+  daily quota, the next model takes over at once; without one the run fails and the
+  message names the wait.
 * **Retention.** Finished jobs are deleted after `JOB_RETENTION_DAYS` (default 7).
 * **Logs.** The application log goes to stderr and the access log to stdout; Render
   shows both. Client IPs are never logged or stored, only salted hashes.

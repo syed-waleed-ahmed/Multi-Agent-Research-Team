@@ -10,16 +10,14 @@ from research_team.exceptions import (
     ProviderUnavailableError,
     RateLimitExceededError,
     WorkflowCancelledError,
-    WorkflowError,
 )
 from research_team.progress import EventType, RunControl, Stage
 from research_team.providers import (
     HOSTED_TIMEOUT_SECONDS,
     CallGuard,
     _retry_after_seconds,
-    build_llm,
-    complete,
     provider_spec,
+    request_timeout,
     resolve_providers,
 )
 
@@ -263,7 +261,6 @@ def test_fatal_errors_are_not_retried():
 
 
 def test_unexpected_errors_propagate_untouched():
-    # e.g. context-window errors must reach CrewAI's own handling unchanged.
     with pytest.raises(KeyError):
         _guard().run(lambda: {}["missing"])
 
@@ -283,7 +280,7 @@ def test_cancellation_is_checked_before_each_call():
 def test_resolve_primary_with_model_override(base_config):
     specs = resolve_providers(base_config, "openai/gpt-oss-20b")
     assert [s.name for s in specs] == ["groq"]
-    assert specs[0].litellm_model == "groq/openai/gpt-oss-20b"
+    assert specs[0].model == "openai/gpt-oss-20b"
     assert specs[0].api_key == "test-groq-key"
 
 
@@ -299,7 +296,6 @@ def test_same_provider_model_fallback():
         ("groq", "openai/gpt-oss-120b"),
         ("groq", "openai/gpt-oss-20b"),  # the duplicate of the primary is skipped
     ]
-    assert specs[1].litellm_model == "groq/openai/gpt-oss-20b"
 
 
 def test_fallbacks_without_credentials_are_skipped():
@@ -330,27 +326,11 @@ def test_openai_compatible_and_ollama_specs():
         serper_api_key="sk",
     )
     spec = provider_spec("openai_compatible", config)
-    assert spec.litellm_model == "openai/local-model"
+    assert spec.model == "local-model"
     assert spec.base_url == "http://localhost:1234/v1"
     ollama = provider_spec("ollama", config)
-    assert ollama.litellm_model == "ollama/llama3.1"
+    assert ollama.model == "llama3.1"
     assert ollama.api_key is None
-
-
-# --------------------------------------------------------------------------- #
-# LLM construction (real CrewAI objects, no network)
-# --------------------------------------------------------------------------- #
-def test_build_llm_passes_explicit_credentials(base_config, monkeypatch):
-    pytest.importorskip("crewai")
-
-    # A different key in the environment must NOT override the configured one.
-    monkeypatch.setenv("GROQ_API_KEY", "env-key-should-be-ignored")
-    llm = build_llm(provider_spec("groq", base_config), base_config)
-
-    assert llm.api_key == "test-groq-key"
-    assert llm.is_litellm is True
-    assert llm.model == "groq/openai/gpt-oss-120b"
-    assert llm.reasoning_effort == "low"
 
 
 def test_guard_trips_after_terminal_error_until_next_stage():
@@ -363,7 +343,7 @@ def test_guard_trips_after_terminal_error_until_next_stage():
 
     with pytest.raises(RateLimitExceededError):
         guard.run(call)
-    # CrewAI may re-invoke the LLM after an error: no new provider request is made.
+    # The rest of the stage sends nothing more to a provider that has given up.
     with pytest.raises(RateLimitExceededError):
         guard.run(call)
     assert len(calls) == 1
@@ -385,85 +365,6 @@ def test_guard_trips_after_terminal_error_until_next_stage():
     ],
 )
 def test_a_stalled_request_cannot_hold_a_run_forever(settings, provider, seconds):
-    pytest.importorskip("crewai")
-
     config = AppConfig(groq_api_key="gk", serper_api_key="sk", **settings)
 
-    llm = build_llm(provider_spec(provider, config), config)
-
-    assert llm.timeout == seconds
-
-
-# --------------------------------------------------------------------------- #
-# complete(): one plain request outside CrewAI
-# --------------------------------------------------------------------------- #
-def test_complete_sends_one_guarded_request_and_returns_the_text(monkeypatch):
-    litellm = pytest.importorskip("litellm")
-
-    calls = []
-    real = litellm.completion
-
-    def fake(**params):
-        calls.append(params)
-        if len(calls) == 1:
-            raise litellm.RateLimitError(message="slow down", llm_provider="groq", model="m")
-        return real(**params, mock_response='<think>{"x": 1}</think>{"ok": true}')
-
-    monkeypatch.setattr(litellm, "completion", fake)
-    monkeypatch.setattr("research_team.progress.RunControl.wait", lambda self, s: None)
-    config = AppConfig(groq_api_key="gk", serper_api_key="sk")
-    spec = provider_spec("groq", config, "qwen/qwen3.8-27b")
-
-    text = complete(spec, config, "Be brief.", "Hello", max_tokens=50, json_mode=True)
-
-    assert text == '{"ok": true}'
-    assert len(calls) == 2
-    assert calls[1]["model"] == "groq/qwen/qwen3.8-27b"
-    assert calls[1]["api_key"] == "gk"
-    assert calls[1]["temperature"] == 0.0
-    assert calls[1]["timeout"] == HOSTED_TIMEOUT_SECONDS
-    assert calls[1]["response_format"] == {"type": "json_object"}
-    assert [m["role"] for m in calls[1]["messages"]] == ["system", "user"]
-
-
-@pytest.mark.parametrize(
-    ("model", "effort"), [("qwen/qwen3.8-27b", "none"), ("openai/gpt-oss-120b", "low")]
-)
-def test_complete_switches_reasoning_off_where_the_model_allows_it(monkeypatch, model, effort):
-    litellm = pytest.importorskip("litellm")
-
-    calls = []
-    real = litellm.completion
-    monkeypatch.setattr(
-        litellm, "completion", lambda **p: calls.append(p) or real(**p, mock_response="ok")
-    )
-    config = AppConfig(groq_api_key="gk", serper_api_key="sk")
-
-    complete(provider_spec("groq", config, model), config, "s", "u", max_tokens=50)
-
-    assert calls[0]["reasoning_effort"] == effort
-
-
-@pytest.mark.parametrize(
-    ("message", "expected"),
-    [
-        ("Failed to validate JSON. See 'failed_generation'", ""),
-        ("json_validate_failed", ""),
-        ("context length exceeded", None),
-    ],
-)
-def test_a_refused_request_is_an_empty_answer_or_a_typed_error(monkeypatch, message, expected):
-    litellm = pytest.importorskip("litellm")
-
-    def refuse(**params):
-        raise litellm.BadRequestError(message=message, model="m", llm_provider="groq")
-
-    monkeypatch.setattr(litellm, "completion", refuse)
-    config = AppConfig(groq_api_key="gk", serper_api_key="sk")
-    spec = provider_spec("groq", config)
-
-    if expected is None:
-        with pytest.raises(WorkflowError, match="context length"):
-            complete(spec, config, "s", "u", max_tokens=50, json_mode=True)
-    else:
-        assert complete(spec, config, "s", "u", max_tokens=50, json_mode=True) == expected
+    assert request_timeout(provider_spec(provider, config), config) == seconds

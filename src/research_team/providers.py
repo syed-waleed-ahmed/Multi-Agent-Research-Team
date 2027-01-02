@@ -1,26 +1,24 @@
-"""LLM provider abstraction, per-call retries, and cooperative cancellation.
+"""The model providers, retries of single requests, and cancellation.
 
 Providers
 ---------
-Every provider is reached through LiteLLM (``is_litellm=True``), so one code
-path handles Groq (the default), Google Gemini, OpenRouter, any
-OpenAI-compatible endpoint, and a self-hosted Ollama server. Credentials are
-passed explicitly to each client and are never written to ``os.environ``.
+Groq (the default), Google Gemini, OpenRouter, any OpenAI-compatible endpoint and a
+self-hosted Ollama server all speak the same chat API (:mod:`research_team.llm`). A
+:class:`ProviderSpec` says which one a request goes to. Credentials are passed explicitly
+and never written to ``os.environ``.
 
 Retries
 -------
-:class:`CallGuard` wraps each *individual* LLM request. A transient failure
-(rate limit, timeout, connection error, 5xx) retries only that request, with
-exponential backoff plus jitter, honouring a provider's ``Retry-After`` header
-when present. The expensive multi-agent pipeline is never restarted because one
-call failed. If retries are exhausted, or the provider asks for a longer wait than
-the run may spend (a used-up daily quota), the engine may switch to the next
-configured fallback provider for the *current stage only*.
+:class:`CallGuard` wraps each *single* request. A transient failure (rate limit, timeout,
+connection error, 5xx) repeats only that request, with exponential backoff and jitter, and
+honours the provider's ``Retry-After``. If the retries are used up, or the provider asks for
+a longer wait than the run may spend (a used-up daily quota), the next configured model
+takes over for the rest of the run.
 
 Cancellation
 ------------
-Before every LLM call the guard checks the run's :class:`RunControl`, so a
-cancelled or timed-out run stops at the next agent step.
+Before every request the guard checks the run's :class:`RunControl`, so a cancelled or
+timed-out run stops at the next request.
 """
 
 from __future__ import annotations
@@ -30,22 +28,16 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from .config import AppConfig
 from .exceptions import (
     ConfigError,
     ProviderUnavailableError,
     RateLimitExceededError,
-    ResearchTeamError,
-    WorkflowError,
 )
 from .logging_config import get_logger
 from .progress import EventType, ProgressCallback, ProgressEvent, RunControl, Stage, emit
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from crewai import LLM
 
 log = get_logger("providers")
 
@@ -59,12 +51,11 @@ _REASONING_MODEL_MARKERS = ("gpt-oss", "qwen3", "deepseek-r1", "o3", "o4")
 
 @dataclass(frozen=True)
 class ProviderSpec:
-    """Everything needed to build an LLM client for one provider."""
+    """One model of one provider, and how to reach it."""
 
     name: str
     label: str
     model: str
-    litellm_model: str
     api_key: str | None = None
     base_url: str | None = None
 
@@ -93,25 +84,17 @@ def provider_spec(name: str, config: AppConfig, model: str | None = None) -> Pro
         raise ConfigError(missing)
     label = _LABELS[name]
     chosen = model or config.model_for(name)
-    if name == "groq":
-        return ProviderSpec(name, label, chosen, f"groq/{chosen}", api_key=config.groq_api_key)
-    if name == "gemini":
-        return ProviderSpec(name, label, chosen, f"gemini/{chosen}", api_key=config.gemini_api_key)
-    if name == "openrouter":
-        return ProviderSpec(
-            name, label, chosen, f"openrouter/{chosen}", api_key=config.openrouter_api_key
-        )
-    if name == "openai_compatible":
-        return ProviderSpec(
-            name,
-            label,
-            chosen,
-            f"openai/{chosen}",
-            # Many local servers accept any key; LiteLLM requires a non-empty one.
-            api_key=config.openai_compatible_api_key or "not-needed",
-            base_url=config.openai_compatible_base_url,
-        )
-    return ProviderSpec(name, label, chosen, f"ollama/{chosen}", base_url=config.ollama_base_url)
+    keys = {
+        "groq": config.groq_api_key,
+        "gemini": config.gemini_api_key,
+        "openrouter": config.openrouter_api_key,
+        "openai_compatible": config.openai_compatible_api_key,
+    }
+    addresses = {
+        "openai_compatible": config.openai_compatible_base_url,
+        "ollama": config.ollama_base_url,
+    }
+    return ProviderSpec(name, label, chosen, keys.get(name) or None, addresses.get(name))
 
 
 def resolve_providers(config: AppConfig, model: str | None = None) -> list[ProviderSpec]:
@@ -139,46 +122,8 @@ def resolve_providers(config: AppConfig, model: str | None = None) -> list[Provi
 
 
 # --------------------------------------------------------------------------- #
-# Transient-error classification (defensive against LiteLLM version drift)
+# Retries
 # --------------------------------------------------------------------------- #
-def _litellm_errors(*names: str) -> tuple[type[BaseException], ...]:
-    """Those of LiteLLM's exception classes ``names`` that the installed version has."""
-    try:
-        import litellm.exceptions as le
-    except Exception:  # pragma: no cover - litellm always present at runtime
-        return ()
-    return tuple(
-        cls
-        for name in names
-        if isinstance(cls := getattr(le, name, None), type) and issubclass(cls, BaseException)
-    )
-
-
-def transient_error_types() -> tuple[type[BaseException], ...]:
-    """LiteLLM exception classes that are safe to retry."""
-    return _litellm_errors(
-        "RateLimitError",
-        "Timeout",
-        "APIConnectionError",
-        "ServiceUnavailableError",
-        "InternalServerError",
-    )
-
-
-def fatal_provider_error_types() -> tuple[type[BaseException], ...]:
-    """LiteLLM errors that retrying cannot fix (credentials, model, permissions)."""
-    return _litellm_errors("AuthenticationError", "NotFoundError", "PermissionDeniedError")
-
-
-def rate_limit_error_type() -> type[BaseException] | None:
-    try:
-        from litellm.exceptions import RateLimitError
-
-        return RateLimitError
-    except Exception:  # pragma: no cover
-        return None
-
-
 _TRY_AGAIN_IN = re.compile(
     r"try again in\s+(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?P<n>\d+(?:\.\d+)?)(?P<unit>ms|s)\b",
     re.IGNORECASE,
@@ -229,7 +174,7 @@ def _rate_limit_message(hint: float | None) -> str | None:
 class CallGuard:
     """Retries one LLM call with backoff + jitter and enforces cancellation.
 
-    The guard is pure Python and fully unit-testable without CrewAI.
+    It knows no provider: the client tells it which exceptions mean what.
     """
 
     def __init__(
@@ -242,9 +187,9 @@ class CallGuard:
         base_delay: float = _BASE_RETRY_DELAY,
         max_delay: float = _MAX_RETRY_DELAY,
         rng: Callable[[], float] = random.random,
-        transient: tuple[type[BaseException], ...] | None = None,
+        transient: tuple[type[BaseException], ...] = (),
         rate_limit: type[BaseException] | None = None,
-        fatal: tuple[type[BaseException], ...] | None = None,
+        fatal: tuple[type[BaseException], ...] = (),
         rate_limit_budget: float = 60.0,
     ) -> None:
         self.control = control or RunControl()
@@ -258,15 +203,13 @@ class CallGuard:
         self.base_delay = base_delay
         self.max_delay = max_delay
         self._rng = rng
-        self._transient = transient if transient is not None else transient_error_types()
-        self._rate_limit = rate_limit if transient is not None else rate_limit_error_type()
-        self._fatal = fatal if fatal is not None else fatal_provider_error_types()
+        self._transient = transient
+        self._rate_limit = rate_limit
+        self._fatal = fatal
         self._stage: Stage | None = None
         self.calls = 0
-        #: Terminal error that "tripped" the guard for the current stage. CrewAI's
-        #: executor may re-invoke the LLM after an error (e.g. falling back from
-        #: native tool calling to text parsing); once tripped, those extra calls
-        #: fail immediately instead of hitting an exhausted provider again.
+        #: The error that ended the last request for good. Further requests of the same stage
+        #: fail with it at once instead of asking an exhausted provider again.
         self._tripped: BaseException | None = None
 
     @property
@@ -373,149 +316,12 @@ class CallGuard:
                 self.control.wait(delay)
 
 
-# --------------------------------------------------------------------------- #
-# CrewAI LLM subclass
-# --------------------------------------------------------------------------- #
-@lru_cache(maxsize=1)
-def _guarded_llm_class() -> type[LLM]:
-    """Create (once) an ``LLM`` subclass whose ``call`` goes through a CallGuard.
-
-    Defined lazily so importing this module never imports CrewAI.
-    """
-    from crewai import LLM
-    from pydantic import PrivateAttr
-
-    class GuardedLLM(LLM):
-        _guard: CallGuard | None = PrivateAttr(default=None)
-
-        def call(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
-            parent_call = super().call
-            guard = self._guard
-            if guard is None:
-                return parent_call(messages, *args, **kwargs)
-            return guard.run(lambda: parent_call(messages, *args, **kwargs))
-
-    return GuardedLLM
-
-
 def request_timeout(spec: ProviderSpec, config: AppConfig) -> float | None:
     """Seconds before a single request counts as failed and is retried.
 
     The run's own time limit is only checked between requests, so without this a
-    stalled connection would hold a job for as long as LiteLLM's default allows.
+    stalled connection would hold a job for good.
     """
     if config.request_timeout is not None:
         return float(config.request_timeout)
     return None if spec.name in _SELF_HOSTED else HOSTED_TIMEOUT_SECONDS
-
-
-def _connection_options(spec: ProviderSpec, config: AppConfig) -> dict[str, Any]:
-    """The credentials, address and time limit of a request, without those that are not set."""
-    options = {
-        "api_key": spec.api_key,
-        "base_url": spec.base_url,
-        "timeout": request_timeout(spec, config),
-    }
-    return {name: value for name, value in options.items() if value}
-
-
-def build_llm(
-    spec: ProviderSpec,
-    config: AppConfig,
-    *,
-    guard: CallGuard | None = None,
-    max_tokens: int | None = None,
-) -> LLM:
-    """Construct a CrewAI LLM for ``spec`` (always routed through LiteLLM)."""
-    from .compat import patch_litellm_cache_breakpoint
-
-    # Groq (via LiteLLM) rejects CrewAI's internal cache_breakpoint marker;
-    # install the compatibility shim before any request is made.
-    patch_litellm_cache_breakpoint()
-
-    kwargs: dict[str, Any] = {
-        "model": spec.litellm_model,
-        "is_litellm": True,
-        "temperature": config.temperature,
-        "max_tokens": max_tokens or config.max_tokens,
-        **_connection_options(spec, config),
-    }
-    if is_reasoning_model(spec.model):
-        kwargs["reasoning_effort"] = config.reasoning_effort
-
-    llm = _guarded_llm_class()(**kwargs)
-    llm._guard = guard
-    return llm
-
-
-_THINKING = re.compile(r"<think>.*?</think>", re.DOTALL)
-
-
-def complete(
-    spec: ProviderSpec,
-    config: AppConfig,
-    system: str,
-    user: str,
-    *,
-    max_tokens: int,
-    guard: CallGuard | None = None,
-    json_mode: bool = False,
-) -> str:
-    """One plain model request outside CrewAI, with the same retries as an agent's.
-
-    Used to check a finished report. Temperature is 0, so that repeating a check
-    gives the same answer as far as the provider allows. An answer that the provider
-    threw away because it was not valid JSON comes back as an empty string.
-    """
-    import litellm
-
-    # LiteLLM prints a help text to stdout for models it has no price for; stdout is the
-    # CLI's report.
-    litellm.suppress_debug_info = True
-    guard = guard or CallGuard(
-        max_retries=config.max_retries,
-        provider=spec.label,
-        rate_limit_budget=float(config.rate_limit_max_wait),
-    )
-    kwargs: dict[str, Any] = {
-        "model": spec.litellm_model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "temperature": 0.0,
-        "max_tokens": max_tokens,
-        "drop_params": True,
-        **_connection_options(spec, config),
-    }
-    if json_mode:
-        kwargs["response_format"] = {"type": "json_object"}
-    if is_reasoning_model(spec.model):
-        # Qwen can answer without reasoning, and on Groq's free tier it has to: its limit
-        # of 1,000 output tokens a minute (seen 2026-12-23) is gone after a few thoughts.
-        effort = "none" if "qwen3" in spec.model.lower() else config.reasoning_effort
-        kwargs["reasoning_effort"] = effort
-    try:
-        response = guard.run(lambda: litellm.completion(**kwargs))
-    except ResearchTeamError:
-        raise
-    except Exception as exc:
-        if json_mode and re.search(r"validate[ _]json|json_validate_failed", str(exc), re.I):
-            log.warning("%s did not answer in valid JSON", spec.model)
-            return ""
-        raise WorkflowError(f"{spec.label} refused the request: {exc}") from exc
-    return _THINKING.sub("", response.choices[0].message.content or "").strip()
-
-
-def token_usage(llm: Any) -> dict[str, int]:
-    """Best-effort token-usage snapshot from a CrewAI LLM."""
-    getter = getattr(llm, "get_token_usage_summary", None)
-    if not callable(getter):
-        return {}
-    try:
-        summary = getter()
-        data = summary.model_dump() if hasattr(summary, "model_dump") else dict(summary)
-    except Exception:  # pragma: no cover - defensive
-        return {}
-    return {k: int(v) for k, v in data.items() if isinstance(v, (int, float))}
-
-
-def usage_delta(after: dict[str, int], before: dict[str, int]) -> dict[str, int]:
-    return {k: after.get(k, 0) - before.get(k, 0) for k in after}

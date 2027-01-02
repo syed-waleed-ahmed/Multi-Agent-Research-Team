@@ -1,6 +1,6 @@
 """Command-line interface.
 
-The CLI is a thin adapter over :func:`research_team.crew.run_research_workflow`.
+The CLI is a thin adapter over :func:`research_team.workflow.run_research_workflow`.
 It parses arguments, configures logging, resolves configuration (with optional
 per-invocation overrides), renders the report, and maps typed exceptions to
 conventional process exit codes.
@@ -37,8 +37,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from rich.console import Console
 
     from .config import AppConfig
-    from .crew import ResearchResult
     from .progress import ProgressEvent
+    from .workflow import ResearchResult
 
 log = get_logger("cli")
 
@@ -53,14 +53,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="multi-agent-research-team",
         description=(
-            "Coordinate a team of AI agents (research, coding, manager) to "
-            "research a topic and produce a cited Markdown report."
+            "Research a topic on the web with a team of AI agents and get a Markdown report "
+            "whose statements were checked against the pages they cite."
         ),
     )
     parser.add_argument(
         "--topic",
         required=True,
-        help="Research topic or user goal, e.g. 'Using CrewAI for multi-agent research'.",
+        help="Research topic or user goal, e.g. 'SQLite WAL mode: limits and when to use it'.",
     )
     parser.add_argument(
         "-o",
@@ -73,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--depth",
         choices=["quick", "standard", "deep"],
         default="standard",
-        help="How much web searching to do (default: standard).",
+        help="How many questions to research and pages to read (default: standard).",
     )
     research.add_argument(
         "--style",
@@ -87,8 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--check-claims",
         action="store_true",
         help=(
-            "Afterwards read the cited pages and check whether they support the report's cited "
-            "claims (opens those pages from this computer and makes a few more model requests)."
+            "Afterwards open the cited pages again and let a second model check the finished "
+            "report against them. The run itself checks every statement once already."
         ),
     )
     research.add_argument(
@@ -104,8 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tuning.add_argument("--model", help="Model id for the provider, e.g. 'openai/gpt-oss-20b'.")
     tuning.add_argument("--temperature", type=float, help="Sampling temperature (0.0-2.0).")
-    tuning.add_argument("--max-tokens", type=int, help="Maximum tokens per response.")
-    tuning.add_argument("--max-rpm", type=int, help="Cap requests-per-minute across the crew.")
+    tuning.add_argument("--max-tokens", type=int, help="Output budget for the report.")
     tuning.add_argument(
         "--max-retries", type=int, help="Retries for a single failed model request."
     )
@@ -113,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--timeout",
         type=int,
         dest="request_timeout",
-        help="Per-agent execution timeout in seconds.",
+        help="Seconds one model request may take.",
     )
     tuning.add_argument(
         "--workflow-timeout",
@@ -126,7 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-v",
         "--verbose",
         action="store_true",
-        help="Enable verbose agent/crew tracing and DEBUG logs.",
+        help="Write DEBUG logs.",
     )
     output.add_argument(
         "-q",
@@ -171,7 +170,7 @@ def run(argv: list[str] | None = None) -> int:
     # missing optional dependency degrades gracefully.
     try:
         from .config import AppConfig, load_environment
-        from .crew import ResearchOptions, run_research_workflow
+        from .workflow import ResearchOptions, run_research_workflow
     except ModuleNotFoundError as exc:
         raise DependencyError(
             f"Missing dependency: {exc.name}. Install project requirements "
@@ -186,12 +185,10 @@ def run(argv: list[str] | None = None) -> int:
         config = AppConfig.from_env(load_dotenv_file=False).with_overrides(
             llm_provider=args.provider,
             temperature=args.temperature,
-            max_tokens=args.max_tokens,
-            max_rpm=args.max_rpm,
+            synthesis_max_tokens=args.max_tokens,
             max_retries=args.max_retries,
             request_timeout=args.request_timeout,
             workflow_timeout=args.workflow_timeout,
-            verbose=args.verbose or None,
         )
         options = ResearchOptions(
             depth=args.depth,
@@ -239,8 +236,9 @@ def run(argv: list[str] | None = None) -> int:
 def _check_claims(result: ResearchResult, config: AppConfig, model: str | None) -> str:
     """The claim-check section, or "" if the check failed."""
     from .claims import MAX_ANSWER_TOKENS, build_claim_section, check_claims
+    from .llm import complete
     from .pages import PageReader
-    from .providers import complete, provider_spec
+    from .providers import provider_spec
 
     spec = provider_spec(config.llm_provider, config, model)
     log.info("Checking the cited claims against their pages with %s", spec.model)
@@ -356,7 +354,7 @@ def _render_report(result: ResearchResult, *, quiet: bool) -> None:
     if result.total_tokens is not None:
         meta.append(f"{result.total_tokens} tokens")
     meta.append(f"{result.duration_seconds:.1f}s")
-    meta.append(f"{len(result.sources)} sources retrieved")
+    meta.append(f"{len(result.sources)} pages read")
     _get_console(stderr=True).print(f"\n[dim]{' | '.join(meta)}[/dim]")  # type: ignore[union-attr]
 
 

@@ -153,7 +153,7 @@
 }
 
 /* -------------------------------------------------------------------------- */
-/* The routing slip: the three agents in hand-off order. The spine between    */
+/* The routing slip: the agents in hand-off order. The spine between          */
 /* two sign-off marks fills once the upper agent has handed its work on.      */
 /* -------------------------------------------------------------------------- */
 @layer components {
@@ -378,6 +378,8 @@
   .markdown th,
   .markdown td {
     padding: 0.55em 0.8em;
+    /* A narrow column keeps its words whole; the table scrolls sideways instead. */
+    overflow-wrap: break-word;
     border-bottom: 1px solid var(--line);
     text-align: left;
     vertical-align: top;

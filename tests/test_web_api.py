@@ -19,7 +19,14 @@ from research_team.exceptions import (
 from research_team.web import repository as repo
 from research_team.web.app import create_app
 from research_team.web.health import CheckResult, ProviderHealth
-from tests.web_helpers import FakeRunner, make_app, make_settings, wait_for_status
+from tests.web_helpers import (
+    EVIDENCE,
+    FakeRunner,
+    make_app,
+    make_settings,
+    stage_of,
+    wait_for_status,
+)
 
 TOPIC = {"topic": "Vector databases for retrieval augmented generation", "depth": "quick"}
 
@@ -93,10 +100,25 @@ def test_meta_exposes_models_and_limits(client):
         "openai/gpt-oss-20b",
     ]
     assert body["depths"] == ["quick", "standard", "deep"]
+    assert body["depth_limits"][1] == {"id": "standard", "questions": 4, "pages": 10}
     assert body["limits"]["max_topic_chars"] == 300
     assert body["persistence"] == "ephemeral"
     assert body["search_providers"] == ["serper"]
     assert body["api_docs"] is True
+
+
+def test_meta_describes_the_team_in_the_order_of_a_run(client):
+    agents = client.get("/api/v1/meta").json()["agents"]
+
+    assert [agent["stage"] for agent in agents] == [
+        "planning",
+        "research",
+        "coding",
+        "writing",
+        "checking",
+    ]
+    assert [agent["name"] for agent in agents if agent["optional"]] == ["Coder"]
+    assert all(agent["task"].endswith(".") for agent in agents)
 
 
 def test_meta_reports_disabled_api_docs():
@@ -117,9 +139,15 @@ def test_full_job_lifecycle(client, runner):
     assert created.headers["location"] == f"/api/v1/research/{job['id']}"
 
     final = wait_for_status(client, job["id"], {"succeeded"})
-    assert [s["status"] for s in final["stages"]] == ["completed"] * 3
-    assert final["stages"][0]["searches"] == 1
-    assert final["stages"][0]["llm_calls"] == 1
+    assert {s["stage"]: s["status"] for s in final["stages"]} == {
+        "planning": "completed",
+        "research": "completed",
+        "coding": "skipped",
+        "writing": "completed",
+        "checking": "completed",
+    }
+    research = stage_of(final, "research")
+    assert (research["searches"], research["pages"], research["llm_calls"]) == (1, 1, 1)
     assert final["result_available"] is True
     assert final["started_at"] and final["finished_at"]
 
@@ -127,6 +155,7 @@ def test_full_job_lifecycle(client, runner):
     assert detail["result"]["report_markdown"].startswith("# Report")
     assert detail["result"]["sources"][0]["url"] == "https://docs.example.org/guide"
     assert detail["result"]["token_usage"] == {"total_tokens": 99}
+    assert detail["result"]["evidence"] == EVIDENCE
 
     result = client.get(f"/api/v1/research/{job['id']}/result")
     assert result.status_code == 200
@@ -266,8 +295,8 @@ def test_cancel_running_job_requires_owner_token():
         assert accepted.status_code == 202
         final = wait_for_status(client, job["id"], {"cancelled"})
         assert final["error"]["code"] == "cancelled"
-        assert final["stages"][0]["status"] == "cancelled"
-        assert final["stages"][1]["status"] == "pending"
+        assert stage_of(final, "research")["status"] == "cancelled"
+        assert stage_of(final, "writing")["status"] == "pending"
 
         again = client.post(
             f"/api/v1/research/{job['id']}/cancel", headers={"X-Owner-Token": job["owner_token"]}
@@ -362,7 +391,7 @@ def test_failures_are_reported_without_leaking_internals(error, code):
         assert final["error"]["code"] == code
         assert "secret details" not in final["error"]["message"]
         assert "stack details" not in final["error"]["message"]
-        assert final["stages"][0]["status"] == "failed"
+        assert stage_of(final, "research")["status"] == "failed"
 
 
 # --------------------------------------------------------------------------- #
@@ -471,6 +500,15 @@ def test_identical_request_is_served_from_cache():
         assert again.json()["cached"] is True
         assert again.json()["id"] == first["id"]
         assert len(runner.calls) == 1
+
+
+def test_a_report_of_another_version_is_not_served_from_cache(monkeypatch):
+    runner = FakeRunner()
+    with TestClient(make_app(runner, result_cache_ttl_hours=24)) as client:
+        wait_for_status(client, _create(client).json()["id"], {"succeeded"})
+        monkeypatch.setattr("research_team.web.routes.__version__", "99.0.0")
+
+        assert _create(client).status_code == 202
 
 
 def test_per_ip_hourly_quota():

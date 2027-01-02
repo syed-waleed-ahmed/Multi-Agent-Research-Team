@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectAllAgents, trackConsoleErrors } from "./helpers";
+import { expectTeamFinished, trackConsoleErrors } from "./helpers";
 
 test("main pages load without console errors (light and dark)", async ({ page, request }) => {
   // A finished job to visit, created through the public API.
@@ -24,7 +24,7 @@ test("main pages load without console errors (light and dark)", async ({ page, r
     await expect(page.getByRole("heading", { name: "Architecture" })).toBeVisible();
 
     await page.goto(`/research/${job.id}`);
-    await expectAllAgents(page, "completed");
+    await expectTeamFinished(page);
     await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
 
     await page.goto("/not-a-page");

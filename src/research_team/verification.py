@@ -117,7 +117,7 @@ def verify_draft(
     for case in failed:
         if case.outcome is Outcome.REMOVED:
             case.statement.remove()
-            log.info("Removed from the report: %s (%s)", case.text, case.problem)
+            log.info("A statement was removed (%s)", case.problem)
     for case in cases:
         if case.outcome is Outcome.UNCHECKED:
             case.statement.note = NOT_CHECKED

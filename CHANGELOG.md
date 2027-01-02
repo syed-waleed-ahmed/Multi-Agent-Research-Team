@@ -7,24 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The research engine is new. Agents used to write from search excerpts; now they read the pages, and every statement is
+checked before the report is delivered.
+
 ### Added
 
+- Five agents in a fixed order: a Planner, a Researcher, a Coder that works only when the plan asks for it, a Writer
+  and a Fact-checker. The Writer sees findings with quotes, never a whole page.
+- The Fact-checker compares every statement with the sentences it cites. What does not hold is corrected once or
+  removed, and what could not be checked is marked in the report.
+- Citations open the page at the quoted words, in browsers that support text fragments.
+- A report ends with the questions that the pages did not answer, taken from the Researcher's notes.
+- Evidence tab in the web app and `evidence` in the API: each statement with its outcome, its quotes, what was changed
+  and why, the planned questions, and what the pages did not answer.
+- `GET /api/v1/meta` describes the agents (`agents`) and what each depth may use (`depth_limits`).
+- New event types `stage_skipped`, `page_read` and `quota_wait`, the stage status `skipped`, and the counter `pages`.
+- The engine reads the provider's quota headers and waits before a request that would not fit.
 - Development topics for the evaluation (`evals/dev_topics.json`, `--set dev`). Prompts are tuned on them, so that the
   12 test topics stay unseen until the final measurement.
+- `python -m evals report --against <run>` compares a run with earlier ones.
 
 ### Changed
 
+- **The server opens web pages.** It reads pages that the search returned, through a reader that accepts public
+  addresses only; [SECURITY.md](SECURITY.md) has the details. Versions 1 and 2 never did.
+- The stages of a run are `planning`, `research`, `coding`, `writing` and `checking`. Runs made with version 2 keep
+  their stages and still open.
+- The depths mean questions and pages: 2 and 4 for `quick`, 4 and up to 10 for `standard`, 6 and up to 16 for `deep`.
+- On Groq a run uses two models: the configured one selects evidence and writes, `openai/gpt-oss-20b` plans and checks.
+- `--max-tokens` and `SYNTHESIS_MAX_TOKENS` limit the report alone, by default to 5,000 tokens. `--timeout` is the limit
+  for one model request.
+- `run_research_workflow`, `ResearchOptions` and `ResearchResult` are in `research_team.workflow`; importing them from
+  `research_team` works as before.
+- A failed run says whether the search found nothing, no page could be read, or the pages did not answer.
 - Links to sources no longer carry tracking parameters such as `utm_source` and `srsltid`, and two addresses that
   differ only in them count as one page.
+
+### Removed
+
+- CrewAI and LiteLLM. The engine has its own client for OpenAI-compatible APIs. The installed app is much smaller and
+  needs 74 MB of memory after its start instead of 346 MB.
+- `--max-rpm`, `GROQ_MAX_TOKENS`, `MAX_RPM` and the factories `build_llm` and `build_search_tool`, which belonged to
+  CrewAI. The variables are ignored.
+- `constraints/security.txt`: the packages it held back are no longer installed.
 
 ### Fixed
 
 - A search that fails because of a lost connection or an error of the provider is sent once more.
-- The title of a page can no longer put a link of its own into a report.
+- Links, images and HTML that a model writes, or that stand in the title of a page, can no longer be clicked in a
+  report. Only the links that code builds from the sources work.
 - `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
   frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
 - `--check-claims` no longer sends the request for one site over the connection of another site at the same address,
   and gives up on a page that takes longer than 30 seconds.
+- The message of a rejected request no longer adds that the problem is usually temporary.
+- The activity list no longer counts waits for a rate limit as "retry 4 of 3".
 
 ## [2.3.0] - 2027-01-01
 

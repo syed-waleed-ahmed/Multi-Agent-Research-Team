@@ -1,6 +1,6 @@
 import { formatRetryAfter } from "./format";
 import type { ApiError } from "./api";
-import type { Depth, JobStatus, ReportStyle, StageName, StageStatus } from "./types";
+import type { Depth, DepthOut, JobStatus, ReportStyle, StageStatus, StatementOutcome } from "./types";
 
 /**
  * The entry for a value of the API, or undefined for one this page does not know:
@@ -11,59 +11,38 @@ export function lookup<T>(entries: Readonly<Record<string, T>>, value: string): 
 }
 
 /** "fact_check" as "Fact check": the name of a value without a label of its own. */
-function readable(value: string): string {
+export function readable(value: string): string {
   const words = value.replaceAll("_", " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export const DEPTH_INFO: Record<Depth, { label: string; description: string }> = {
-  quick: {
-    label: "Quick",
-    description: "Up to 2 web searches. Fastest, good for a first overview.",
-  },
-  standard: {
-    label: "Standard",
-    description: "Up to 4 web searches. A balance of coverage and speed.",
-  },
-  deep: {
-    label: "Deep",
-    description: "Up to 6 web searches. Broader coverage, takes longer.",
-  },
+  quick: { label: "Quick", description: "The fastest, good for a first overview." },
+  standard: { label: "Standard", description: "Follows up on what the first pages leave open." },
+  deep: { label: "Deep", description: "The broadest, and the slowest." },
 };
+
+/** What a depth means, with the server's own limits once they are known. */
+export function depthDescription(depth: Depth, limits: readonly DepthOut[] | undefined): string {
+  const { description } = DEPTH_INFO[depth];
+  const limit = limits?.find((item) => item.id === depth);
+  return limit ? `Up to ${limit.questions} questions and ${limit.pages} pages. ${description}` : description;
+}
 
 export const REPORT_STYLE_INFO: Record<ReportStyle, { label: string; description: string }> = {
   technical_report: {
     label: "Technical report",
-    description: "Findings, recommended approach, implementation notes with code, risks and references.",
+    description: "Summary, findings by subject, recommendations, and what stays open.",
   },
   executive_brief: {
     label: "Executive brief",
-    description: "Around 600 words: summary, key findings, recommendations and risks. Code only if essential.",
+    description: "A short summary, the key findings as bullets, and recommendations.",
   },
   tutorial: {
     label: "Tutorial",
-    description: "Prerequisites, a numbered step-by-step guide with code, common pitfalls and next steps.",
+    description: "What has to be in place, numbered steps, and common mistakes.",
   },
 };
-
-export const STAGE_INFO: Record<StageName, { agent: string; role: string }> = {
-  research: {
-    agent: "Research Agent",
-    role: "Searches the web and writes sourced notes",
-  },
-  coding: {
-    agent: "Coding Agent",
-    role: "Turns the findings into practical code examples",
-  },
-  synthesis: {
-    agent: "Manager Agent",
-    role: "Reviews everything and writes the final report",
-  },
-};
-
-export function stageInfo(stage: string): { agent: string; role: string } {
-  return lookup(STAGE_INFO, stage) ?? { agent: readable(stage), role: "" };
-}
 
 export const depthLabel = (depth: string) => lookup(DEPTH_INFO, depth)?.label ?? readable(depth);
 export const reportStyleLabel = (style: string) => lookup(REPORT_STYLE_INFO, style)?.label ?? readable(style);
@@ -82,8 +61,30 @@ const STAGE_STATUS_LABEL: Record<StageStatus, string> = {
   completed: "Completed",
   failed: "Failed",
   cancelled: "Cancelled",
+  skipped: "Not needed",
 };
 
+const SOURCE_KIND_LABEL: Record<string, string> = {
+  paper: "Research paper",
+  government: "Public authority",
+  documentation: "Documentation",
+  code: "Source code",
+  reference: "Reference work",
+  news: "News",
+  blog: "Blog",
+  forum: "Forum",
+  web: "Website",
+};
+
+const OUTCOME_LABEL: Record<StatementOutcome, string> = {
+  supported: "Confirmed",
+  corrected: "Corrected, then confirmed",
+  unchecked: "Not checked",
+  removed: "Removed",
+};
+
+export const sourceKindLabel = (kind: string) => lookup(SOURCE_KIND_LABEL, kind) ?? readable(kind);
+export const outcomeLabel = (outcome: string) => lookup(OUTCOME_LABEL, outcome) ?? readable(outcome);
 export const jobStatusLabel = (status: string) => lookup(JOB_STATUS_LABEL, status) ?? readable(status);
 export const stageStatusLabel = (status: string) => lookup(STAGE_STATUS_LABEL, status) ?? readable(status);
 
@@ -135,7 +136,7 @@ const JOB_ERROR_INFO: Record<string, { title: string; hint: string | null }> = {
   },
   provider_unavailable: {
     title: "AI provider unavailable",
-    hint: "The language-model provider rejected or could not serve the request. This is usually temporary.",
+    hint: null,
   },
   no_sources: {
     title: "No sources to work with",

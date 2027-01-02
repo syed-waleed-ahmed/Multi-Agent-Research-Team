@@ -75,7 +75,7 @@ class UnusableAnswerError(WorkflowError):
 
 
 class NoSourcesError(WorkflowError):
-    """Raised when the research stage ends without a single web source.
+    """Raised when the research ends without anything from the web to write about.
 
     A report written anyway would be the model's memory presented as research.
     """

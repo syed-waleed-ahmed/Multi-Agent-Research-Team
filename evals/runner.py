@@ -17,11 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from research_team.claims import check_claims
-from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError, ResearchTeamError
 from research_team.pages import Page
 from research_team.progress import EventType, ProgressCallback, ProgressEvent
 from research_team.report import check_python_blocks
+from research_team.workflow import ResearchResult
 
 from .scoring import Ask, score_rounds
 from .topics import Topic
@@ -87,7 +87,7 @@ def generate(
         waits: list[float] = []
 
         def observe(event: ProgressEvent, waited: list[float] = waits) -> None:
-            if event.type is EventType.RETRY:
+            if event.type in (EventType.RETRY, EventType.QUOTA_WAIT):
                 waited.append(float(event.data.get("delay_seconds", 0)))
 
         log(f"writing {path.stem}")

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { agentCard, expectAllAgents, jobStatus, startFromWorkspace, uniqueTopic } from "./helpers";
+import { agentCard, expectTeamFinished, jobStatus, startFromWorkspace, uniqueTopic } from "./helpers";
 
 test("a second run waits in the queue with its real position and can be cancelled before it starts", async ({
   page,
@@ -21,7 +21,7 @@ test("a second run waits in the queue with its real position and can be cancelle
     await page.getByRole("button", { name: "Cancel run" }).click();
     await expect(jobStatus(page)).toHaveText("Cancelled");
     await expect(page.getByRole("list", { name: "Run events" })).toContainText("Cancelled before it started");
-    await expect(agentCard(page, "Research Agent")).toContainText("Not run");
+    await expect(agentCard(page, "Planner")).toContainText("Not run");
   } finally {
     await request.post(`/api/v1/research/${blocker.id}/cancel`, { headers: { "X-Owner-Token": blocker.owner_token } });
   }
@@ -59,8 +59,8 @@ test("progress still arrives by polling when the event stream is refused", async
   );
   await startFromWorkspace(page, uniqueTopic("Polling fallback check [slow]"));
   await expect(page.getByText("Live stream unavailable, checking every few seconds")).toBeVisible();
-  await expect(agentCard(page, "Research Agent")).toHaveAttribute("data-status", /running|completed/);
-  await expectAllAgents(page, "completed");
+  await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", /running|completed/);
+  await expectTeamFinished(page);
   await expect(jobStatus(page)).toHaveText("Completed");
   await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
 });
@@ -72,7 +72,7 @@ test("the print layout contains only the report and its sources", async ({ page 
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("banner")).toBeHidden();
   await expect(page.getByRole("contentinfo")).toBeHidden();
-  await expect(agentCard(page, "Research Agent")).toBeHidden();
+  await expect(agentCard(page, "Planner")).toBeHidden();
   await expect(page.getByRole("heading", { name: "Activity" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy report" })).toBeHidden();
   await expect(page.getByRole("complementary", { name: "Quota and history" })).toBeHidden();
@@ -80,7 +80,7 @@ test("the print layout contains only the report and its sources", async ({ page 
   await expect(page.locator("#result-panel-report")).toBeVisible();
   await expect(page.locator("#result-panel-sources")).toBeVisible();
   await expect(page.locator("#result-panel-sources")).toContainText("Official documentation");
-  await expect(page.locator("#result-panel-notes")).toBeHidden();
+  await expect(page.locator("#result-panel-evidence")).toBeHidden();
   await expect(page.locator("#result-panel-methodology")).toBeHidden();
 });
 

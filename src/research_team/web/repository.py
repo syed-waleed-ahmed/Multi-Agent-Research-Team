@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from ..progress import STAGES
+from ..progress import AGENTS
 from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import JobStatus, StageStatus
 
@@ -40,16 +40,17 @@ def as_utc(value: datetime | None) -> datetime | None:
 def new_stages() -> list[dict[str, Any]]:
     return [
         {
-            "stage": stage.value,
-            "agent": stage.agent_name,
+            "stage": agent.stage.value,
+            "agent": agent.name,
             "status": StageStatus.PENDING.value,
             "started_at": None,
             "finished_at": None,
             "attempts": 0,
             "searches": 0,
+            "pages": 0,
             "llm_calls": 0,
         }
-        for stage in STAGES
+        for agent in AGENTS
     ]
 
 
@@ -151,7 +152,13 @@ def mark_running(session: Session, job_id: str) -> bool:
     result = session.execute(
         update(ResearchJob)
         .where(ResearchJob.id == job_id, ResearchJob.status == JobStatus.QUEUED.value)
-        .values(status=JobStatus.RUNNING.value, started_at=utcnow(), heartbeat_at=utcnow())
+        .values(
+            status=JobStatus.RUNNING.value,
+            # A job that waited through an update may still list the agents of the old version.
+            stages=new_stages(),
+            started_at=utcnow(),
+            heartbeat_at=utcnow(),
+        )
     )
     return bool(getattr(result, "rowcount", 0))
 

@@ -4,8 +4,7 @@ Tests run *without* network access or real API keys:
 
 * pure-Python units (config, retries, search parsing, report checks, rate
   limits, repository) need nothing external;
-* CrewAI-gated tests build real CrewAI objects and drive the real agent loop
-  with ``litellm.completion`` patched to scripted responses (``fake_llm``);
+* pipeline tests run the real steps with scripted models, searches and pages;
 * web tests run the real FastAPI app on an in-memory SQLite database with an
   injected fake runner.
 """
@@ -22,11 +21,9 @@ ENV_VARS = (
     "TAVILY_API_KEY",
     "GROQ_MODEL",
     "GROQ_TEMPERATURE",
-    "GROQ_MAX_TOKENS",
     "SYNTHESIS_MAX_TOKENS",
     "GROQ_MAX_RETRIES",
     "RATE_LIMIT_MAX_WAIT_SECONDS",
-    "MAX_RPM",
     "REQUEST_TIMEOUT",
     "WORKFLOW_TIMEOUT",
     "LOG_LEVEL",

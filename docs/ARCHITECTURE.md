@@ -20,6 +20,7 @@ flowchart LR
     runner --> engine[Research engine]
     engine -->|chat completions| llm[(Groq · Gemini · OpenRouter · Ollama)]
     engine -->|web search| search[(Serper · Tavily)]
+    engine -->|guarded reader| pages[(Public web pages)]
     runner --> db[(SQLite or Postgres)]
 ```
 
@@ -41,30 +42,34 @@ flowchart TD
         end
     end
     subgraph Engine
-        crew[crew.py<br/><i>staged pipeline</i>]
-        agents[agents.py]
-        tasks[tasks.py<br/><i>hardened prompts</i>]
-        providers[providers.py<br/><i>LLM registry · CallGuard</i>]
-        search[search.py<br/><i>Serper/Tavily · sources</i>]
-        report[report.py<br/><i>citation & code checks</i>]
-        citations[citations.py<br/><i>numbers to links</i>]
-        claims[claims.py · pages.py<br/><i>claim check, CLI only</i>]
+        workflow[workflow.py<br/><i>entry point · result</i>]
+        pipeline[pipeline.py<br/><i>order of steps · limits · fallback</i>]
+        roles[roles.py<br/><i>prompts · answer formats</i>]
+        retrieval[retrieval.py<br/><i>search · rank · read · passages</i>]
+        verification[verification.py<br/><i>check · correct · remove</i>]
+        evidence[evidence.py · draft.py<br/><i>findings · statements</i>]
+        assembly[assembly.py · report.py<br/><i>links · methodology</i>]
+        llm[llm.py · providers.py<br/><i>chat client · quota · retries</i>]
+        sources[search.py · pages.py<br/><i>Serper/Tavily · page reader</i>]
+        claims[claims.py<br/><i>second look, CLI only</i>]
     end
     subgraph Platform
         config[config.py]
         progress[progress.py<br/><i>events · RunControl</i>]
         exceptions[exceptions.py]
-        compat[compat.py]
         logging[logging_config.py]
     end
-    cli --> crew
+    cli --> workflow
     cli --> claims
-    claims --> providers
-    app --> jobs --> crew
+    claims --> llm & sources
+    app --> jobs --> workflow
     jobs --> dbm
-    crew --> agents & tasks & providers & search & report & citations
-    providers --> config & compat & progress
-    crew --> progress
+    workflow --> pipeline & assembly
+    pipeline --> roles & retrieval & verification
+    roles --> llm & evidence
+    verification --> evidence & retrieval
+    retrieval --> sources
+    llm --> config & progress
 ```
 
 Dependency direction is strict: interfaces → engine → platform. The engine
@@ -72,15 +77,20 @@ never imports the web layer.
 
 | Module | Responsibility |
 | --- | --- |
-| `crew.py` | Runs research → coding → synthesis as separate stages; provider fallback per stage; assembles `ResearchResult`. |
-| `providers.py` | Provider registry (all via LiteLLM, explicit credentials); `CallGuard` retries one request with backoff + jitter, honours `Retry-After`, checks cancellation. |
-| `search.py` | Search providers with fallback; untrusted-data framing; search budget; `SourceCollector` of every retrieved result. |
-| `report.py` | Citation-marker normalisation, link-vs-source check, Python syntax check, size limit, methodology and sources sections. |
-| `citations.py` | Turns the source numbers that agents write (`[3]`) into links, asks once more for the sources of a report that cites none, and writes the reference list from the links and the search results. |
-| `claims.py` | Collects a report's cited statements, picks the closest passages of the cited pages, asks a model for a verdict and looks its quotes up on the page. Used by `--check-claims` and by the evaluation. |
-| `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit. Never used by the web server. |
-| `progress.py` | `ProgressEvent` types and `RunControl` (cancellation + deadline). |
-| `tasks.py` / `agents.py` | Prompts with delimited user data; agents without delegation, code execution, or task-level retries. |
+| `workflow.py` | `run_research_workflow()`: runs the pipeline and turns what it found into a `ResearchResult`. Called by the CLI, the web app and the evaluation. |
+| `pipeline.py` | The order of the steps, the limits of each depth, the two model tiers, and the switch to another model when one is not available. |
+| `roles.py` | One function per agent: its prompt, the JSON it must answer with, and the checks on that answer. |
+| `retrieval.py` | Parallel searches, merged rankings, source types, reading in parallel, copies of the same text, and the passages that fit a question (BM25). |
+| `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit, and returns its visible text. |
+| `evidence.py` | Numbered sentences for a model, and the findings made from the numbers it returns. The words of a quote always come from the page. |
+| `draft.py` | The report as a list of statements with the findings they cite; takes out statements without one. |
+| `verification.py` | Checks the statements in batches, offers other passages for the ones that fail, and checks the corrections. |
+| `assembly.py`, `report.py` | Links that open a page at the quoted words, the numbered references, the methodology and the evidence for the API. |
+| `llm.py` | One client for OpenAI-compatible chat APIs: strict JSON answers, usage, and a meter that reads quota headers and waits before a limit is hit. |
+| `providers.py` | The known providers and their models; `CallGuard` retries one request with backoff and jitter, honours `Retry-After` and checks cancellation. |
+| `search.py` | Serper and Tavily behind one interface, with fallback and cleaned addresses. |
+| `claims.py` | A second look at a finished report: reads the cited pages again and asks a model for a verdict with a quote. Used by `--check-claims` and by the evaluation. |
+| `progress.py` | The team (`AGENTS`), `ProgressEvent` types and `RunControl` (cancellation and deadline). |
 | `web/jobs.py` | Persist-then-execute job runner, bounded thread pool, restart recovery, cancellation, janitor. |
 | `web/routes.py` | REST + SSE endpoints, validation, quotas, caching, idempotency. |
 | `web/middleware.py` | Request IDs, security headers/CSP, body limit, per-IP rate limit (pure ASGI). |
@@ -94,7 +104,7 @@ sequenceDiagram
     participant D as Database
     participant W as Worker thread
     participant E as Engine
-    participant P as LLM / Search
+    participant P as Models, search, pages
 
     B->>A: POST /api/v1/research
     A->>D: validate, quotas, dedup/cache, insert job (queued)
@@ -103,22 +113,55 @@ sequenceDiagram
     A->>W: submit(id)
     W->>D: queued → running
     W->>E: run_research_workflow(...)
-    loop each stage: research, coding, synthesis
-        E->>D: stage_started (via observer)
-        E->>P: model requests / searches (CallGuard: retry only the failed call)
-        E->>D: search, llm_call, retry … events
-        E->>D: stage_completed
+    E->>P: Planner: questions and searches
+    loop each question
+        E->>P: search, then read the best pages
+        E->>P: Researcher: numbers of the sentences that answer it
     end
+    opt the plan asks for code
+        E->>P: Coder: example from the findings
+    end
+    E->>P: Writer: report from the findings
+    E->>P: Fact-checker: verdict for each statement
+    opt some do not hold
+        E->>P: correct once, check again, or remove
+    end
+    Note over E,D: every step, search, page, request and wait is stored as an event
     E-->>W: ResearchResult
     W->>D: save result, running → succeeded
     A-->>B: events streamed as they are stored, then "end"
-    B->>A: GET /research/{id} (report, sources, citation check)
+    B->>A: GET /research/{id} (report, evidence, sources)
 ```
 
-**Failure handling.** A transient error retries one request. If a provider stays
-rate-limited or unavailable, the current stage restarts on the next configured
-fallback provider; completed stages are never repeated. Cancellation and the
-time budget are checked before every model request and search.
+**Failure handling.** A transient error repeats one request. If a model stays rate-limited or
+unavailable, the same request goes to the next one; finished work is never repeated. An answer
+that cannot be used does not end a run either: without a plan the topic itself is searched, and
+statements without a verdict stay and are marked as not checked. A run without a readable page or
+without a finding ends with `no_sources`. Cancellation and the time budget are checked before
+every request.
+
+**Two model tiers.** `openai/gpt-oss-120b` selects the evidence, writes and corrects, and
+`openai/gpt-oss-20b` plans and checks. On Groq each has its own free quota, so a run draws on
+both. With another model or provider, one model does everything.
+
+## From a page to a citation
+
+```mermaid
+flowchart LR
+    page[Page] -->|visible text| sent[Numbered sentences]
+    sent -->|"[12] WAL does not work over…"| model[Researcher]
+    model -->|"sentences: [12]"| card[Finding with the copied sentence]
+    card -->|"[E4]"| writer[Writer]
+    writer -->|"statement [E4]"| check[Fact-checker]
+    check -->|holds| link["link to page#:~:text=…"]
+    check -->|does not| fix[correct once or remove]
+```
+
+A model only ever returns numbers: of sentences, of findings, of statements. Code looks them up,
+rejects unknown ones, copies the words and builds the link. A link, an image or HTML that a model
+writes anyway becomes plain text. So every quote in a report is on the page it names, and every link
+leads to a page that the search returned. What can still be wrong is the wording around it,
+and that is what the Fact-checker looks at.
 
 ## Key data structures
 
@@ -128,7 +171,7 @@ classDiagram
         id (128-bit random)
         status: queued|running|succeeded|failed|cancelled
         topic, instructions, depth, report_style, model
-        stages: per-stage status, timestamps, counters
+        stages: per-agent status, timestamps, counters
         cache_key, owner_token_hash, client_hash
         error_code, error_message, expires_at
     }
@@ -147,30 +190,28 @@ dataclasses built from environment variables.
 
 ## Cross-cutting concerns
 
-* **Resilience** — per-call retries, per-stage provider fallback, bounded
-  queues, timeouts, restart recovery, graceful shutdown (running jobs recorded
-  as `interrupted`). A run that retrieves no source ends with `no_sources`
-  instead of a report from the model's memory.
+* **Resilience** — retries and fallback for each request, bounded queues, timeouts,
+  restart recovery, graceful shutdown (running jobs recorded as `interrupted`).
 * **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
 * **Observability** — logs under the `research_team` logger
   namespace (stderr), request ids, readiness checks that probe the LLM provider
   cheaply (model list) and confirm the configured model is still served.
-* **Performance** — heavy imports are lazy; CrewAI runs in worker threads, never
-  on the event loop; the SSE endpoint is async and polls the database once per
+* **Performance** — searches and pages are fetched four at a time; runs happen in worker
+  threads, never on the event loop; the SSE endpoint is async and polls the database once per
   second; finished jobs expire.
-* **Privacy** — salted IP hashes only; telemetry disabled.
+* **Privacy** — salted IP hashes only; the app sends no telemetry.
 * **Report quality** — measured outside the app, in `evals/`; see
   [EVALUATION.md](EVALUATION.md).
 
 ## Extensibility
 
-* **Another LLM provider** — add it to `providers.provider_spec` (anything
-  LiteLLM supports).
+* **Another LLM provider** — add it to `providers.provider_spec` and its address to
+  `llm.py`. It needs an OpenAI-compatible chat API with JSON answers.
 * **Another search provider** — implement `SearchProvider.search()` in `search.py`,
   build it in `build_search_provider`, and add its key and name to `config.py`.
-* **Another agent/stage** — add a factory in `agents.py`/`tasks.py`, a `Stage`
-  member in `progress.py`, and a call in `ResearchPipeline.run`; the UI picks up
-  stages from the API.
+* **Another agent** — add it to `AGENTS` in `progress.py`, its request to `roles.py` and its
+  step to `ResearchRun.run`. The run page takes the team from the API; the public pages
+  describe it in `frontend/src/lib/team.ts`, and a browser test compares the two.
 * **Scale out** — move `JobManager._execute` into a separate worker process that
   polls `queued` jobs (the database already holds all state), then run several
   API instances behind a load balancer (move the in-memory API rate limiter to a
@@ -182,5 +223,5 @@ dataclasses built from environment variables.
   see [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md).
 * **Single instance.** The API rate limiter and concurrency caps are in-memory;
   job quotas are in the database.
-* **Sequential by design.** Stages run in order so each can build on the
-  previous one; parallel stages are a possible future mode.
+* **One request at a time.** Searches and pages are fetched in parallel, model requests are
+  not: the free quota of 8,000 tokens a minute is used up by one request after the other.

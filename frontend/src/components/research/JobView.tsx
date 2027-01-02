@@ -187,7 +187,7 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
       />
 
       <RegionBoundary name="agents">
-        <AgentPipeline job={job} />
+        <AgentPipeline job={job} agents={meta?.agents ?? []} events={events} />
       </RegionBoundary>
 
       {job.status === "succeeded" &&
@@ -202,7 +202,7 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
         ))}
 
       <RegionBoundary name="activity log">
-        <ActivityTimeline events={events} connection={connection} active={active} />
+        <ActivityTimeline events={events} stages={job.stages} connection={connection} active={active} />
       </RegionBoundary>
     </div>
   );

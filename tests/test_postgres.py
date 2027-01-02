@@ -55,7 +55,7 @@ def test_migrations_and_repository_on_postgres():
         repo.update_stage(session, job_id, "research", status="running", **{"+searches": 2})
     with db.session() as session:
         job = repo.get_job(session, job_id)
-        assert job.stages[0]["searches"] == 2
+        assert next(s for s in job.stages if s["stage"] == "research")["searches"] == 2
         assert job.created_at.tzinfo is not None
         repo.finish_job(session, job_id, repo.JobStatus.FAILED, error_code="timeout")
     with db.session() as session:

@@ -102,9 +102,12 @@ def test_a_run_reports_its_start_and_its_end():
         None,
         Stage.PLANNING,
         Stage.RESEARCH,
+        Stage.CODING,
         Stage.WRITING,
         Stage.CHECKING,
     }
+    (skipped,) = [event for event in events if event.stage is Stage.CODING]
+    assert skipped.type is EventType.STAGE_SKIPPED
 
 
 def test_the_topic_and_the_options_are_validated(base_config):

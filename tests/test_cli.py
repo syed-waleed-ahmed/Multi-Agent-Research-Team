@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from research_team import cli
-from research_team.crew import ResearchResult
 from research_team.exceptions import RateLimitExceededError, WorkflowError
 from research_team.logging_config import configure_logging, get_logger
 from research_team.pages import Page, PageReader
+from research_team.workflow import ResearchResult
 
 
 def _fake_result(report="# Report") -> ResearchResult:
@@ -29,7 +29,7 @@ def valid_env(monkeypatch, clean_env):
 
 
 def _patch_workflow(monkeypatch, fn):
-    monkeypatch.setattr("research_team.crew.run_research_workflow", fn)
+    monkeypatch.setattr("research_team.workflow.run_research_workflow", fn)
 
 
 def test_version_exits_zero():
@@ -158,7 +158,7 @@ def test_cli_overrides_reach_config_and_options(monkeypatch, valid_env):
 
     cfg, opts = captured["config"], captured["options"]
     assert cfg.temperature == 0.9
-    assert cfg.max_tokens == 1536
+    assert cfg.synthesis_max_tokens == 1536
     assert cfg.workflow_timeout == 120
     assert opts.model == "openai/gpt-oss-20b"
     assert opts.depth == "deep"
@@ -212,7 +212,7 @@ def cited_run(monkeypatch, valid_env):
         asked.append(spec.model)
         return '{"verdicts": [{"id": 1, "verdict": "supported", "quote": "the default is 40"}]}'
 
-    monkeypatch.setattr("research_team.providers.complete", complete)
+    monkeypatch.setattr("research_team.llm.complete", complete)
     return asked
 
 
@@ -243,7 +243,7 @@ def test_a_failed_check_does_not_cost_the_report(cited_run, monkeypatch, capsys,
     def limited(*args, **kwargs):
         raise error("no quota left")
 
-    monkeypatch.setattr("research_team.providers.complete", limited)
+    monkeypatch.setattr("research_team.llm.complete", limited)
 
     assert cli.main(["--topic", "t", "--check-claims"]) == cli.EXIT_OK
 
@@ -258,7 +258,7 @@ def test_a_check_that_is_interrupted_does_not_cost_the_report(
     def interrupted(*args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr("research_team.providers.complete", interrupted)
+    monkeypatch.setattr("research_team.llm.complete", interrupted)
     target = tmp_path / "r.md"
 
     rc = cli.main(["--topic", "t", "-q", "--check-claims", "-o", str(target)])

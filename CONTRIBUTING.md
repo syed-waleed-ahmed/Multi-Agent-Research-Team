@@ -58,7 +58,7 @@ npm run lint
 npm run typecheck
 npm run test            # Vitest unit/component tests
 npm run build
-npm run test:e2e        # Playwright: real API + deterministic test engine
+npm run test:e2e        # Playwright: real app and pipeline, scripted models and pages
 ```
 
 `make check` runs the backend gates and `make frontend-check` the frontend
@@ -67,11 +67,12 @@ ones. Please run `ruff format .` before committing.
 ## Coding standards
 
 - Keep functions fully type-annotated (Python and TypeScript strict mode).
-- Keep the dependency direction intact: `web` → `crew` → `agents`/`tasks`/
-  `providers`/`search`/`report` → `config`/`progress`/`exceptions`. The engine
-  must never import the web layer, and lower layers must not import higher ones.
-- Import heavy third-party libraries (CrewAI, LiteLLM) lazily inside functions
-  so the CLI stays fast to start and the core stays unit-testable.
+- Keep the dependency direction intact: `web` → `workflow` → `pipeline` →
+  `roles`/`retrieval`/`verification` → `llm`/`search`/`pages` →
+  `config`/`progress`/`exceptions`. The engine must never import the web layer, and lower
+  layers must not import higher ones.
+- Models return numbers and wording; code copies quotes, builds links and decides what
+  happens next. Never let a model's text become an address that is opened.
 - Progress shown to users must come from real engine events. Never add
   simulated progress, fake data, or placeholder features.
 - Everything that consumes a free quota (model requests, searches) must stay
@@ -81,12 +82,10 @@ ones. Please run `ruff format .` before committing.
 
 ## Testing notes
 
-The suite is hermetic. Real CrewAI agents are exercised with
-`litellm.completion` patched to scripted responses (see `tests/test_crew.py`);
-the web layer runs on an in-memory database with an injected fake runner
-(`tests/web_helpers.py`); end-to-end tests run the real API with a
-deterministic test engine (`tests/e2e/server.py`). Test-only engines live
-under `tests/` and never ship in the package. If you add a code path that calls
+The suite is hermetic. The pipeline runs with scripted model answers, search results and
+pages (`tests/test_pipeline.py`); the web layer runs on an in-memory database with an
+injected fake runner (`tests/web_helpers.py`); the end-to-end tests run the real app and the
+real pipeline in a scripted world (`tests/e2e/server.py`), which never ships in the package. If you add a code path that calls
 an external service, isolate it behind a factory or an injectable dependency so
 it can be stubbed.
 

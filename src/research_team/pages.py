@@ -10,10 +10,15 @@ The addresses come from search results, so they are untrusted:
   address, so two sites behind one address would share one, and the certificate
   would have been checked for the first name only;
 * redirects are followed by hand, a few times, and every hop passes the same checks;
-* only text types are read, only the first part of a very large page, and only for a
-  limited time, however slowly a server sends;
+* only text types are read, and only the first part of a very large page. Compressed
+  pages are unpacked here, no further than that part: a few hundred bytes can stand for
+  gigabytes;
+* the connection is cut when the time for a page is over, however slowly a server sends
+  and whatever it is sending;
 * text that the page hides from its readers is left out, because that is where most
-  instructions aimed at language models are put.
+  instructions aimed at language models are put;
+* the work on a page grows with its length and no faster, whatever it contains. Python
+  runs one thread at a time, so a page that is slow to take apart would stop everybody.
 
 A failure is a value (:attr:`Page.error`), not an exception: a page that cannot be
 read is an outcome the caller has to report.
@@ -21,24 +26,29 @@ read is an outcome the caller has to report.
 
 from __future__ import annotations
 
+import codecs
+import contextlib
 import ipaddress
 import re
 import socket
+import threading
 import time
-from collections.abc import Callable
+import zlib
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
 from .search import safe_url
+from .text import visible
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import httpx
 
 MAX_PAGE_BYTES = 2_000_000
 MAX_REDIRECTS = 4
-#: For one connection attempt or one read; ``max_seconds`` bounds the whole page.
+#: For one connection attempt or one silence; ``max_seconds`` bounds the whole page.
 _TIMEOUT_SECONDS = 15.0
 MAX_PAGE_SECONDS = 30.0
 _TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain", "text/markdown")
@@ -46,6 +56,7 @@ _REDIRECTS = {301, 302, 303, 307, 308}
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; research-reader/1.0)",
     "Accept": "text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9",
+    "Accept-Encoding": "gzip",
     "Accept-Language": "en",
     "Connection": "close",
 }
@@ -74,10 +85,53 @@ def resolve_host(host: str) -> list[str]:
     return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
+#: The addresses that IPv6 hands out for the public internet. What lies outside of it can
+#: carry an IPv4 address of this network, such as ``64:ff9b::10.0.0.5``.
+_PUBLIC_IPV6 = ipaddress.ip_network("2000::/3")
+
+
 def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.partition("%")[0])
-    mapped = getattr(ip, "ipv4_mapped", None)
-    return (mapped or ip).is_global and not ip.is_multicast
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is None:
+            return ip.is_global and ip in _PUBLIC_IPV6
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+class _TimeLimit:
+    """Cuts the connections of one page when its time is over.
+
+    The timeouts of an HTTP client start again with every byte that arrives, so a server
+    that sends one byte now and then would hold a reader for ever.
+    """
+
+    def __init__(self, seconds: float) -> None:
+        self.over = False
+        self._sockets: list[socket.socket] = []
+        self._timer = threading.Timer(seconds, self._cut)
+        self._timer.daemon = True
+
+    def __enter__(self) -> _TimeLimit:
+        self._timer.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._timer.cancel()
+
+    def trace(self, event: str, info: dict[str, Any]) -> None:
+        """Gets every step of a connection from the HTTP client."""
+        if event in {"connection.connect_tcp.complete", "connection.start_tls.complete"}:
+            self._sockets.append(info["return_value"].get_extra_info("socket"))
+            if self.over:
+                self._cut()
+
+    def _cut(self) -> None:
+        self.over = True
+        for connection in self._sockets:
+            with contextlib.suppress(OSError):
+                # Not the method of a TLS socket, which would first change its own state.
+                socket.socket.shutdown(connection, socket.SHUT_RDWR)
 
 
 class PageReader:
@@ -106,18 +160,29 @@ class PageReader:
 
     def read(self, url: str) -> Page:
         """The page behind ``url``; never raises for a page that cannot be read."""
-        try:
-            text = self._read(url)
-        except _Refused as exc:
-            return Page(url, error=str(exc))
-        except Exception as exc:  # whatever an untrusted server managed to break
-            return Page(url, error=type(exc).__name__)
+        import httpx
+
+        with _TimeLimit(self._max_seconds) as limit:
+            try:
+                text = self._read(url, limit)
+            except _Refused as exc:
+                return Page(url, error=str(exc))
+            except Exception as exc:  # whatever an untrusted server managed to break
+                slow = limit.over or isinstance(exc, httpx.TimeoutException)
+                return Page(url, error="took too long" if slow else type(exc).__name__)
+        if limit.over:  # a cut connection can look like the end of the page
+            return Page(url, error="took too long")
         return Page(url, text=text) if text else Page(url, error="no readable text")
 
-    def _read(self, url: str) -> str:
+    def _read(self, url: str, limit: _TimeLimit) -> str:
+        import httpx
+
         deadline = self._clock() + self._max_seconds
         for _ in range(MAX_REDIRECTS + 1):
             request = self._request(url)
+            request.extensions["trace"] = limit.trace
+            left = max(deadline - self._clock(), 0.1)
+            request.extensions["timeout"] = httpx.Timeout(min(_TIMEOUT_SECONDS, left)).as_dict()
             response = self._client.send(request, stream=True, follow_redirects=False)
             try:
                 if response.status_code in _REDIRECTS and response.headers.get("location"):
@@ -168,15 +233,50 @@ class PageReader:
         kind = response.headers.get("content-type", "").partition(";")[0].strip().lower()
         if kind not in _TEXT_TYPES:
             raise _Refused(f"not text ({kind or 'unknown type'})")
+        # Taken out of the headers, so that the client hands over the bytes as they came.
+        packing = response.headers.pop("content-encoding", "").strip().lower()
+        if packing not in {"", "identity", "gzip", "x-gzip"}:
+            raise _Refused(f"unknown compression ({packing})")
         body = bytearray()
-        for chunk in response.iter_bytes():
+        for chunk in _unpacked(response.iter_bytes(), self._max_bytes, packing.endswith("gzip")):
             body += chunk
             if len(body) >= self._max_bytes:
                 break
             if self._clock() > deadline:
                 raise _Refused("took too long")
-        source = bytes(body[: self._max_bytes]).decode(response.encoding or "utf-8", "replace")
+        source = _decode(bytes(body[: self._max_bytes]), response.charset_encoding)
         return html_to_text(source) if "html" in kind else _tidy(source)
+
+
+def _unpacked(chunks: Iterator[bytes], room: int, packed: bool) -> Iterator[bytes]:
+    """The parts of a body, unpacked as far as there is ``room``."""
+    gzip = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    for chunk in chunks:
+        part = gzip.decompress(chunk, room) if packed else chunk
+        room -= len(part)
+        yield part
+        if room <= 0:  # which zlib would take for "no limit"
+            return
+
+
+_META_CHARSET = re.compile(rb"<meta[^>]{0,200}?charset\s*=\s*[\"']?\s*([\w.:-]{1,40})", re.I)
+#: Text encodings of Python that no page is written in; some take very long to decode.
+_NO_CHARSETS = {"punycode", "idna", "unicode-escape", "raw-unicode-escape", "undefined"}
+
+
+def _decode(body: bytes, charset: str | None) -> str:
+    """The text of a page, in the encoding that its server or its first lines name."""
+    if body.startswith(codecs.BOM_UTF8):
+        charset = "utf-8"
+    elif not charset:
+        declared = _META_CHARSET.search(body[:2048])
+        charset = declared.group(1).decode("ascii", "replace") if declared else "utf-8"
+    try:
+        if codecs.lookup(charset).name not in _NO_CHARSETS:
+            return body.decode(charset, "replace")
+    except LookupError:  # no encoding at all, or one between other things than bytes and text
+        pass
+    return body.decode("utf-8", "replace")
 
 
 # --------------------------------------------------------------------------- #
@@ -257,13 +357,27 @@ class _TextExtractor(HTMLParser):
 
 
 def _tidy(text: str) -> str:
+    text = visible(text)
     lines = (" ".join(line.split()) for line in text.splitlines())
     return "\n".join(line for line in lines if line)
+
+
+def _without_comments(source: str) -> str:
+    """The page without its comments; one that never ends hides the rest, as in a browser."""
+    parts = []
+    at = 0
+    while (start := source.find("<!--", at)) >= 0:
+        parts.append(source[at:start])
+        end = source.find("-->", start + 2)  # "<!-->" is a whole comment
+        if end < 0:
+            return "".join(parts)
+        at = end + 3
+    return "".join([*parts, source[at:]])
 
 
 def html_to_text(source: str) -> str:
     """The visible text of an HTML page, one block per line."""
     extractor = _TextExtractor()
-    extractor.feed(re.sub(r"<!--.*?-->", "", source, flags=re.DOTALL))
+    extractor.feed(_without_comments(source))
     extractor.close()
     return _tidy("".join(extractor.parts))

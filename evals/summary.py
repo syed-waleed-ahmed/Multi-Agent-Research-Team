@@ -11,7 +11,14 @@ from typing import Any
 
 from .scoring import MARKS, Interval, paired_interval
 
-PIPELINE, BASELINE = SYSTEMS = ("three_agents", "single_agent")
+#: The name under which the current engine's reports are saved.
+CURRENT = "version_3"
+#: Every system with saved reports, in the order of the columns.
+SYSTEMS = {
+    CURRENT: "Version 3",
+    "three_agents": "Three agents (version 2)",
+    "single_agent": "One agent (version 2)",
+}
 Record = dict[str, Any]
 Pair = tuple[Record, Record]
 
@@ -61,22 +68,24 @@ def _interval_row(label: str, interval: Interval | None) -> str:
     )
 
 
-def render(folder: Path) -> str:
-    """Markdown tables comparing both systems on the topics both have finished."""
-    records = load(folder)
+def render(*folders: Path) -> str:
+    """Markdown tables comparing every system in the folders on the topics all have finished."""
+    records: dict[tuple[str, str], Pair] = {}
+    for folder in folders:
+        records |= load(folder)
+    systems = [name for name in SYSTEMS if any(system == name for _, system in records)]
     topics = [
         topic
         for topic in dict.fromkeys(topic for topic, _ in records)
-        if (topic, PIPELINE) in records and (topic, BASELINE) in records
+        if all((topic, system) in records for system in systems)
     ]
     if not topics:
-        return "No topic has been scored for both systems yet.\n"
+        return "No topic has been scored for every system yet.\n"
 
-    def rows(system: str) -> list[Pair]:
-        return [records[topic, system] for topic in topics]
+    columns = [[records[topic, system] for topic in topics] for system in systems]
 
-    def both(value: Callable[[list[Pair]], str]) -> str:
-        return f"{value(rows(PIPELINE))} | {value(rows(BASELINE))}"
+    def row(label: str, value: Callable[[list[Pair]], str]) -> str:
+        return f"| {label} | {' | '.join(value(pairs) for pairs in columns)} |"
 
     def claims(pairs: Sequence[Pair]) -> Counter[str]:
         return sum((_claims(scores) for _, scores in pairs), Counter())
@@ -105,65 +114,75 @@ def render(folder: Path) -> str:
             )
         )
 
-    models = sorted({run["model"] for run, _ in records.values()})
-    judges = sorted({scores["judge"] for _, scores in records.values()})
+    def heading(first: str, labels: Sequence[str]) -> list[str]:
+        return [f"| {' | '.join([first, *labels])} |", f"|{' --- |' * (len(labels) + 1)}"]
+
+    names = [SYSTEMS[system] for system in systems]
+    pairs_used = [pair for pairs in columns for pair in pairs]
+    models = sorted({run["model"] for run, _ in pairs_used})
+    judges = sorted({scores["judge"] for _, scores in pairs_used})
     count = f"{len(topics)} topic{'' if len(topics) == 1 else 's'}"
-    marked = [p["verdicts"] for t in topics for s in SYSTEMS for p in records[t, s][1]["points"]]
+    marked = [point["verdicts"] for _, scores in pairs_used for point in scores["points"]]
     steady = sum(len(set(verdicts)) == 1 for verdicts in marked)
     lines = [
-        f"Both systems on {count}, written by {', '.join(models)} and judged by "
+        f"{', '.join(names)} on {count}, written by {', '.join(models)} and judged by "
         f"{', '.join(judges)}. The judge marked the points of each report {len(marked[0])} times "
         f"and gave the same verdict in every round for {steady} of {len(marked)} points.",
         "",
-        "| | Three agents | One agent |",
-        "| --- | --- | --- |",
-        f"| Points covered | {both(lambda p: _percent(mean(topic_coverage(s) for _, s in p)))} |",
-        f"| Points contradicted | {both(point_total('contradicted'))} |",
-        f"| Points without a confirmed verdict | {both(point_total('unconfirmed'))} |",
-        f"| Statements with a citation, per report | {both(cited)} |",
-        f"| Reports without any | {both(lambda p: str(sum(not s['claims'] for _, s in p)))} |",
-        f"| Cited claims the page supports | {both(share('supported'))} |",
-        f"| Supported in part | {both(share('partial'))} |",
-        f"| Not found on the cited page | {both(share('unsupported'))} |",
-        f"| No confirmed verdict | {both(share('unconfirmed'))} |",
-        f"| Claims whose page could not be read | {both(lambda p: str(claims(p)['unreadable']))} |",
-        f"| Links that were not in the search results | "
-        f"{both(lambda p: str(sum(run['links']['unmatched'] for run, _ in p)))} |",
-        f"| Tokens per report | {both(average('tokens'))} |",
-        f"| Model requests per report | {both(average('requests', 1))} |",
-        f"| Searches per report | {both(average('searches', 1))} |",
-        f"| Seconds per report, without rate-limit pauses | {both(average('active_seconds'))} |",
-        "",
-        "Three agents minus one agent, per topic, with 95% bootstrap intervals:",
-        "",
-        "| | Difference | 95% interval | Topics |",
-        "| --- | --- | --- | --- |",
+        *heading("", names),
+        row("Points covered", lambda p: _percent(mean(topic_coverage(s) for _, s in p))),
+        row("Points contradicted", point_total("contradicted")),
+        row("Points without a confirmed verdict", point_total("unconfirmed")),
+        row("Statements with a citation, per report", cited),
+        row("Reports without any", lambda p: str(sum(not s["claims"] for _, s in p))),
+        row("Cited claims the page supports", share("supported")),
+        row("Supported in part", share("partial")),
+        row("Not found on the cited page", share("unsupported")),
+        row("No confirmed verdict", share("unconfirmed")),
+        row("Claims whose page could not be read", lambda p: str(claims(p)["unreadable"])),
+        row(
+            "Links that were not in the search results",
+            lambda p: str(sum(run["links"]["unmatched"] for run, _ in p)),
+        ),
+        row("Tokens per report", average("tokens")),
+        row("Model requests per report", average("requests", 1)),
+        row("Searches per report", average("searches", 1)),
+        row("Seconds per report, without rate-limit pauses", average("active_seconds")),
     ]
-    coverages = [
-        topic_coverage(records[t, PIPELINE][1]) - topic_coverage(records[t, BASELINE][1])
-        for t in topics
-    ]
-    supports = [
-        first - second
-        for t in topics
-        if (first := support(records[t, PIPELINE][1])) is not None
-        and (second := support(records[t, BASELINE][1])) is not None
-    ]
-    lines.append(_interval_row("Points covered", paired_interval(coverages)))
-    lines.append(_interval_row("Claims supported", paired_interval(supports)))
+    for name, other in zip(names[1:], columns[1:], strict=True):
+        lines += [
+            "",
+            f"{names[0]} minus {name[0].lower()}{name[1:]}, per topic, with 95% bootstrap "
+            "intervals:",
+            "",
+            *heading("", ["Difference", "95% interval", "Topics"]),
+            *_differences(columns[0], other),
+        ]
     lines += [
         "",
         "Per topic (points covered; cited claims supported of those with a readable page):",
         "",
-        "| Topic | Three agents | One agent |",
-        "| --- | --- | --- |",
+        *heading("Topic", names),
     ]
-    for topic in topics:
+    for position, topic in enumerate(topics):
         cells = []
-        for system in (PIPELINE, BASELINE):
-            scores = records[topic, system][1]
+        for pairs in columns:
+            scores = pairs[position][1]
             counts = _claims(scores)
             readable = sum(counts.values()) - counts["unreadable"]
             cells.append(f"{_percent(topic_coverage(scores))}; {counts['supported']} of {readable}")
         lines.append(f"| {topic} | {' | '.join(cells)} |")
     return "\n".join(lines) + "\n"
+
+
+def _differences(first: Sequence[Pair], second: Sequence[Pair]) -> list[str]:
+    coverages, supports = [], []
+    for (_, one), (_, other) in zip(first, second, strict=True):
+        coverages.append(topic_coverage(one) - topic_coverage(other))
+        shares = support(one), support(other)
+        if shares[0] is not None and shares[1] is not None:
+            supports.append(shares[0] - shares[1])
+    return [
+        _interval_row("Points covered", paired_interval(coverages)),
+        _interval_row("Claims supported", paired_interval(supports)),
+    ]

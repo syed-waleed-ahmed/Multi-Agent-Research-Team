@@ -8,8 +8,8 @@ test("a provider outage ends the run with a clear error", async ({ page }) => {
   const alert = page.getByRole("alert").filter({ hasText: "AI provider unavailable" });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("The AI provider is temporarily unavailable");
-  await expect(agentCard(page, "Research Agent")).toHaveAttribute("data-status", "failed");
-  await expect(agentCard(page, "Coding Agent")).toHaveAttribute("data-status", "pending");
+  await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", "failed");
+  await expect(agentCard(page, "Researcher")).toHaveAttribute("data-status", "pending");
   await expect(page.getByRole("list", { name: "Run events" })).toContainText("Run failed");
   await expect(page.getByRole("button", { name: "Try again with the same settings" })).toBeEnabled();
 });
@@ -24,20 +24,20 @@ test("a provider rate limit shows the retry and a clear rate-limit message", asy
   await expect(alert).toContainText("apply per minute and per day");
 
   const timeline = page.getByRole("list", { name: "Run events" });
-  await expect(timeline).toContainText("Provider rate limited; retrying in 1s");
-  await expect(timeline).toContainText("Rate limited by the provider, waiting 1s, retry 1 of 1");
+  await expect(timeline).toContainText(/Provider rate limited; retrying in \ds/);
+  await expect(timeline).toContainText(/Rate limited by the provider, waiting [\d.]+s/);
 });
 
 test("cancelling an active run stops it", async ({ page }) => {
   await startFromWorkspace(page, uniqueTopic("Long-running analysis of message queues [slow]"));
 
-  await expect(agentCard(page, "Research Agent")).toHaveAttribute("data-status", "running");
+  await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", "running");
   await expect(page.getByText("Live", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel run" }).click();
 
   await expect(jobStatus(page)).toHaveText("Cancelled");
-  await expect(agentCard(page, "Research Agent")).toHaveAttribute("data-status", "cancelled");
-  await expect(agentCard(page, "Manager Agent")).toHaveAttribute("data-status", "pending");
+  await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", "cancelled");
+  await expect(agentCard(page, "Fact-checker")).toHaveAttribute("data-status", "pending");
   await expect(page.getByRole("alert").filter({ hasText: "This run was cancelled" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Cancel run|Cancelling/ })).toHaveCount(0);
 

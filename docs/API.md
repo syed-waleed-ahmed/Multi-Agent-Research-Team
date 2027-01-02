@@ -15,7 +15,7 @@ source of truth.
 | --- | --- | --- | --- |
 | GET | `/api/health` | Liveness | 200 |
 | GET | `/api/health/ready` | Readiness: database, configuration, job runner, LLM provider, search | 200 (`ready`/`degraded`) or 503 |
-| GET | `/api/v1/meta` | Models, depths, report styles, limits, persistence mode, version | 200 |
+| GET | `/api/v1/meta` | The agents and their tasks, models, depths and their limits, report styles, quotas, persistence mode, version | 200 |
 | GET | `/api/v1/usage` | The caller's quota usage in the last hour and day (by client IP) | 200 |
 | POST | `/api/v1/research` | Submit a research job | 202 new · 200 existing/cached |
 | GET | `/api/v1/research/{id}` | Job + result (when succeeded) | 200 |
@@ -44,7 +44,7 @@ curl -s -X POST http://localhost:8000/api/v1/research \
 | --- | --- | --- |
 | `topic` | string | 3 – `MAX_TOPIC_CHARS` (default 300) characters |
 | `instructions` | string? | ≤ `MAX_INSTRUCTIONS_CHARS` (default 1000) |
-| `depth` | `quick` \| `standard` \| `deep` | 2 / 4 / 6 web searches |
+| `depth` | `quick` \| `standard` \| `deep` | Questions and pages of a run; `GET /api/v1/meta` → `depth_limits` has the numbers |
 | `report_style` | `technical_report` \| `executive_brief` \| `tutorial` | Shape of the final report |
 | `model` | string? | One of `GET /api/v1/meta` → `models[].id` |
 
@@ -63,9 +63,11 @@ answered recently (`cached: true`, consumes no quota).
   "topic": "How to choose a vector database for RAG",
   "options": {"depth": "standard", "report_style": "technical_report", "model": "openai/gpt-oss-120b", "instructions": null},
   "stages": [
-    {"stage": "research", "agent": "Research Agent", "status": "completed", "started_at": "…", "finished_at": "…", "attempts": 1, "searches": 2, "llm_calls": 3},
-    {"stage": "coding", "agent": "Coding Agent", "status": "running", "started_at": "…", "finished_at": null, "attempts": 1, "searches": 0, "llm_calls": 1},
-    {"stage": "synthesis", "agent": "Manager Agent", "status": "pending", "started_at": null, "finished_at": null, "attempts": 0, "searches": 0, "llm_calls": 0}
+    {"stage": "planning", "agent": "Planner", "status": "completed", "started_at": "…", "finished_at": "…", "attempts": 1, "searches": 0, "pages": 0, "llm_calls": 1},
+    {"stage": "research", "agent": "Researcher", "status": "running", "started_at": "…", "finished_at": null, "attempts": 1, "searches": 4, "pages": 7, "llm_calls": 2},
+    {"stage": "coding", "agent": "Coder", "status": "skipped", "started_at": null, "finished_at": null, "attempts": 0, "searches": 0, "pages": 0, "llm_calls": 0},
+    {"stage": "writing", "agent": "Writer", "status": "pending", "started_at": null, "finished_at": null, "attempts": 0, "searches": 0, "pages": 0, "llm_calls": 0},
+    {"stage": "checking", "agent": "Fact-checker", "status": "pending", "started_at": null, "finished_at": null, "attempts": 0, "searches": 0, "pages": 0, "llm_calls": 0}
   ],
   "created_at": "…", "started_at": "…", "finished_at": null,
   "queue_position": null, "error": null, "cached": false, "result_available": false
@@ -73,8 +75,11 @@ answered recently (`cached: true`, consumes no quota).
 ```
 
 Job `status`: `queued → running → succeeded | failed | cancelled`.
-Stage `status`: `pending | running | completed | failed | cancelled`.
-`attempts > 1` means the stage was re-run on a fallback provider.
+Stage `status`: `pending | running | completed | skipped | failed | cancelled`. The Coder is
+`skipped` when the plan needs no code example.
+
+Runs made before version 3 have the stages `research`, `coding` and `synthesis`. Take the names
+and their order from the response instead of assuming them.
 
 ## Live progress (SSE)
 
@@ -94,8 +99,9 @@ data: {"status": "succeeded"}
 
 * Each event is a default `message` event whose JSON matches `EventOut`.
 * Event `type`s: `queued`, `run_started`, `stage_started`, `stage_completed`,
-  `stage_failed`, `llm_call`, `search`, `retry`, `provider_fallback`,
-  `run_completed`, `run_failed`, `run_cancelled`.
+  `stage_skipped`, `stage_failed`, `llm_call`, `search`, `page_read`, `quota_wait`,
+  `retry`, `provider_fallback`, `run_completed`, `run_failed`, `run_cancelled`.
+  New types can be added, so ignore the ones you do not know.
 * A cancelled job ends with `run_cancelled`, whether it was queued or running; a job
   that exceeds its time limit ends with `run_failed`.
 * Resume with `Last-Event-ID` (browsers do this automatically) or `?after=<id>`.
@@ -105,14 +111,32 @@ data: {"status": "succeeded"}
 
 ## Result object (`GET …/result`)
 
-`report_markdown` (the Manager Agent's report, with a reference list built from
-the sources it links to), `document_markdown` (report +
-retrieved sources + methodology — the download), `research_notes`,
-`code_examples`, `methodology_markdown`, `sources[]` (`title`, `url`,
-`snippet`, `published`, `provider`, `query`), `citation_check`
-(`matched[]` — links found in retrieved search results; `unmatched[]` — links
-**not** found, treat as unverified), `search_queries[]`, `model`, `provider`,
-`duration_seconds`, `token_usage`, `truncated`, `created_at`.
+| Field | Content |
+| --- | --- |
+| `report_markdown` | The checked report. Its citations open the page at the quoted words. |
+| `evidence` | What the report rests on, see below. `null` for runs made before version 3. |
+| `document_markdown` | The download: the report, the pages that were read, and the methodology. |
+| `research_notes`, `code_examples`, `methodology_markdown` | The findings, the code example (empty if there is none) and the methodology, each as Markdown. |
+| `sources[]` | The pages that the report cites and the ones that were read besides: `title`, `url`, `snippet`, `published`, `provider`, `query`. |
+| `citation_check` | `matched[]` and `unmatched[]`: links of the report that a search did or did not return. |
+| `search_queries[]`, `model`, `provider`, `duration_seconds`, `token_usage`, `truncated`, `created_at` | Facts about the run. |
+
+`evidence` connects each statement to the words on a page:
+
+```json
+{
+  "questions": [{"text": "…", "query": "…", "gap": "What the pages did not answer, or empty"}],
+  "sources": [{"number": 1, "url": "…", "title": "…", "kind": "documentation", "published": null, "problem": ""}],
+  "findings": [{"id": 4, "question": 0, "statement": "…", "quotes": [{"url": "…", "text": "Copied from the page.", "link": "https://…#:~:text=…"}]}],
+  "statements": [{"text": "…", "section": "Key findings", "outcome": "corrected", "findings": [4], "before": "The first wording", "problem": "What the Fact-checker objected to"}]
+}
+```
+
+* `outcome` is `supported`, `corrected`, `removed` (not in the report any more) or `unchecked`
+  (in the report and marked there). It is the verdict of a language model.
+* `sources[].number` is the number in the report, or `null` if the page is not cited. `problem`
+  says why a page could not be read.
+* `sources[].kind` is judged by the address alone.
 
 ## Errors
 
@@ -137,4 +161,5 @@ All errors share one envelope:
 Failed jobs carry `error.code` ∈ `rate_limited`, `provider_unavailable`,
 `no_sources`, `timeout`, `cancelled`, `interrupted`, `configuration`,
 `workflow_error`, `internal_error`, with a user-safe `message`. `no_sources`
-means that the web search failed or found nothing, so no report was written.
+means that the web search failed or found nothing, that no page could be read, or that the
+pages did not answer the questions. No report is written then.

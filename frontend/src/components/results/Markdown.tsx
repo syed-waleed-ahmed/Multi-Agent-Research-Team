@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/cn";
+import { quotedText } from "../../lib/evidence";
 import { normalizeUrl, safeHttpUrl } from "../../lib/format";
 import { CopyButton } from "../ui/CopyButton";
 
@@ -12,6 +13,9 @@ const UnverifiedContext = createContext<ReadonlySet<string>>(new Set());
 
 /** Normalized URL of each retrieved source and its 1-based number in the sources list. */
 const SourceNumberContext = createContext<ReadonlyMap<string, number>>(new Map());
+
+/** The quoted words by the link that opens a page at them. */
+const QuoteContext = createContext<ReadonlyMap<string, string>>(new Map());
 
 interface HastNode {
   type: string;
@@ -49,17 +53,19 @@ function heading(level: Level) {
 function SafeLink({ node, href, children, ...props }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
   const unverified = useContext(UnverifiedContext);
   const sourceNumbers = useContext(SourceNumberContext);
+  const quotes = useContext(QuoteContext);
   const safe = safeHttpUrl(href);
   if (!safe) return <span>{children}</span>;
   const flagged = unverified.has(normalizeUrl(safe));
   const source = sourceNumbers.get(normalizeUrl(safe));
   const sourceTitle = source === undefined ? undefined : `Source ${source} in the list of retrieved sources`;
+  const quote = quotedText(safe, quotes);
   // A citation such as [[2]](...) shows the number already.
   const isNumber = source !== undefined && hastText(node as HastNode | undefined).replace(/[[\]\s]/g, "") === String(source);
   return (
     <>
       <a
-        title={isNumber ? sourceTitle : undefined}
+        title={quote ? `“${quote}”` : isNumber ? sourceTitle : undefined}
         {...props}
         href={safe}
         target="_blank"
@@ -149,8 +155,12 @@ interface MarkdownProps {
   unverifiedUrls?: readonly string[];
   /** URLs of the retrieved sources, in list order: links to them get the source number. */
   sourceUrls?: readonly string[];
+  /** Quoted words by link (`quotesByLink`), shown when the pointer rests on a citation. */
+  quotes?: ReadonlyMap<string, string>;
   className?: string;
 }
+
+const NO_QUOTES: ReadonlyMap<string, string> = new Map();
 
 function numberSources(urls: readonly string[] | undefined): ReadonlyMap<string, number> {
   const numbers = new Map<string, number>();
@@ -165,22 +175,24 @@ function numberSources(urls: readonly string[] | undefined): ReadonlyMap<string,
  * Renders model-written Markdown safely: raw HTML is never rendered (no
  * rehype-raw), links open in a new tab with `noopener noreferrer nofollow`.
  */
-export function Markdown({ children, unverifiedUrls, sourceUrls, className }: MarkdownProps): ReactNode {
+export function Markdown({ children, unverifiedUrls, sourceUrls, quotes = NO_QUOTES, className }: MarkdownProps): ReactNode {
   const unverified = useMemo(() => new Set((unverifiedUrls ?? []).map(normalizeUrl)), [unverifiedUrls]);
   const sourceNumbers = useMemo(() => numberSources(sourceUrls), [sourceUrls]);
   return (
     <UnverifiedContext.Provider value={unverified}>
       <SourceNumberContext.Provider value={sourceNumbers}>
-        <div className={cn("markdown", className)}>
-          <ReactMarkdown
-            remarkPlugins={REMARK_PLUGINS}
-            rehypePlugins={REHYPE_PLUGINS}
-            components={COMPONENTS}
-            urlTransform={urlTransform}
-          >
-            {children}
-          </ReactMarkdown>
-        </div>
+        <QuoteContext.Provider value={quotes}>
+          <div className={cn("markdown", className)}>
+            <ReactMarkdown
+              remarkPlugins={REMARK_PLUGINS}
+              rehypePlugins={REHYPE_PLUGINS}
+              components={COMPONENTS}
+              urlTransform={urlTransform}
+            >
+              {children}
+            </ReactMarkdown>
+          </div>
+        </QuoteContext.Provider>
       </SourceNumberContext.Provider>
     </UnverifiedContext.Provider>
   );

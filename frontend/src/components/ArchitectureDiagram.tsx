@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowRight, Cpu, Database, Globe, Monitor, Search, Server, Workflow } from "lucide-react";
+import { ArrowDown, ArrowRight, Cpu, Database, FileText, Globe, Monitor, Search, Server, Workflow } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { cn } from "../lib/cn";
+import { TEAM } from "../lib/team";
 
 function Box({ icon, title, text, className }: { icon: ReactNode; title: string; text: string; className?: string }) {
   return (
@@ -52,9 +53,9 @@ export function ArchitectureDiagram() {
         />
         <Connector label="runs the pipeline" />
         <div className="rounded-[3px] border border-accent-line bg-accent-soft p-4">
-          <p className="text-sm font-bold text-accent-soft-fg">CrewAI pipeline (sequential)</p>
-          <ol className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
-            {["Research Agent", "Coding Agent", "Manager Agent"].map((name, index) => (
+          <p className="text-sm font-bold text-accent-soft-fg">The team, one agent after another</p>
+          <ol className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            {TEAM.map(({ name }, index) => (
               <Fragment key={name}>
                 {index > 0 && (
                   <li aria-hidden="true" className="flex justify-center text-accent-soft-fg">
@@ -62,23 +63,28 @@ export function ArchitectureDiagram() {
                     <ArrowRight className="size-4 max-sm:hidden" />
                   </li>
                 )}
-                <li className="rounded-[3px] border border-line-strong bg-surface px-3 py-2 text-center text-sm font-semibold text-fg">
+                <li className="rounded-[3px] border border-line-strong bg-surface px-2 py-2 text-center text-sm font-semibold whitespace-nowrap text-fg sm:flex-auto">
                   {index + 1}. {name}
                 </li>
               </Fragment>
             ))}
           </ol>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Box
             icon={<Cpu aria-hidden="true" className={iconClass} />}
             title="LLM provider"
-            text="Groq by default; Gemini, OpenRouter, OpenAI-compatible or Ollama as fallbacks."
+            text="Groq by default; Gemini, OpenRouter, Ollama or an OpenAI-compatible server instead or as a fallback."
           />
           <Box
             icon={<Search aria-hidden="true" className={iconClass} />}
             title="Web search"
-            text="Serper (Google results) or Tavily, with a per-run search budget."
+            text="Serper (Google results) or Tavily, with a fixed number of searches for each run."
+          />
+          <Box
+            icon={<FileText aria-hidden="true" className={iconClass} />}
+            title="Web pages"
+            text="Opened only if search returned them: public addresses, text only, with limits for size and time."
           />
           <Box
             icon={<Database aria-hidden="true" className={iconClass} />}

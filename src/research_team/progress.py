@@ -26,31 +26,64 @@ from .exceptions import WorkflowCancelledError, WorkflowTimeoutError
 
 
 class Stage(str, Enum):
-    """The three sequential stages of the research pipeline."""
+    """The steps of a run. ``synthesis`` occurs only in runs made before version 3."""
 
+    PLANNING = "planning"
     RESEARCH = "research"
     CODING = "coding"
-    SYNTHESIS = "synthesis"
-    PLANNING = "planning"
     WRITING = "writing"
     CHECKING = "checking"
+    SYNTHESIS = "synthesis"
 
     @property
     def agent_name(self) -> str:
-        return _AGENT_NAMES[self]
+        return _NAMES[self]
 
 
-_AGENT_NAMES = {
-    Stage.RESEARCH: "Research Agent",
-    Stage.CODING: "Coding Agent",
-    Stage.SYNTHESIS: "Manager Agent",
-    Stage.PLANNING: "Planner",
-    Stage.WRITING: "Writer",
-    Stage.CHECKING: "Fact-checker",
-}
+@dataclass(frozen=True)
+class Agent:
+    """One role of the team, as users see it."""
 
-#: Execution order of the pipeline.
-STAGES: tuple[Stage, ...] = (Stage.RESEARCH, Stage.CODING, Stage.SYNTHESIS)
+    stage: Stage
+    name: str
+    task: str
+    #: Works only when the plan asks for it.
+    optional: bool = False
+
+
+#: The team, in the order of a run.
+AGENTS: tuple[Agent, ...] = (
+    Agent(
+        Stage.PLANNING,
+        "Planner",
+        "Splits the topic into questions and search queries, and decides whether a code "
+        "example would help.",
+    ),
+    Agent(
+        Stage.RESEARCH,
+        "Researcher",
+        "Goes through the pages that were found and picks the sentences that answer each question.",
+    ),
+    Agent(
+        Stage.CODING,
+        "Coder",
+        "Writes a short example from the findings. Its syntax is checked; it is never run.",
+        optional=True,
+    ),
+    Agent(
+        Stage.WRITING,
+        "Writer",
+        "Writes the report from the findings alone and cites one for every statement.",
+    ),
+    Agent(
+        Stage.CHECKING,
+        "Fact-checker",
+        "Compares every statement with the sentences it cites. What does not hold is corrected "
+        "or removed.",
+    ),
+)
+STAGES: tuple[Stage, ...] = tuple(agent.stage for agent in AGENTS)
+_NAMES = {**{agent.stage: agent.name for agent in AGENTS}, Stage.SYNTHESIS: "Manager Agent"}
 
 
 class EventType(str, Enum):
@@ -60,6 +93,8 @@ class EventType(str, Enum):
     STAGE_STARTED = "stage_started"
     STAGE_COMPLETED = "stage_completed"
     STAGE_FAILED = "stage_failed"
+    #: The plan does not need this agent.
+    STAGE_SKIPPED = "stage_skipped"
     LLM_CALL = "llm_call"
     SEARCH = "search"
     PAGE_READ = "page_read"

@@ -194,7 +194,7 @@ jobs:
       - name: Install the app exactly as the Docker image does
         run: |
           python -m pip install --upgrade pip
-          pip install -c constraints/security.txt ".[web]"
+          pip install ".[web]"
           pip freeze --exclude-editable | grep -v "^multi-agent-research-team" > /tmp/requirements.lock
 
       - name: Audit Python dependencies (pip-audit, isolated environment)

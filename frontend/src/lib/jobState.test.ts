@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { buildTimeline, initialJobState, jobReducer, mergeEvents, parseEvent } from "./jobState";
+import { buildTimeline, plannedQuestions, initialJobState, jobReducer, mergeEvents, parseEvent } from "./jobState";
 import type { EventOut, JobDetail, JobOut, StageOut } from "./types";
 
 function stage(name: string, status: StageOut["status"] = "pending"): StageOut {
@@ -12,6 +12,7 @@ function stage(name: string, status: StageOut["status"] = "pending"): StageOut {
     finished_at: null,
     attempts: 0,
     searches: 0,
+    pages: 0,
     llm_calls: 0,
   };
 }
@@ -22,7 +23,7 @@ function job(status: JobOut["status"], overrides: Partial<JobOut> = {}): JobOut 
     status,
     topic: "Vector databases",
     options: { depth: "standard", report_style: "technical_report", model: "m", instructions: null },
-    stages: [stage("research"), stage("coding"), stage("synthesis")],
+    stages: [stage("research"), stage("coding"), stage("writing")],
     created_at: "2026-11-15T10:00:00.000000Z",
     started_at: null,
     finished_at: null,
@@ -49,7 +50,7 @@ describe("jobReducer", () => {
 
   it("applies newer status snapshots", () => {
     let state = jobReducer(initialJobState, { type: "status_loaded", job: job("queued", { queue_position: 2 }) });
-    state = jobReducer(state, { type: "status_loaded", job: job("running", { stages: [stage("research", "running"), stage("coding"), stage("synthesis")] }) });
+    state = jobReducer(state, { type: "status_loaded", job: job("running", { stages: [stage("research", "running"), stage("coding"), stage("writing")] }) });
     expect(state.job?.status).toBe("running");
     expect(state.job?.stages[0]?.status).toBe("running");
   });
@@ -125,7 +126,7 @@ describe("buildTimeline", () => {
     expect(items.map((item) => item.kind)).toEqual(["queued", "search", "search_failed", "retry", "fallback", "failed"]);
     expect(items[1]).toMatchObject({ title: "Searched “vector index types”", detail: "5 results" });
     expect(items[2]).toMatchObject({ tone: "warning", detail: "hnsw" });
-    expect(items[3]?.detail).toBe("Rate limited by the provider, waiting 1.5s, retry 1 of 3");
+    expect(items[3]?.detail).toBe("Rate limited by the provider, waiting 1.5s");
     expect(items[4]?.detail).toBe("Now using gemini-2.5-flash");
     expect(items[5]).toMatchObject({ tone: "danger", detail: "The AI provider's free-tier rate limit was reached." });
   });
@@ -141,6 +142,27 @@ describe("buildTimeline", () => {
       ["cancelled", "neutral"],
       ["stage_failed", "danger"],
     ]);
+  });
+
+  it("shows pages, waits and agents that are not needed", () => {
+    const items = buildTimeline([
+      event(1, "stage_skipped", {}, "coding"),
+      event(2, "page_read", { url: "https://www.a.example/x", title: "A page", ok: true, problem: "" }),
+      event(3, "page_read", { url: "https://b.example/", title: "B", ok: false, problem: "HTTP 403" }),
+      event(4, "quota_wait", { delay_seconds: 12 }),
+    ]);
+    expect(items.map((item) => [item.kind, item.title, item.detail])).toEqual([
+      ["stage_skipped", "stage_skipped message", null],
+      ["page", "Read “A page”", "a.example"],
+      ["page_failed", "Could not read “B”", "b.example, HTTP 403"],
+      ["wait", "quota_wait message", null],
+    ]);
+  });
+
+  it("finds the questions of the plan", () => {
+    const planned = event(2, "stage_completed", { questions: ["What?", 3, "Why?"] }, "planning");
+    expect(plannedQuestions([event(1, "stage_started", {}, "planning"), planned])).toEqual(["What?", "Why?"]);
+    expect(plannedQuestions([])).toEqual([]);
   });
 
   it("folds consecutive model requests of the same stage", () => {

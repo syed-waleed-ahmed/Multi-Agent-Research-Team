@@ -1,6 +1,6 @@
 import { cn } from "../../lib/cn";
 
-/** A case folder holding three agents in a row: the hand-off from one to the next. */
+/** A case folder with three marks in a row: the hand-off from one agent to the next. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className={cn("size-7", className)}>

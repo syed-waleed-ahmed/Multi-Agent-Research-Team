@@ -1,11 +1,15 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { quotesByLink } from "../../lib/evidence";
 import { domainOf, formatDateTime, formatDuration, formatNumber, normalizeUrl, safeHttpUrl } from "../../lib/format";
-import type { ResultOut, SourceOut } from "../../lib/types";
+import type { EvidenceOut, ResultOut } from "../../lib/types";
 import { Alert } from "../ui/Alert";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import { sheetClasses } from "../ui/styles";
+import { CheckSummary } from "./CheckSummary";
 import { CitationPanel } from "./CitationPanel";
+import { EvidenceList } from "./EvidenceList";
 import { Markdown } from "./Markdown";
+import { PagesList } from "./PagesList";
 import { ResultActions } from "./ResultActions";
 import { SourcesList } from "./SourcesList";
 
@@ -21,33 +25,33 @@ function totalTokens(usage: Record<string, unknown>): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function EmptyOutput({ label }: { label: string }) {
-  return <p className="text-sm text-fg-muted">{label}</p>;
+interface MarginSource {
+  number: number;
+  url: string;
+  title: string;
 }
 
 /**
- * The retrieved sources beside the report on wide screens, numbered like the
- * markers after the report's links, so a reader can check a claim without
- * leaving the text. The Sources tab holds the full detail.
+ * The cited pages beside the report on wide screens, with the numbers of the text, so a
+ * reader can place a source without leaving the sentence. The Sources tab holds the detail.
  */
-function SourceMargin({ sources, citedUrls }: { sources: SourceOut[]; citedUrls: readonly string[] }) {
+function SourceMargin({ sources }: { sources: readonly MarginSource[] }) {
   if (sources.length === 0) return null;
-  const cited = new Set(citedUrls.map(normalizeUrl));
   return (
     <aside
       aria-labelledby="margin-sources-heading"
       className="hidden self-start border-l border-line pl-5 xl:sticky xl:top-24 xl:block print:hidden"
     >
       <h3 id="margin-sources-heading" className="text-sm font-semibold">
-        Retrieved sources
+        Cited sources
       </h3>
       <ol className="mt-3 space-y-3 text-sm">
-        {sources.map((source, index) => {
+        {sources.map((source) => {
           const url = safeHttpUrl(source.url);
           const domain = domainOf(source.url);
           return (
-            <li key={`${source.url}-${index}`} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-1.5">
-              <span className="leading-5 font-bold text-accent tabular-nums">{index + 1}</span>
+            <li key={source.number} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-1.5">
+              <span className="leading-5 font-bold text-accent tabular-nums">{source.number}</span>
               <div className="min-w-0 leading-5">
                 {url ? (
                   <a
@@ -62,10 +66,7 @@ function SourceMargin({ sources, citedUrls }: { sources: SourceOut[]; citedUrls:
                 ) : (
                   <span className="font-medium wrap-break-word">{source.title || source.url}</span>
                 )}
-                <p className="mt-0.5 wrap-break-word text-fg-subtle">
-                  {domain}
-                  {cited.has(normalizeUrl(source.url)) ? (domain ? ", cited" : "Cited") : ""}
-                </p>
+                {domain && <p className="mt-0.5 wrap-break-word text-fg-subtle">{domain}</p>}
               </div>
             </li>
           );
@@ -75,13 +76,66 @@ function SourceMargin({ sources, citedUrls }: { sources: SourceOut[]; citedUrls:
   );
 }
 
-/** The finished report and everything behind it. Default export for lazy loading. */
-export default function ResultsView({ result, jobId, ephemeral }: ResultsViewProps) {
-  const [tab, setTab] = useState("report");
-  const tokens = totalTokens(result.token_usage);
-  const sourceUrls = useMemo(() => result.sources.map((source) => source.url), [result.sources]);
+const reportGrid = "grid gap-10 xl:grid-cols-[minmax(0,1fr)_13rem]";
+const printedSources = "print:mt-10 print:border-t print:border-line print:pt-6";
 
-  const items: TabItem[] = [
+/** A tab for a text that not every run has. */
+function textTab(id: string, label: string, text: string, sourceUrls?: readonly string[]): TabItem[] {
+  return text.trim() ? [{ id, label, content: <Markdown sourceUrls={sourceUrls}>{text}</Markdown> }] : [];
+}
+
+/** The tabs of a report whose statements were checked. */
+function checkedTabs(result: ResultOut, evidence: EvidenceOut, openEvidence: () => void): TabItem[] {
+  const cited = evidence.sources
+    .flatMap((page) => (page.number === null ? [] : [{ ...page, number: page.number }]))
+    .sort((a, b) => a.number - b.number);
+  return [
+    {
+      id: "report",
+      label: "Report",
+      printable: true,
+      content: (
+        <div className="space-y-8">
+          <CheckSummary checked={evidence.statements} onInspect={openEvidence} />
+          <div className={reportGrid}>
+            <article aria-label="Report" className="min-w-0">
+              <Markdown sourceUrls={cited.map((page) => page.url)} quotes={quotesByLink(evidence)}>
+                {result.report_markdown}
+              </Markdown>
+            </article>
+            <SourceMargin sources={cited} />
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "evidence",
+      label: `Evidence (${evidence.statements.length})`,
+      content: <EvidenceList evidence={evidence} />,
+    },
+    {
+      id: "sources",
+      label: `Sources (${evidence.sources.length})`,
+      printable: true,
+      content: (
+        <div className={printedSources}>
+          <PagesList pages={evidence.sources} queries={result.search_queries} />
+        </div>
+      ),
+    },
+    { id: "methodology", label: "Methodology", content: <Markdown>{result.methodology_markdown}</Markdown> },
+  ];
+}
+
+/** The tabs of a report made before version 3: its links were checked, its statements were not. */
+function uncheckedTabs(result: ResultOut): TabItem[] {
+  const { matched, unmatched } = result.citation_check;
+  const citedUrls = new Set(matched.map(normalizeUrl));
+  const sourceUrls = result.sources.map((source) => source.url);
+  const cited = result.sources
+    .map((source, index) => ({ ...source, number: index + 1 }))
+    .filter((source) => citedUrls.has(normalizeUrl(source.url)));
+  return [
     {
       id: "report",
       label: "Report",
@@ -89,13 +143,13 @@ export default function ResultsView({ result, jobId, ephemeral }: ResultsViewPro
       content: (
         <div className="space-y-8">
           <CitationPanel check={result.citation_check} />
-          <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_13rem]">
+          <div className={reportGrid}>
             <article aria-label="Report" className="min-w-0">
-              <Markdown unverifiedUrls={result.citation_check.unmatched} sourceUrls={sourceUrls}>
+              <Markdown unverifiedUrls={unmatched} sourceUrls={sourceUrls}>
                 {result.report_markdown}
               </Markdown>
             </article>
-            <SourceMargin sources={result.sources} citedUrls={result.citation_check.matched} />
+            <SourceMargin sources={cited} />
           </div>
         </div>
       ),
@@ -105,39 +159,31 @@ export default function ResultsView({ result, jobId, ephemeral }: ResultsViewPro
       label: `Sources (${result.sources.length})`,
       printable: true,
       content: (
-        <div className="space-y-6 print:mt-10 print:border-t print:border-line print:pt-6">
-          <SourcesList
-            sources={result.sources}
-            citedUrls={result.citation_check.matched}
-            queries={result.search_queries}
-          />
+        <div className={printedSources}>
+          <SourcesList sources={result.sources} citedUrls={matched} queries={result.search_queries} />
         </div>
       ),
     },
-    {
-      id: "notes",
-      label: "Research notes",
-      content: result.research_notes.trim() ? (
-        <Markdown sourceUrls={sourceUrls}>{result.research_notes}</Markdown>
-      ) : (
-        <EmptyOutput label="The Research Agent produced no separate notes." />
-      ),
-    },
-    {
-      id: "code",
-      label: "Code examples",
-      content: result.code_examples.trim() ? (
-        <Markdown>{result.code_examples}</Markdown>
-      ) : (
-        <EmptyOutput label="The Coding Agent produced no code examples." />
-      ),
-    },
-    {
-      id: "methodology",
-      label: "Methodology",
-      content: <Markdown>{result.methodology_markdown}</Markdown>,
-    },
+    ...textTab("notes", "Research notes", result.research_notes, sourceUrls),
+    ...textTab("code", "Code examples", result.code_examples),
+    { id: "methodology", label: "Methodology", content: <Markdown>{result.methodology_markdown}</Markdown> },
   ];
+}
+
+/** The finished report and everything behind it. Default export for lazy loading. */
+export default function ResultsView({ result, jobId, ephemeral }: ResultsViewProps) {
+  const [tab, setTab] = useState("report");
+  const tokens = totalTokens(result.token_usage);
+  // The button sits in another tab, so the focus moves along with the reader.
+  const showEvidence = useCallback(() => {
+    setTab("evidence");
+    document.getElementById("result-tab-evidence")?.focus();
+  }, []);
+  const { evidence } = result;
+  const items = useMemo(
+    () => (evidence ? checkedTabs(result, evidence, showEvidence) : uncheckedTabs(result)),
+    [result, evidence, showEvidence],
+  );
 
   return (
     <section

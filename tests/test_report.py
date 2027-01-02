@@ -1,20 +1,15 @@
-"""Tests for report post-processing: citations, size limits, methodology."""
+"""Tests for report post-processing: links, size limits, code blocks."""
 
 from __future__ import annotations
 
-import pytest
-
 from research_team.report import (
     TRUNCATION_NOTICE,
-    CitationCheck,
     assemble_document,
-    build_methodology,
     build_sources_section,
     check_citations,
     check_python_blocks,
     enforce_max_length,
     extract_urls,
-    normalize_citation_markers,
 )
 from research_team.search import SearchResult
 
@@ -22,56 +17,6 @@ SOURCES = [
     SearchResult("Docs", "https://docs.example.org/guide", "s", published="2026-01-01"),
     SearchResult("Blog", "https://blog.example.com/post", "s"),
 ]
-
-
-def test_normalize_citation_markers():
-    text = "Fact【4†https://docs.example.org/guide】 and noise【3†L10-L20】."
-    assert (
-        normalize_citation_markers(text) == "Fact [[4]](https://docs.example.org/guide) and noise."
-    )
-
-
-@pytest.mark.parametrize("marker", ["【2†url】", "【2†L1-L4】", "【2†source】", "【2】"])
-def test_a_marker_that_names_a_retrieved_source_becomes_its_link(marker):
-    text = normalize_citation_markers(f"A fact{marker}.", SOURCES)
-
-    assert text == "A fact [[2]](https://blog.example.com/post)."
-
-
-def test_a_marker_that_names_no_retrieved_source_is_dropped():
-    assert normalize_citation_markers("A fact【9†url】【0†url】【note】.", SOURCES) == "A fact."
-
-
-DOCS, BLOG = (source.url for source in SOURCES)
-
-
-@pytest.mark.parametrize(
-    ("marker", "expected"),
-    [
-        # The Manager Agent repeats a link from the research notes inside a marker.
-        (f"【[1]({DOCS})】", f" [[1]]({DOCS})"),
-        (f" 【[[1]]({DOCS})】", f" [[1]]({DOCS})"),
-        (f"【[1]({DOCS}), [2]({BLOG})】", f" [[1]]({DOCS}), [[2]]({BLOG})"),
-        (f"【[The guide]({DOCS})】", f" [The guide]({DOCS})"),
-    ],
-)
-def test_links_inside_a_marker_lose_its_brackets(marker, expected):
-    assert normalize_citation_markers(f"A fact{marker}.", SOURCES) == f"A fact{expected}."
-
-
-@pytest.mark.parametrize("marker", ["【1】", "【1†url】", f"【[1]({DOCS})】"])
-def test_a_marker_at_the_start_of_a_line_stays_on_its_line(marker):
-    text = normalize_citation_markers(f"First.\n\n{marker} Second.", SOURCES)
-
-    assert text.split("\n") == ["First.", "", f" [[1]]({DOCS}) Second."]
-
-
-def test_words_in_east_asian_brackets_are_not_citation_markers():
-    text = "\u4f7f\u7528\u3010\u5206\u5e03\u5f0f\u9501\u3011\u3010turn0search1\u3011\u3002"
-
-    assert normalize_citation_markers(text) == (
-        "\u4f7f\u7528\u3010\u5206\u5e03\u5f0f\u9501\u3011\u3002"
-    )
 
 
 def test_extract_urls_handles_links_bare_urls_and_ignores_code():
@@ -143,40 +88,6 @@ def test_the_indentation_of_a_list_is_not_part_of_its_code():
     )
 
     assert check_python_blocks(markdown) == (2, 3)
-
-
-def test_methodology_is_factual_and_honest():
-    text = build_methodology(
-        model="m",
-        provider="Groq",
-        queries=["q1", "q2"],
-        sources=SOURCES,
-        stage_durations={"research": 1.0},
-        citation_check=CitationCheck(matched=["a"], unmatched=["b"]),
-        search_provider="serper",
-        python_blocks=(1, 2),
-    )
-    assert "Search queries executed:** 2" in text
-    assert "1 of 2 links" in text
-    assert "1 of 2 Python code blocks" in text
-    assert "not independently fact-checked" in text
-    assert "verified" not in text.replace("not independently fact-checked", "").lower().replace(
-        "verify important", ""
-    )
-
-
-@pytest.mark.parametrize(("sources", "said"), [(SOURCES, True), ([], False)])
-def test_methodology_says_when_no_source_is_linked(sources, said):
-    text = build_methodology(
-        model="m",
-        provider="Groq",
-        queries=["q"],
-        sources=sources,
-        stage_durations={},
-        citation_check=CitationCheck(),
-        search_provider="serper",
-    )
-    assert ("the report links to none of the retrieved sources" in text) is said
 
 
 def test_sources_section_and_document():

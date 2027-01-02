@@ -7,6 +7,7 @@ import { buttonClasses, textLinkClasses } from "../components/ui/styles";
 import { useMeta } from "../hooks/metaContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { apiUrl } from "../lib/api";
+import { TEAM } from "../lib/team";
 import type { LimitsOut } from "../lib/types";
 
 const SECTIONS = [
@@ -19,36 +20,9 @@ const SECTIONS = [
   { id: "license", label: "License & contributing" },
 ];
 
-const AGENT_DETAILS = [
-  {
-    name: "Research Agent",
-    points: [
-      "Plans and runs web searches within a per-run budget: up to 2 (Quick), 4 (Standard) or 6 (Deep).",
-      "Writes research notes that keep the URL of every source it relies on.",
-      "Every search query and its result count is recorded and shown in the activity log.",
-    ],
-  },
-  {
-    name: "Coding Agent",
-    points: [
-      "Reads the research notes and writes practical code examples and implementation notes.",
-      "Its output is passed to the Manager Agent and is also available on its own in the Code examples tab.",
-    ],
-  },
-  {
-    name: "Manager Agent",
-    points: [
-      "Reviews the notes and code and writes the final Markdown report in the chosen style.",
-      "Links in the report are then compared with the URLs search actually returned; unretrieved links are flagged.",
-      "Python code blocks in the final report are syntax-checked (parsed, never executed); the result is noted in the methodology.",
-      "A factual methodology section (model, queries, timings, citation check) is generated from recorded data, not by the model.",
-    ],
-  },
-];
-
 const STACK = [
-  ["CrewAI", "Defines the three agents and runs their tasks in sequence."],
-  ["Groq", "Default LLM provider (free tier). Others can be configured as fallbacks via LiteLLM."],
+  ["Python engine", "The agents, the search for passages, the fact check and the limits of a run. No agent framework."],
+  ["Groq", "Default model provider (free tier). Gemini, OpenRouter, Ollama or any OpenAI-compatible server can be used too."],
   ["Serper / Tavily", "Web search APIs with free tiers; Serper returns Google results."],
   ["FastAPI + Uvicorn", "HTTP API, Server-Sent Events, quotas, security headers and static hosting."],
   ["SQLAlchemy + Alembic", "Persistence on SQLite (default) or Postgres, with migrations."],
@@ -149,9 +123,9 @@ export default function AboutPage() {
           How the research team works
         </h1>
         <p className="mt-5 text-lg leading-8 text-fg-muted">
-          An open-source platform where three AI agents research a topic on the web, write code examples and deliver a
-          cited Markdown report. This page explains the architecture, what each agent does, how to run your own instance
-          and what the free-tier limits mean.
+          An open-source platform where AI agents research a topic on the web and deliver a report whose statements are
+          checked against the pages they cite. This page explains the architecture, what each agent does, how to run
+          your own instance and what the free-tier limits mean.
         </p>
       </div>
 
@@ -176,16 +150,17 @@ export default function AboutPage() {
           <Section id="architecture" title="Architecture">
             <p>
               A single FastAPI process serves the API and this interface. Submitted topics become persisted jobs that a
-              bounded worker pool runs one by one. As the CrewAI pipeline executes, the engine emits real progress events
-              — stage changes, searches, model requests, retries — which are stored and streamed to the browser.
+              bounded worker pool runs one by one. The steps of a run and their limits are fixed in code; the models
+              decide what to ask, what to select and how to word it. Every step is stored as an event and streamed to
+              the browser as it happens.
             </p>
             <ArchitectureDiagram />
           </Section>
 
           <Section id="agents" title="Agent responsibilities">
             <ol>
-              {AGENT_DETAILS.map((agent, index) => {
-                const last = index === AGENT_DETAILS.length - 1;
+              {TEAM.map((agent, index) => {
+                const last = index === TEAM.length - 1;
                 return (
                   <li
                     key={agent.name}
@@ -198,6 +173,7 @@ export default function AboutPage() {
                     {!last && <span aria-hidden="true" className="slip-spine" data-state="done" />}
                     <div className="min-w-0">
                       <h3 className="text-base leading-8 font-bold text-fg">{agent.name}</h3>
+                      <p className="max-w-[68ch]">{agent.text}</p>
                       <ul className="mt-1 max-w-[68ch] list-disc space-y-1.5 pl-4 text-[0.9375rem] leading-7 marker:text-accent">
                         {agent.points.map((point) => (
                           <li key={point}>{point}</li>

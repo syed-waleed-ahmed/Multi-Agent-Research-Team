@@ -3,9 +3,9 @@ message: "If you use this work, please cite it as below."
 type: software
 title: "Multi-Agent Research Team"
 abstract: >-
-  A team of three AI agents that researches a topic on the web, writes code examples
-  and delivers a cited Markdown report, as a web application and a command-line
-  program.
+  A team of AI agents that reads web pages on a topic and writes a report in which every
+  statement links to the sentence it rests on and was checked against it, as a web
+  application and a command-line program.
 authors:
   - given-names: Syed Waleed
     family-names: Ahmed
@@ -16,4 +16,5 @@ keywords:
   - multi-agent systems
   - ai-agents
   - research assistant
-  - CrewAI
+  - citations
+  - fact-checking
