@@ -253,7 +253,7 @@ def collect_evidence(
 
 def _is_older(card: Card, today: str) -> bool:
     """Whether nobody has looked at the pages of a card since an earlier day."""
-    return card.read_on not in ("", today)
+    return card.unseen_since not in ("", today)
 
 
 def describe_cards(cards: Sequence[Card], today: str = "") -> str:
@@ -262,7 +262,7 @@ def describe_cards(cards: Sequence[Card], today: str = "") -> str:
     for card in cards:
         kinds = ", ".join(dict.fromkeys(source.kind.value for source in card.sources))
         if _is_older(card, today):
-            kinds += f", found on {card.read_on}"
+            kinds += f", found on {card.unseen_since}"
         quote = clean_text(" ... ".join(quote.text for quote in card.quotes), 400)
         lines.append(f"[E{card.number}] {as_data(card.statement)}\n    ({kinds}) {as_data(quote)}")
     return "\n".join(lines)

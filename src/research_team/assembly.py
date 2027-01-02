@@ -193,7 +193,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": source.kind.value,
             "published": source.result.published,
             "problem": "",
-            "read_on": source.read_on or None,
+            "accessed": source.accessed or None,
             "reused": False,
         }
         for source in research.sources
@@ -208,7 +208,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": source.kind.value,
             "published": source.result.published,
             "problem": problems.get(address, ""),
-            "read_on": source.read_on,
+            "accessed": source.accessed,
             "reused": True,
         }
         for address, source in earlier.items()
@@ -221,7 +221,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": None,
             "published": result.published,
             "problem": problem,
-            "read_on": None,
+            "accessed": None,
             "reused": False,
         }
         for result, problem in research.unread
@@ -312,7 +312,7 @@ def _describe_earlier(
     cards = [card for card in research.cards if card.found_on]
     if cards:
         days = ", ".join(sorted({card.found_on for card in cards}))
-        old = sum(bool(card.read_on) for card in cards)
+        old = sum(bool(card.unseen_since) for card in cards)
         pages = f"The pages of {old} of them were not" if old else "Their pages were"
         lines.append(
             f"- **From earlier runs:** {len(cards)} of the findings, made on {days}. "

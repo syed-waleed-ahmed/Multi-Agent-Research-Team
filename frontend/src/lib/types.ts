@@ -359,7 +359,7 @@ export interface PageOut {
   /** Why the page could not be read; empty if it was. */
   problem: string;
   /** Day on which it was read; nothing if that was not noted. */
-  read_on?: string | null;
+  accessed?: string | null;
   /** An earlier run read it, and this one did not. */
   reused?: boolean;
 }

@@ -46,9 +46,9 @@ class Card:
     found_on: str = ""
 
     @property
-    def read_on(self) -> str:
+    def unseen_since(self) -> str:
         """The day since which nobody looked at its pages; empty if this run read them."""
-        return min((s.read_on for s in self.sources if s.kept), default="")
+        return min((s.accessed for s in self.sources if s.kept), default="")
 
     @property
     def sources(self) -> tuple[Source, ...]:

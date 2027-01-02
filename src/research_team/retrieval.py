@@ -76,7 +76,7 @@ class Source:
     kind: SourceKind
     sentences: tuple[str, ...]
     #: The day it was read, as an ISO date; empty if that was not noted.
-    read_on: str = ""
+    accessed: str = ""
     #: Whether an earlier run read it and this one did not. It then holds only the sentences
     #: that were kept (see :mod:`research_team.earlier`).
     kept: bool = False

@@ -104,7 +104,7 @@ def test_the_evidence_says_what_comes_from_the_earlier_run(evidence):
         (2, 1, DAY),
         (3, 2, None),
     }
-    assert {(s["url"], s["number"], s["read_on"], s["reused"]) for s in found["sources"]} == {
+    assert {(s["url"], s["number"], s["accessed"], s["reused"]) for s in found["sources"]} == {
         (GUIDE, 1, DAY, True),
         (BLOG, None, DAY, True),
         (RECALL, 2, None, False),
@@ -357,7 +357,7 @@ def test_only_findings_without_a_doubt_and_of_the_last_weeks_are_reusable():
         {"url": f"https://p{n}.example/", "title": "T", "kind": "web", "published": None}
         for n in range(1, 8)
     ]
-    sources[5]["read_on"] = "2026-10-01"
+    sources[5]["accessed"] = "2026-10-01"
     evidence = {
         "questions": [{"text": "Q", "query": "q", "gap": ""}],
         "sources": sources,

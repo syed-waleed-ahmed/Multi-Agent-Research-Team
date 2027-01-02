@@ -47,7 +47,7 @@ class KnownQuote:
     #: The search that found the page.
     query: str
     #: Day on which the page was read.
-    read_on: str
+    accessed: str
     text: str
     #: The sentences next to the quote: they can limit what it says.
     before: str = ""
@@ -63,7 +63,7 @@ class KnownQuote:
             page,
             _KINDS.get(self.kind) or source_kind(self.url),
             tuple(filter(None, (self.before, self.text, self.after))),
-            read_on=self.read_on,
+            accessed=self.accessed,
             kept=True,
         )
         start = 1 if self.before else 0
@@ -86,8 +86,8 @@ class KnownFinding:
         return cls(**{**kept, "quotes": tuple(KnownQuote(**quote) for quote in kept["quotes"])})
 
     @property
-    def read_on(self) -> str:
-        return min(quote.read_on for quote in self.quotes)
+    def accessed(self) -> str:
+        return min(quote.accessed for quote in self.quotes)
 
     @property
     def text(self) -> str:
@@ -119,7 +119,7 @@ def _findings(
                     kind=page.get("kind") or "",
                     published=page.get("published"),
                     query=asked["query"],
-                    read_on=page.get("read_on") or day,
+                    accessed=page.get("accessed") or day,
                     text=quote["text"],
                     before=quote.get("before", ""),
                     after=quote.get("after", ""),
@@ -221,7 +221,7 @@ def reusable_findings(evidence: Mapping[str, Any], day: str, *, since: str) -> l
     return [
         known
         for number, _, known in _findings(evidence, day)
-        if number in confirmed - doubted and known.read_on >= since
+        if number in confirmed - doubted and known.accessed >= since
     ]
 
 
@@ -292,7 +292,7 @@ def settle(old: Sequence[Card], new: Sequence[Card], read: Iterable[Source]) -> 
         if len(quotes) < len(card.quotes):
             continue
         moved = Card(card.number, card.question, card.statement, tuple(quotes), card.found_on)
-        if moved.read_on or not _sentences(moved) <= again.get(card.question, set()):
+        if moved.unseen_since or not _sentences(moved) <= again.get(card.question, set()):
             kept.append(moved)
     return kept
 
