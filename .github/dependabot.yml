@@ -20,6 +20,15 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # uv.lock holds two versions of it: the newest one needs Python 3.11, and 3.10 gets an
+      # older one. Dependabot tries to raise the older one and fails, and with it the whole
+      # update. `uv lock --upgrade-package pg8000` does it. Security updates still come.
+      - dependency-name: pg8000
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
 
   - package-ecosystem: npm
     directory: "/frontend"
