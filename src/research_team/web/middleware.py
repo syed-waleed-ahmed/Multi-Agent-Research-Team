@@ -140,6 +140,9 @@ class SecurityMiddleware:
 
     def _refusal(self, scope: Scope, path: str) -> JSONResponse | None:
         """The answer to a request that must not reach the app, if there is one."""
+        if "\x00" in path or b"%00" in scope.get("query_string", b""):
+            # Neither a file nor a database takes this character; nobody types it.
+            return error_response(400, "invalid_request", "The address contains a null character.")
         length = _header(scope, b"content-length")
         if length and length.isdecimal() and int(length) > self.max_body_bytes:
             return error_response(413, "payload_too_large", _BODY_TOO_LARGE)

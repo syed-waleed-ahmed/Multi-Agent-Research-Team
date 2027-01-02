@@ -120,11 +120,11 @@ def _cells(row: str) -> tuple[str, ...]:
 def _read_table(block: _Block) -> None:
     """Take the rows apart: the first cell names the row, every other one is a statement."""
     header, *lines = block.lines
-    names = list(_cells(without_links(_CARDS.sub("", header))))
+    names = [without_links(name) for name in _cells(_CARDS.sub("", header))]
     width = len(names)
     first = min(1, width - 1)  # the cells of a list in table form have no name before them
     rows = [
-        [Statement(cell) for cell in (*_cells(_mark(line)), *[""] * width)[:width]]
+        [Statement(without_links(cell)) for cell in (*_cells(_mark(line)), *[""] * width)[:width]]
         for line in lines
         if not _RULE_ROW.match(line)
     ]
@@ -174,7 +174,9 @@ def _split(text: str) -> list[Statement]:
             parts[-1] = f"{parts[-1]} {part}"
         else:
             parts.append(part)
-    return [Statement(part.strip()) for part in parts]
+    # Once more for each part: code that a sentence end cuts in two is no longer code, and
+    # its other half can be removed.
+    return [Statement(without_links(part.strip())) for part in parts]
 
 
 class Draft:

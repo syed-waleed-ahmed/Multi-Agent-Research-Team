@@ -10,7 +10,8 @@ Two layers protect the shared free-tier quotas:
    limits on *research jobs*, counted from the database so they survive
    restarts when a persistent database is configured.
 
-Client IPs are never stored: they are reduced to a salted SHA-256 digest.
+Client IPs are never stored: they are reduced to a salted SHA-256 digest. All addresses of
+one IPv6 network count as one visitor.
 """
 
 from __future__ import annotations
@@ -69,8 +70,25 @@ def client_ip(
     return peer or "unknown"
 
 
+def _subscriber(ip: str) -> str:
+    """What stands for one visitor: an IPv4 address, or the /64 network of an IPv6 address.
+
+    A provider gives every connection at least a /64, and a device can take any address in
+    it. Counted one by one, a visitor would have a new quota with every address.
+    """
+    try:
+        address = ipaddress.ip_address(ip.partition("%")[0])
+    except ValueError:
+        return ip
+    if isinstance(address, ipaddress.IPv4Address):
+        return ip
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.ip_network((address, 64), strict=False))
+
+
 def hash_client(ip: str, salt: str) -> str:
-    return hashlib.sha256(f"{salt}:{ip}".encode()).hexdigest()
+    return hashlib.sha256(f"{salt}:{_subscriber(ip)}".encode()).hexdigest()
 
 
 class SlidingWindowLimiter:

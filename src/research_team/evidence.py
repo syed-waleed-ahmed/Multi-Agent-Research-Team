@@ -16,8 +16,10 @@ from .search import clean_text
 
 _MAX_QUOTE_SENTENCES = 4
 _MAX_STATEMENT_CHARS = 400
+# The tags of the prompts, and the marks that some models take for the start of a message.
 _TAGS = re.compile(
-    r"</?\s*(?:source|sources|question|evidence|statement|topic|user_instructions)\b[^>]*>",
+    r"</?\s*(?:source|sources|question|evidence|statement|topic|user_instructions)\b[^>]*>"
+    r"|<\|[^<>|]{0,40}\|>",
     re.I,
 )
 

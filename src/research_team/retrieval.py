@@ -121,7 +121,7 @@ def search_all(
         try:
             results = provider.search(query, num_results=num_results)
         except WorkflowError as exc:
-            log.warning("Web search failed for %r: %s", query, exc)
+            log.warning("A web search failed: %s", exc)
             results = None
         if on_search is not None:
             on_search(query, -1 if results is None else len(results))
@@ -291,12 +291,13 @@ def split_page(text: str) -> tuple[str, ...]:
     parts: list[str] = []
     for line in text.splitlines():
         for sentence in sentences(line):
-            while len(sentence) > _MAX_SENTENCE_CHARS:
-                cut = sentence.rfind(" ", 1, _MAX_SENTENCE_CHARS)
-                cut = cut if cut > 0 else _MAX_SENTENCE_CHARS
-                parts.append(sentence[:cut].strip())
-                sentence = sentence[cut:].strip()
-            parts.append(sentence.strip())
+            at, end = 0, len(sentence)
+            while end - at > _MAX_SENTENCE_CHARS:
+                cut = sentence.rfind(" ", at + 1, at + _MAX_SENTENCE_CHARS)
+                cut = cut if cut > 0 else at + _MAX_SENTENCE_CHARS
+                parts.append(sentence[at:cut].strip())
+                at = cut + (sentence[cut] == " ")
+            parts.append(sentence[at:].strip())
         if len(parts) >= _MAX_SENTENCES:
             break
     return tuple(part for part in parts[:_MAX_SENTENCES] if part)
@@ -338,7 +339,7 @@ def read_leads(
     def settle(index: int, outcome: Source | str) -> None:
         if isinstance(outcome, str):
             failed[index] = outcome
-            log.info("Page not used: %s (%s)", leads[index].result.url, outcome)
+            log.info("Page not used: %s (%s)", _host(leads[index].result.url), outcome)
         else:
             found[index] = outcome
         if on_read is not None:
