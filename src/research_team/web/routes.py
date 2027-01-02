@@ -55,6 +55,8 @@ from ..progress import AGENTS
 from ..text import sanitize_user_text
 from . import repository as repo
 from . import workspaces as store
+from .db import Database
+from .live import POLL_SECONDS, News
 from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import (
     AgentOut,
@@ -88,7 +90,6 @@ from .team_schemas import PlanIO, TeamIO
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
-_SSE_POLL_SECONDS = 1.0
 _SSE_HEARTBEAT_SECONDS = 15.0
 #: Largest id that fits the integer key of the event table.
 _MAX_EVENT_ID = 2**31 - 1
@@ -685,6 +686,15 @@ def get_log(
         return [_event_out(row) for row in repo.list_events(session, job_id, after, limit=1000)]
 
 
+def read_news(db: Database, job_id: str, after: int) -> News:
+    """What a live stream shows next. A run that was deleted counts as over."""
+    with db.session() as session:
+        job = repo.get_job(session, job_id)
+        rows = repo.list_events(session, job_id, after)
+        status = job.status if job else JobStatus.FAILED.value
+        return News([(row.id, _event_out(row).model_dump_json()) for row in rows], status)
+
+
 class _CountedStream(StreamingResponse):
     """A stream that holds one of the visitor's places until the response is over.
 
@@ -727,32 +737,26 @@ async def stream_events(
     if not state.streams.acquire(client):
         raise ApiError(429, "too_many_streams", "Too many open progress streams.", retry_after=30)
 
-    def fetch(after_id: int) -> tuple[list[EventOut], str]:
-        with state.db.session() as session:
-            job = repo.get_job(session, job_id)
-            rows = repo.list_events(session, job_id, after_id)
-            return [_event_out(row) for row in rows], job.status if job else JobStatus.FAILED.value
-
     async def generate() -> AsyncIterator[str]:
         nonlocal cursor
         deadline = time.monotonic() + state.settings.job_timeout_seconds + 300
         last_sent = time.monotonic()
         yield "retry: 3000\n\n"
-        while time.monotonic() < deadline:
-            if await request.is_disconnected():
-                break
-            events, status = await run_in_threadpool(fetch, cursor)
-            for event in events:
-                cursor = event.id
-                yield f"id: {event.id}\ndata: {event.model_dump_json()}\n\n"
-                last_sent = time.monotonic()
-            if not events and JobStatus(status).is_terminal:
-                yield f"event: end\ndata: {json.dumps({'status': status})}\n\n"
-                break
-            if time.monotonic() - last_sent > _SSE_HEARTBEAT_SECONDS:
-                yield ": keep-alive\n\n"
-                last_sent = time.monotonic()
-            await asyncio.sleep(_SSE_POLL_SECONDS)
+        with state.live.follow(job_id, cursor):
+            while time.monotonic() < deadline:
+                if await request.is_disconnected():
+                    break
+                events, status = await state.live.news(job_id, cursor)
+                for cursor, event in events:
+                    yield f"id: {cursor}\ndata: {event}\n\n"
+                    last_sent = time.monotonic()
+                if not events and JobStatus(status).is_terminal:
+                    yield f"event: end\ndata: {json.dumps({'status': status})}\n\n"
+                    break
+                if time.monotonic() - last_sent > _SSE_HEARTBEAT_SECONDS:
+                    yield ": keep-alive\n\n"
+                    last_sent = time.monotonic()
+                await asyncio.sleep(POLL_SECONDS)
 
     return _CountedStream(
         generate(),

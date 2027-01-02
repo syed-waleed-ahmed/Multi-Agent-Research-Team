@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +29,10 @@ from .db import Database
 from .health import ProviderHealth
 from .insight_routes import router as insight_router
 from .jobs import JobManager, Runner
+from .live import LiveEvents
 from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
-from .routes import health_router, router
+from .routes import health_router, read_news, router
 from .settings import WebSettings
 from .state import ApiError, Planner, WebState
 from .team_routes import router as team_router
@@ -96,7 +98,10 @@ def create_app(
         settings=settings,
         db=db,
         jobs=jobs,
-        streams=ConcurrencyLimiter(settings.max_event_streams_per_ip),
+        streams=ConcurrencyLimiter(
+            settings.max_event_streams_per_ip, total=settings.max_event_streams
+        ),
+        live=LiveEvents(partial(read_news, db)),
         provider_health=ProviderHealth(),
         planner=planner,
         config=config,

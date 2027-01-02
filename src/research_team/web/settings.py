@@ -98,6 +98,8 @@ class WebSettings:
     global_jobs_per_day: int = 100
     api_requests_per_ip_per_minute: int = 300
     max_event_streams_per_ip: int = 4
+    #: In all; each one costs memory. Without a stream the website asks for the status.
+    max_event_streams: int = 200
     #: New workspaces that one visitor can create in a day.
     workspaces_per_ip: int = 20
     #: Plans that can be looked at without starting a run; each is one small model request.
@@ -128,6 +130,7 @@ class WebSettings:
             "GLOBAL_JOBS_PER_DAY": self.global_jobs_per_day,
             "API_REQUESTS_PER_IP_PER_MINUTE": self.api_requests_per_ip_per_minute,
             "MAX_EVENT_STREAMS_PER_IP": self.max_event_streams_per_ip,
+            "MAX_EVENT_STREAMS": self.max_event_streams,
             "JOB_RETENTION_DAYS": self.job_retention_days,
             "WORKSPACE_RETENTION_DAYS": self.workspace_retention_days,
             "WORKSPACE_IDLE_DAYS": self.workspace_idle_days,
@@ -192,6 +195,7 @@ class WebSettings:
             global_jobs_per_day=integer("GLOBAL_JOBS_PER_DAY"),
             api_requests_per_ip_per_minute=integer("API_REQUESTS_PER_IP_PER_MINUTE"),
             max_event_streams_per_ip=integer("MAX_EVENT_STREAMS_PER_IP"),
+            max_event_streams=integer("MAX_EVENT_STREAMS"),
             workspaces_per_ip=integer("WORKSPACES_PER_IP"),
             plans_per_ip_per_hour=integer("PLANS_PER_IP_PER_HOUR"),
             plans_per_day=integer("PLANS_PER_DAY"),

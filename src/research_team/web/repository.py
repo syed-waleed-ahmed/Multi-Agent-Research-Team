@@ -445,7 +445,7 @@ def add_event(
 
 
 def list_events(
-    session: Session, job_id: str, after_id: int = 0, limit: int = 200
+    session: Session, job_id: str, after_id: int = 0, limit: int | None = None
 ) -> Sequence[JobEvent]:
     return session.scalars(
         select(JobEvent)

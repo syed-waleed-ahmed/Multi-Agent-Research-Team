@@ -123,17 +123,19 @@ class SlidingWindowLimiter:
 
 
 class ConcurrencyLimiter:
-    """Caps simultaneous long-lived connections (SSE streams) per client."""
+    """Caps simultaneous long-lived connections (SSE streams) per client and in all."""
 
-    def __init__(self, limit: int) -> None:
+    def __init__(self, limit: int, *, total: int | None = None) -> None:
         self.limit = limit
+        self.total = total
         self._counts: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def acquire(self, key: str) -> bool:
         with self._lock:
             current = self._counts.get(key, 0)
-            if current >= self.limit:
+            full = self.total is not None and sum(self._counts.values()) >= self.total
+            if full or current >= self.limit:
                 return False
             self._counts[key] = current + 1
             return True
