@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from typing import TypeVar
 
 from .config import AppConfig
 from .draft import Draft
+from .earlier import EarlierRun, KnownFinding, places_of, recall, settle
 from .evidence import Card, Sheet
 from .exceptions import (
     NoSourcesError,
@@ -36,6 +37,7 @@ from .retrieval import (
     Reader,
     SiteSearch,
     Source,
+    is_wanted,
     merge_rankings,
     read_leads,
     reading_order,
@@ -53,6 +55,7 @@ from .roles import (
     check_statements,
     collect_evidence,
     correct_statements,
+    describe_cards,
     plan_research,
     topic_as_plan,
     write_code_example,
@@ -67,6 +70,9 @@ T = TypeVar("T")
 
 #: Memory and time one page may cost; the median page of a search has about 150 KB.
 MAX_PAGE_BYTES = 1_000_000
+#: Findings that the Writer is shown before those of earlier runs are left out. With its rules
+#: and the output, this is what Groq's free tier takes in one request (8,000 tokens a minute).
+MAX_EVIDENCE_CHARS = 22_000
 #: The smaller model that plans and checks, by the model that writes.
 _FAST_MODELS = {"openai/gpt-oss-120b": "openai/gpt-oss-20b"}
 
@@ -238,9 +244,13 @@ class ResearchRun:
         journal: Journal | None = None,
         plan: Plan | None = None,
         settings: TeamSettings | None = None,
+        continues: EarlierRun | None = None,
+        memory: Sequence[KnownFinding] = (),
     ) -> None:
         self.topic = topic
         self.settings = settings or TeamSettings()
+        self.continues = continues
+        self.memory = memory
         self.given_plan = plan
         self.style = style
         self.instructions = instructions
@@ -302,8 +312,11 @@ class ResearchRun:
     # -- steps -------------------------------------------------------------
     def _plan(self) -> dict[str, object]:
         plan = self.given_plan or self.make_plan()
-        self.research.plan = replace(plan, questions=plan.questions[: self.limits.questions])
-        return {"questions": [question.text for question in plan.questions]}
+        questions = plan.questions[: self.limits.questions]
+        if self.continues:
+            questions = (*self.continues.questions, *questions)
+        self.research.plan = replace(plan, questions=questions)
+        return {"questions": [question.text for question in questions]}
 
     def make_plan(self) -> Plan:
         """Ask the Planner. This is also all that a preview of the plan does."""
@@ -332,21 +345,95 @@ class ResearchRun:
 
     def _collect(self) -> dict[str, object]:
         research, limits = self.research, self.limits
-        questions = research.plan.questions
+        # The questions of a continued run are answered; the search is for those after them.
+        first = len(self.continues.questions) if self.continues else 0
+        questions = research.plan.questions[first:]
+        self._take_over(first, questions)
         rankings = self._search_and_read(questions, limits.pages)
         for position, question in enumerate(questions):
-            self._extract(position, question, rankings[position])
+            self._extract(first + position, question, rankings[position])
         for position, missing in list(research.gaps.items())[: limits.follow_ups]:
-            follow_up = Question(missing, missing, questions[position].asked_by)
+            follow_up = Question(missing, missing, research.plan.questions[position].asked_by)
             (ranking,) = self._search_and_read([follow_up], limits.follow_up_pages)
             self._extract(position, follow_up, ranking)
-        if not research.cards:
+        if all(card.found_on for card in research.cards):  # also if there are none
             raise self._nothing_found()
+        reused = self._settle(questions)
         return {
             "sources": len(research.sources),
             "unread": len(research.unread),
             "cards": len(research.cards),
+            **reused,
         }
+
+    def _take_over(self, first: int, questions: Sequence[Question]) -> None:
+        """Start with what earlier runs found: the one that is continued, and the memory."""
+        research, settings = self.research, self.settings
+
+        def may_use(url: str) -> bool:
+            return is_wanted(url, settings.only_sites, settings.blocked_sites)
+
+        if self.continues:
+            research.cards += [
+                card
+                for card in self.continues.cards
+                if all(may_use(source.url) for source in card.sources)
+            ]
+            for position in range(first):
+                self._on_reused(position)
+        memory = [one for one in self.memory if all(may_use(quote.url) for quote in one.quotes)]
+        for position, question in enumerate(questions, start=first):
+            for finding in self._recall(question, memory):
+                research.cards.append(finding.card(self._next_number(), position))
+            self._on_reused(position)
+
+    def _recall(self, question: Question, memory: Sequence[KnownFinding]) -> list[KnownFinding]:
+        """What earlier runs found for a question; the same again when this run goes on."""
+        if not self.settings.memory:
+            return []
+        # Another run can be finished or deleted in between, and its findings with it.
+        key = self.journal.key("memory", [question.text, question.query]) if self.journal else ""
+        kept = self.journal.get(key) if self.journal else None
+        if kept is not None:
+            return [KnownFinding.restore(one) for one in kept]
+        known = {place for card in self.research.cards for place in places_of(card)}
+        found = recall(question, memory, known=known)
+        if self.journal:
+            self.journal.put(key, [asdict(one) for one in found])
+        return found
+
+    def _settle(self, asked: Sequence[Question]) -> dict[str, object]:
+        """Put the findings of earlier runs next to those of this one, as far as they hold.
+
+        The new ones come first, and the old ones have to fit into what the Writer can be shown.
+        """
+        research = self.research
+        if self.continues:
+            old_gaps = self.continues.open_gaps(asked, research.gaps.values())
+            research.gaps = {**old_gaps, **research.gaps}
+        old = [card for card in research.cards if card.found_on]
+        if not old:
+            return {}
+        new = [card for card in research.cards if not card.found_on]
+        room = MAX_EVIDENCE_CHARS - len(describe_cards(new))
+        kept: list[Card] = []
+        named = {card.question for card in new}
+        for card in settle(old, new, research.sources):
+            if card.question not in named:  # its question is shown above it
+                room -= len(research.plan.questions[card.question].text)
+                named.add(card.question)
+            room -= len(describe_cards([card]))
+            if room < 0:
+                break
+            kept.append(card)
+        research.cards = [*new, *kept]
+        # A correction may use their sentences too.
+        pages = (source for card in kept for source in card.sources if source.read_on)
+        research.index.add(dict.fromkeys(pages))
+        return {"reused": len(kept), "left_out": len(old) - len(kept)}
+
+    def _next_number(self) -> int:
+        return max((card.number for card in self.research.cards), default=0) + 1
 
     def _code(self) -> dict[str, object]:
         try:
@@ -358,6 +445,7 @@ class ResearchRun:
                     self.topic,
                     self.research.cards,
                     instructions=add_note(self.instructions, self.settings.writer_note),
+                    today=self.today,
                 ),
             )
         except UnusableAnswerError as exc:
@@ -376,6 +464,7 @@ class ResearchRun:
                 instructions=add_note(self.instructions, self.settings.writer_note),
                 style=self.style,
                 max_tokens=self.report_tokens,
+                today=self.today,
             ),
         )
         self.research.draft = Draft.parse(text)
@@ -472,7 +561,7 @@ class ResearchRun:
                     question,
                     Sheet(passages),
                     position=position,
-                    first_number=len(research.cards) + 1,
+                    first_number=self._next_number(),
                     count=self.limits.findings,
                     focus=focus,
                 ),
@@ -579,6 +668,29 @@ class ResearchRun:
                     "question": position,
                     "statements": [card.statement for card in findings.cards],
                     "missing": findings.missing,
+                },
+            ),
+        )
+
+    def _on_reused(self, position: int) -> None:
+        """Report the findings of earlier runs with which a question starts, if there are any."""
+        cards = [card for card in self.research.cards if card.question == position]
+        if not cards:
+            return
+        count, question = len(cards), self.research.plan.questions[position]
+        kept = bool(question.asked_on)
+        emit(
+            self.on_progress,
+            ProgressEvent(
+                EventType.FINDINGS_REUSED,
+                self._stage,
+                f"{count} earlier finding{'' if count == 1 else 's'} "
+                f"{'kept' if kept else 'offered'} for: {question.text}",
+                {
+                    "question": position,
+                    "statements": [card.statement for card in cards],
+                    "found_on": [card.found_on for card in cards],
+                    "from_memory": not kept,
                 },
             ),
         )

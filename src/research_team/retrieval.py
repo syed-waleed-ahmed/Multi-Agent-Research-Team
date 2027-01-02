@@ -75,6 +75,9 @@ class Source:
     result: SearchResult
     kind: SourceKind
     sentences: tuple[str, ...]
+    #: Day on which an earlier run read it; empty if this run did. It then holds only the
+    #: sentences that were kept (see :mod:`research_team.earlier`).
+    read_on: str = ""
 
     @property
     def url(self) -> str:
@@ -297,6 +300,13 @@ def is_on_site(url: str, site: str) -> bool:
     return host == site or host.endswith(f".{site}")
 
 
+def is_wanted(url: str, only: Sequence[str], blocked: Sequence[str]) -> bool:
+    """Whether a page may be used when only some sites are wanted, or some are not."""
+    if any(is_on_site(url, site) for site in blocked):
+        return False
+    return not only or any(is_on_site(url, site) for site in only)
+
+
 class SiteSearch:
     """A search that is limited to some sites or leaves some out.
 
@@ -318,14 +328,9 @@ class SiteSearch:
         unwanted = " ".join(f"-site:{site}" for site in self._blocked[: self._MAX_NAMED])
         self._suffix = f" {wanted}" if wanted else f" {unwanted}"
 
-    def _is_wanted(self, url: str) -> bool:
-        if any(is_on_site(url, site) for site in self._blocked):
-            return False
-        return not self._only or any(is_on_site(url, site) for site in self._only)
-
     def search(self, query: str, *, num_results: int) -> list[SearchResult]:
         results = self._provider.search(query + self._suffix, num_results=num_results)
-        return [result for result in results if self._is_wanted(result.url)]
+        return [r for r in results if is_wanted(r.url, self._only, self._blocked)]
 
 
 class JournaledSearch:
@@ -493,6 +498,36 @@ def _terms(text: str) -> list[str]:
     return [_term(word) for word in words(text) if word not in STOPWORDS | _QUESTION_WORDS]
 
 
+class _Bm25:
+    """How well a text has the words of a question, seen against all texts it is among."""
+
+    def __init__(self, wanted: set[str], texts: Sequence[Counter[str]]) -> None:
+        spread = Counter(term for terms in texts for term in wanted & terms.keys())
+        count = len(texts)
+        self._rarity = {t: math.log(1 + (count - n + 0.5) / (n + 0.5)) for t, n in spread.items()}
+        self._average = sum(terms.total() for terms in texts) / max(count, 1)
+
+    def score(self, terms: Counter[str]) -> float:
+        length = 1 - _B + _B * terms.total() / max(self._average, 1)
+        return sum(
+            value * terms[term] * (_K1 + 1) / (terms[term] + _K1 * length)
+            for term, value in self._rarity.items()
+        )
+
+
+def rank_texts(question: str, texts: Sequence[str]) -> list[int]:
+    """The positions of short texts, the one that fits the question best first."""
+    found = [Counter(_terms(text)) for text in texts]
+    fit = _Bm25(set(_terms(question)), found)
+    return sorted(range(len(texts)), key=lambda position: -fit.score(found[position]))
+
+
+def overlap(wanted: str, text: str) -> float:
+    """The share of the main words of ``wanted`` that ``text`` has too."""
+    terms = set(_terms(wanted))
+    return len(terms & set(_terms(text))) / len(terms) if terms else 0.0
+
+
 @dataclass(eq=False)
 class _Window:
     source: Source
@@ -593,21 +628,13 @@ class PassageIndex:
     def _scores(
         self, wanted: set[str], windows: Sequence[_Window], ranking: Sequence[str]
     ) -> dict[int, float]:
-        spread = Counter(term for w in self._windows for term in wanted & w.terms.keys())
-        count = len(self._windows)
-        rarity = {t: math.log(1 + (count - n + 0.5) / (n + 0.5)) for t, n in spread.items()}
-        average = sum(w.terms.total() for w in self._windows) / max(count, 1)
+        fit = _Bm25(wanted, [window.terms for window in self._windows])
         ranks = {normalize_url(url): rank for rank, url in reversed(list(enumerate(ranking)))}
         scores: dict[int, float] = {}
         for window in windows:
-            length = 1 - _B + _B * window.terms.total() / max(average, 1)
-            score = sum(
-                value * window.terms[term] * (_K1 + 1) / (window.terms[term] + _K1 * length)
-                for term, value in rarity.items()
-            )
             rank = ranks.get(normalize_url(window.source.url))
             trust = 1.0 if rank is None else 1 + 1 / (1 + rank)
-            scores[id(window)] = score * window.weight * trust
+            scores[id(window)] = fit.score(window.terms) * window.weight * trust
         return scores
 
 
