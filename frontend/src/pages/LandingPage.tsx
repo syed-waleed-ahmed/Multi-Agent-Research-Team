@@ -32,10 +32,10 @@ const VALUE = [
 ];
 
 const STEPS = [
-  { title: "Describe your topic", text: "Add optional instructions, pick a depth and a report style." },
+  { title: "Describe your topic", text: "Add instructions if you like, and pick a depth and a report style. You can read the plan first and change it." },
   { title: "Follow the work", text: "See the plan, every search and every page as the agents get to them." },
-  { title: "Check what matters", text: "Click a number in the text, and its page opens at the quoted sentence." },
-  { title: "Keep it", text: "Copy it, download Markdown or JSON, or print it to PDF." },
+  { title: "Check what matters", text: "Click a number in the text to see the statement, the verdict and the quoted sentence, with a link to its place on the page." },
+  { title: "Keep it", text: "Pin it in your workspace, download it as Markdown, JSON or BibTeX, or print it to PDF." },
 ];
 
 const FEATURES = [
@@ -43,19 +43,27 @@ const FEATURES = [
   { title: "Sources by kind", text: "Papers, authorities, documentation, news, blogs and forums are named as such." },
   { title: "Live view of the team", text: "Real events over Server-Sent Events, with polling as a fallback." },
   { title: "Code when it helps", text: "A short example for technical topics, and none where it would be padding." },
-  { title: "Markdown & JSON download", text: "The report with its sources, or the full record with every quote." },
+  { title: "Downloads", text: "The report as Markdown, the full record as JSON, and the sources as BibTeX." },
   { title: "Print to PDF", text: "A print layout with just the report and its sources." },
-  { title: "Open source (MIT)", text: "Read the code, self-host it, change it." },
-  { title: "Free-tier friendly", text: "Per-visitor quotas, a job queue and reuse of identical recent requests." },
+];
+
+const WORKSPACE = [
+  { title: "Projects", text: "Keep the runs on one subject together. A project has an objective and settings that its new runs start with." },
+  { title: "The plan before the run", text: "Look at the questions and searches of the Planner first. Change them, add one or remove one." },
+  { title: "Your own Researchers", text: "Add up to three that look at the topic from their own side, leave notes for the other agents, and name sites to use or to leave out." },
+  { title: "Further questions", text: "Continue a finished run: the new report keeps what was found and adds the answers. Or put two reports side by side." },
+  { title: "Sources", text: "Every page that your runs have read is listed once, with the runs that cited it." },
+  { title: "Analytics", text: "Runs, confirmed statements, time and tokens, counted from the runs in your workspace." },
 ];
 
 const STACK = [
   { name: "Python", role: "Agents, retrieval and fact check" },
   { name: "Groq", role: "Language models" },
   { name: "Serper / Tavily", role: "Web search" },
+  { name: "PubMed / OpenAlex", role: "Papers" },
   { name: "FastAPI", role: "API and live event stream" },
   { name: "React", role: "This interface" },
-  { name: "SQLite / Postgres", role: "Job and result storage" },
+  { name: "SQLite / Postgres", role: "Workspaces, runs and reports" },
 ];
 
 const sectionHeading = "text-[1.75rem] leading-tight font-extrabold tracking-tight sm:text-[2.25rem]";
@@ -76,7 +84,7 @@ function HeroForm() {
       inputRef.current?.focus();
       return;
     }
-    void navigate("/research", { state: { topic: trimmed, autoStart: true } });
+    void navigate("/research/new", { state: { topic: trimmed, autoStart: true } });
   };
 
   return (
@@ -169,7 +177,7 @@ function RoutingSlip() {
         })}
       </ol>
       <p className="border-t border-line px-5 py-3.5 text-sm leading-6 text-fg-muted">
-        You follow every step live, then get the report with its evidence, sources and methodology.
+        You follow every step live, then read the report and its evidence.
       </p>
     </div>
   );
@@ -182,7 +190,7 @@ export default function LandingPage() {
   return (
     <>
       <section aria-labelledby="hero-heading">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 pt-12 pb-16 sm:px-6 md:pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:px-8 lg:pt-20 lg:pb-24">
+        <div className="mx-auto grid max-w-7xl gap-12 px-4 pt-12 pb-16 sm:px-6 md:pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:px-8 lg:pt-14 lg:pb-20">
           <div className="min-w-0">
             <h1
               id="hero-heading"
@@ -276,6 +284,29 @@ export default function LandingPage() {
           </section>
         </div>
       </div>
+
+      <section aria-labelledby="workspace-heading" className="border-t border-line bg-surface">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <h2 id="workspace-heading" className={sectionHeading}>
+            A workspace without an account
+          </h2>
+          <p className="mt-4 max-w-[60ch] text-[1.0625rem] leading-7 text-fg-muted">
+            Your runs are collected in a workspace that a key in your browser opens. Save the key as a file to open the
+            same workspace on another device.
+          </p>
+          <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            {WORKSPACE.map(({ title, text }) => (
+              <li key={title} className="border-t-2 border-fg pt-3">
+                <h3 className="font-bold">{title}</h3>
+                <p className="mt-1 text-[0.9375rem] leading-7 text-fg-muted">{text}</p>
+              </li>
+            ))}
+          </ul>
+          <Link to="/workspace" className={buttonClasses("secondary", "lg", "mt-10")}>
+            Open your workspace
+          </Link>
+        </div>
+      </section>
 
       <section aria-labelledby="oss-heading" className="border-t border-line">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">

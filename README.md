@@ -1,346 +1,195 @@
 # Multi-Agent Research Team
 
-Give it a topic, and a team of AI agents plans the research, reads web pages and
-writes a report in which every statement links to the sentence it rests on. A
-separate agent checks each statement against that sentence before you see the
-report. It runs as a web app (FastAPI and React) and as a CLI, on
-[Groq](https://console.groq.com/) and [Serper](https://serper.dev/). Every
-required service has a free tier that needs no credit card.
+Give it a topic, and a team of AI agents searches the web, reads the pages and writes a report. Every statement links to
+the sentence it rests on, and a separate agent checks it against that sentence before you see the report. It is for
+people who want to verify what they read, and for developers who want to see or change how such a report is made.
 
 [![CI](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Multi-Agent-Research-Team)
 [![Release](https://img.shields.io/github/v/release/syed-waleed-ahmed/Multi-Agent-Research-Team?sort=semver)](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/releases/latest)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Style: ruff](https://img.shields.io/badge/style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
-[![Typed: mypy](https://img.shields.io/badge/typed-mypy-2A6DB2.svg)](https://mypy-lang.org/)
 
-[Live demo](https://multi-agent-research-team-aasz.onrender.com) ·
-[API reference](docs/API.md) ·
-[Architecture](docs/ARCHITECTURE.md) ·
-[Changelog](CHANGELOG.md) ·
-[Contributing](CONTRIBUTING.md)
+[Live demo](https://multi-agent-research-team-aasz.onrender.com) · [Quick start](#quick-start) ·
+[Documentation](docs/README.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![The top of a finished report: the result of the fact check, the summary with numbered
-citations, and the cited sources beside it](docs/screenshots/report.png)
+![A finished report: the result of the fact check, the summary with numbered citations and the cited sources beside
+it](docs/screenshots/report.png)
 
-## Contents
+It runs as a website with an HTTP API and as a command line program. All services it needs have a free plan without a
+credit card. The [live demo](https://multi-agent-research-team-aasz.onrender.com) runs on such plans: the first visit
+after a pause takes about a minute, and the number of runs per day is limited.
 
-- [Features](#features)
-- [Live demo](#live-demo)
-- [Screenshots](#screenshots)
-- [How it works](#how-it-works)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Quick start](#quick-start)
-- [Configuration](#configuration)
-- [Using the CLI](#using-the-cli)
-- [Using the API](#using-the-api)
-- [Deployment](#deployment)
-- [Free-tier limits](#free-tier-limits)
-- [Testing](#testing)
-- [Project structure](#project-structure)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
+## What makes it different
 
-## Features
+- **Quotes are copied, not written.** An agent selects sentences of a page by their number, and code copies the words. A
+  quote in a report therefore stands on the page that it names.
+- **The writer works from evidence.** It gets a list of findings with quotes and has to cite one for every statement.
+- **Another agent checks each statement.** What its source does not say is corrected once or removed. What could not be
+  checked is marked in the text.
+- **You can look behind every sentence.** Click a citation to see the quote, the verdict, and what was changed and why.
+- **The cost is limited before a run.** Code fixes the order of the steps and the largest number of searches and pages.
+  Nothing on a web page can change them.
 
-- **Evidence first.** The Writer never sees a web page. It gets a list of findings,
-  each with sentences that code copied from the page, and cites one of them for every
-  statement.
-- **Every statement is checked.** The Fact-checker compares each one with the
-  sentences it cites. What does not hold is corrected once or removed, and what could
-  not be checked is marked in the text.
-- **Links to the sentence.** A citation opens the page and makes the browser scroll to
-  the quoted words.
-- **Nothing hidden.** The Evidence tab lists each statement with its quotes, what was
-  corrected and why, and the questions that the pages did not answer.
-- **Live progress.** Every search, page, model request, wait and fallback comes from the
-  engine over Server-Sent Events. Nothing is simulated.
-- **Fixed limits.** A run has a fixed order of steps and a fixed number of searches and
-  pages, so it always ends and nothing on a web page can add a step.
-- **Built for free tiers.** The engine reads the provider's quota headers and waits
-  before a limit is hit. It retries only the failed request, falls back to another model,
-  caches results, and limits runs per visitor and per day.
-- **Three report types.** Technical report, executive brief or tutorial, as Markdown,
-  JSON, or print and PDF.
-- **Ready to operate.** Jobs survive a restart and can be cancelled, with SQLite or
-  Postgres, migrations, readiness checks and security headers.
-- **An evaluation you can run.** Reports are scored for the points they cover and for
-  whether the cited page supports them: [results](docs/EVALUATION.md#results).
-
-## Live demo
-
-<https://multi-agent-research-team-aasz.onrender.com> runs on the free tiers of
-Render and Neon. The first visit after 15 idle minutes takes about a minute to
-wake the server, and each visitor gets 10 research runs per day. The interactive
-API documentation is at
-[`/api/docs`](https://multi-agent-research-team-aasz.onrender.com/api/docs).
-
-## Screenshots
-
-The images on this page come from the scripted test engine of the end-to-end tests, so
-the report in them is sample text.
-
-| Landing page | A run at work |
-| --- | --- |
-| ![Landing page](docs/screenshots/landing.png) | ![Agents at work](docs/screenshots/workspace-running.png) |
-
-## How it works
-
-```mermaid
-flowchart LR
-    topic([Topic + options]) --> P[Planner<br/>questions · searches]
-    P --> S[Search and read<br/>code only]
-    S --> R[Researcher<br/>findings with quotes]
-    R -. open question .-> S
-    R --> C[Coder<br/>only if planned]
-    C --> W[Writer<br/>report from findings]
-    W --> F[Fact-checker<br/>confirm · correct · remove]
-    F --> report([Report + evidence])
-```
-
-1. **Plan.** The Planner splits the topic into questions, each with a web search, and
-   decides whether a code example would help.
-2. **Search and read.** Code runs the searches, merges their results, opens the pages and
-   numbers their sentences. It opens only addresses that a search returned.
-3. **Findings.** For each question the Researcher picks sentences by their number, and
-   code copies the words. A model never types a quote or a link. What the pages do not
-   answer is noted, and deeper runs search for it once more.
-4. **Code, if planned.** The Coder writes a short example from the findings. Python code is
-   checked for syntax and never run.
-5. **Write.** The Writer sees the findings and nothing else. A statement that cites none
-   gets one chance to find a source and is taken out otherwise. Code adds the questions that
-   the pages left open.
-6. **Check.** The Fact-checker compares every statement with the sentences it cites and the
-   text around them. A statement that fails is corrected once with other passages from the
-   pages that were read, and checked again. If it fails again, it is removed.
-
-| Depth | Questions | Pages read, at most |
-| --- | --- | --- |
-| `quick` | 2 | 4 |
-| `standard` | 4 and 1 follow-up | 10 |
-| `deep` | 6 and 2 follow-ups | 16 |
-
-The check shows that a page says what the report says. It does not show that the page is
-right, and it is done by a language model that can be wrong. Open the links before you rely
-on an important statement.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  browser[Browser] --> site[React website] --> api["FastAPI (/api/v1, SSE)"] --> runner["Job runner (threads)"] --> engine[Research engine]
-  cli[CLI] --> engine
-  api --- middleware[Security middleware]
-  runner --- db[(SQLite / Postgres)]
-  engine --> llm["Groq / fallbacks"]
-  engine --> search[Serper / Tavily]
-  engine --> pages[Public web pages]
-```
-
-The research engine is a reusable library with one entry point,
-`run_research_workflow(topic, config, options)`. The CLI and the web app are
-thin interfaces over it. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the
-component and sequence diagrams, and
-[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) the reasons for the design.
-
-## Technology stack
-
-| Layer | Technology |
-| --- | --- |
-| Agents | Own pipeline and client for OpenAI-compatible APIs (httpx, Pydantic); no agent framework |
-| LLM | Groq `openai/gpt-oss-120b` (default); Gemini, OpenRouter, Ollama, OpenAI-compatible as fallbacks |
-| Web search | Serper (Google results), Tavily fallback |
-| Backend | Python 3.10+, FastAPI, Uvicorn, SQLAlchemy 2, Alembic, SQLite / PostgreSQL (pg8000) |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, react-router, react-markdown, lucide icons |
-| Quality | pytest, Ruff, mypy, Vitest, ESLint, Playwright, pip-audit, npm audit |
-| Delivery | Docker, Render Free blueprint, GitHub Actions |
+Other projects have parts of this, and a few small ones all of it. [docs/LANDSCAPE.md](docs/LANDSCAPE.md) compares them.
 
 ## Quick start
 
-Requirements: Python 3.10+ (3.11+ recommended), Node 22.22+, a free
-[Groq API key](https://console.groq.com/keys) and a free
-[Serper API key](https://serper.dev).
+You need a free [Groq key](https://console.groq.com/keys) for the language models and a free [Serper
+key](https://serper.dev) for web search.
 
 ```bash
 git clone https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team.git
 cd Multi-Agent-Research-Team
-
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -e ".[web]"
-
-cp .env.example .env                 # then add GROQ_API_KEY and SERPER_API_KEY
-
-cd frontend && npm ci && npm run build && cd ..
-research-team-web                    # open http://localhost:8000
+cp .env.example .env
 ```
 
-CLI only? `pip install -e .` is enough (no Node needed).
+Enter both keys in `.env`. Then choose one of the two ways.
 
-## Configuration
-
-All settings come from environment variables (or `.env`). The essentials:
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `GROQ_API_KEY` | yes* | | Groq API key (*unless another `LLM_PROVIDER` is used) |
-| `SERPER_API_KEY` | yes* | | Serper key (*or `TAVILY_API_KEY`) |
-| `GROQ_MODEL` | no | `openai/gpt-oss-120b` | Groq model id |
-| `SYNTHESIS_MAX_TOKENS` | no | `5000` | Longest report, in tokens |
-| `GROQ_MAX_RETRIES` | no | `3` | Retries for a single failed model request |
-| `REASONING_EFFORT` | no | `low` | Reasoning budget for reasoning models |
-| `LLM_PROVIDER` / `LLM_FALLBACK_PROVIDERS` | no | `groq` / – | Primary provider and ordered fallbacks |
-| `TAVILY_API_KEY` | no | | Fallback web search |
-| `DATABASE_URL` | no | SQLite file | Postgres URL for persistence (e.g. Neon) |
-| `LOG_LEVEL` | no | `INFO` | Logging level |
-
-Abuse-protection limits (`JOBS_PER_IP_PER_DAY`, `GLOBAL_JOBS_PER_DAY`,
-`MAX_CONCURRENT_JOBS`, …), CORS, proxy and timeout settings are documented in
-[`.env.example`](.env.example).
-
-## Using the CLI
-
-```bash
-multi-agent-research-team --topic "SQLite WAL mode: limits and when to use it" --depth quick
-multi-agent-research-team --topic "Vector databases for RAG" --style executive_brief -o reports/rag.md
-multi-agent-research-team --topic "..." --model openai/gpt-oss-20b --temperature 0.4
-python -m research_team --topic "..."        # same thing
-```
-
-The report goes to **stdout**; progress, logs and errors go to **stderr**, so
-`... --quiet > report.md` captures only the report. `-o` saves the full
-document (report, the pages that were read, methodology).
-
-| Flag | Description |
-| --- | --- |
-| `--topic` | Required. Research topic or question. |
-| `--depth` | `quick`, `standard` or `deep`: [questions and pages](#how-it-works). |
-| `--style` | `technical_report`, `executive_brief`, `tutorial`. |
-| `--instructions` | Extra guidance, e.g. audience or focus. |
-| `-o, --output` | Save the full Markdown document to a file. |
-| `--check-claims` | After the run, check the finished report once more with a second model. |
-| `--check-model` | Model for `--check-claims` (default: the run's own model). |
-| `--provider`, `--model` | LLM provider and model. |
-| `--temperature`, `--max-tokens`, `--max-retries` | Model tuning. |
-| `--timeout`, `--workflow-timeout` | Time limits for one model request and for the whole run (seconds). |
-| `-v`, `-q`, `--log-level` | Verbosity. |
-| `--version` | Print the version. |
-
-The report is always checked while it is made. `--check-claims` adds an independent second
-look: it opens the cited pages again and lets a model of your choice (`--check-model`) judge
-each cited statement. The result is printed to stderr and added to the `-o` document. If the
-second look fails, the report is still delivered.
-
-Exit codes: `0` success · `1` workflow failure (rate limit, cancellation,
-timeout), or the report could not be saved · `2` configuration error ·
-`3` missing dependency · `130` interrupted.
-
-## Using the API
-
-The web app exposes a versioned REST API with interactive docs at
-**`/api/docs`**. Full reference: [docs/API.md](docs/API.md).
-
-```bash
-# submit
-curl -s -X POST localhost:8000/api/v1/research -H 'Content-Type: application/json' \
-     -d '{"topic": "How to choose a vector database for RAG", "depth": "quick"}'
-# follow live progress
-curl -N localhost:8000/api/v1/research/<id>/events
-# fetch the result / download
-curl -s localhost:8000/api/v1/research/<id>/result
-curl -OJ "localhost:8000/api/v1/research/<id>/download?format=md"
-```
-
-## Deployment
-
-One Docker image serves the website and the API. The repository includes a
-[Render](https://render.com) Free blueprint ([`render.yaml`](render.yaml)) and
-supports an optional free [Neon](https://neon.tech) Postgres database for
-persistence. Step-by-step instructions, the verification checklist and
-alternatives are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**With Docker:**
 
 ```bash
 docker build -t multi-agent-research-team .
-docker run --rm -p 8000:8000 --env-file .env multi-agent-research-team
+docker run --rm -p 8000:8000 --env-file .env -e EPHEMERAL_DISK=false \
+  -v research-data:/app/data multi-agent-research-team
 ```
 
-## Free-tier limits
-
-Free is not unlimited. Verified on 2026-11-15 (details and sources in
-[docs/FREE_TIER_INFRASTRUCTURE.md](docs/FREE_TIER_INFRASTRUCTURE.md)):
-
-- **Groq** (read again on 2026-12-22): 10 requests/minute, 100 requests/day and
-  8,000 tokens/minute per model. In November it was 1,000 requests/day. A run
-  uses ~7 requests and ~10–16K tokens, so rate-limit pauses during a run are
-  normal and handled automatically.
-- **Serper**: 2,500 free searches at signup (each run uses 2–6).
-- **Render Free**: sleeps after 15 minutes idle (first request takes ~1 minute),
-  750 instance hours/month, ephemeral disk — use Neon to keep results.
-- The shipped limits are 10 runs per visitor per day, 20 per day in total and one
-  run at a time. Groq's daily quota is now the tighter limit: about 14 runs per
-  model, or about 28 with the fallback model in `render.yaml`. This is a
-  portfolio-scale service, not a high-traffic one.
-
-## Testing
+**With Python 3.10 or newer and Node.js 22.22 or newer:**
 
 ```bash
-pytest                            # backend: unit + integration (no network, no keys)
-cd frontend && npm run test       # frontend unit/component tests
-cd frontend && npm run test:e2e   # Playwright end-to-end journey
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[web]"
+cd frontend
+npm ci
+npm run build
+cd ..
+research-team-web
 ```
 
-The backend suite runs the whole pipeline with scripted model answers, search results and
-pages, and the web API against an in-memory database. It covers retries, fallbacks, waits for
-quota, cancellation, restart recovery, hostile page content and security headers. The
-end-to-end tests run the real app and the real pipeline in the same scripted world. CI also
-runs Ruff, mypy, ESLint, TypeScript checks, dependency audits and a smoke test of the Docker
-image.
+Open <http://localhost:8000>. For the command line alone, `pip install -e .` is enough, without Node.js.
 
-These tests do not measure how good the reports are. That is what the
-[evaluation](docs/EVALUATION.md) is for; it needs API keys and is not part of CI.
+## How a run works
 
-## Project structure
-
-```text
-├── src/research_team/
-│   ├── cli.py                     # CLI
-│   ├── workflow.py                # the one entry point: run_research_workflow()
-│   ├── pipeline.py                # order of the steps, limits, fallback to other models
-│   ├── roles.py                   # what each agent is asked and what it may answer
-│   ├── retrieval.py, pages.py     # search, ranking, reading pages, picking passages
-│   ├── evidence.py, draft.py      # findings with quotes; the report as statements
-│   ├── verification.py            # check, correct, remove
-│   ├── assembly.py, report.py     # links, references, methodology
-│   ├── llm.py, providers.py       # client for the chat APIs, quota, retries
-│   ├── search.py                  # Serper and Tavily
-│   ├── claims.py                  # second look at a finished report (CLI, evaluation)
-│   ├── progress.py                # the team, progress events, cancellation
-│   ├── config.py, exceptions.py, logging_config.py, text.py
-│   └── web/                       # FastAPI app, routes, jobs, database, migrations
-├── frontend/                      # React and TypeScript website
-├── tests/                         # backend tests; tests/e2e/server.py for the browser tests
-├── evals/                         # report quality: topics, scoring, results
-├── docs/                          # architecture, deployment, API, evaluation, screenshots
-└── Dockerfile, render.yaml        # deployment
+```mermaid
+flowchart LR
+    topic([Topic]) --> P[Planner<br/>questions]
+    P --> S[Search and read<br/>code only]
+    S --> R[Researcher<br/>findings with quotes]
+    R -.->|open question| S
+    R --> C[Coder<br/>only if planned]
+    C --> W[Writer<br/>report]
+    R --> W
+    W --> F[Fact-checker<br/>confirm, correct, remove]
+    F --> report([Report with evidence])
 ```
 
-## Contributing
+1. The **Planner** splits the topic into questions with a search for each. You can change them before the run.
+2. Code searches, opens the best pages and numbers their sentences. It opens only addresses that a search returned.
+   Articles on PubMed are read through its official interface.
+3. The **Researcher** selects the sentences that answer each question and notes what is missing. Deeper runs search for
+   that once more.
+4. The **Coder** writes a short example if the plan asks for one. Python code is checked for its syntax and never run.
+5. The **Writer** writes the report from the findings.
+6. The **Fact-checker** compares each statement with its quotes. A statement that fails is corrected once from the pages
+   that were read and checked again, or removed.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup, the quality gates and the
-pull request workflow. Questions, bug reports and feature requests go to the
-[issues](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/issues).
-Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+| Depth | Questions | Pages at most | Searches at most |
+| --- | --- | --- | --- |
+| `quick` | 2 | 4 | 2 |
+| `standard` | 4 | 10 | 5 |
+| `deep` | 6 | 16 | 8 |
 
-## Security
+## Features
 
-Credentials belong in a git-ignored `.env` file or your host's secret store and
-must never be committed. The threat model, controls and dependency advisories
-are documented in the [security policy](SECURITY.md), which also explains how
-to report a vulnerability.
+- **Workspace without an account.** Your browser makes a random key that keeps your runs, projects and settings
+  together. A recovery file opens the workspace elsewhere.
+- **Projects** with an objective and default settings for their runs.
+- **Plan and team.** Edit the questions, leave notes for the agents, add up to three Researchers with their own focus,
+  and choose which sites to use or to avoid.
+- **Further questions.** A finished run can be continued. The new report keeps what was found and adds the answers.
+- **Memory of a workspace.** New runs can use confirmed findings of earlier ones, marked with their day, and search the
+  web as usual. It is off by default.
+- **Papers.** With a free key for OpenAlex a run also searches for papers if its plan asks for them.
+- **Live progress.** Each search, page, request and wait is shown when it happens.
+- **Evidence inspector, source library, comparison and analytics.** See what a statement rests on, which pages your runs
+  read, how two reports differ, and how many requests and tokens each agent used. Statements that rest on a single
+  source, or only on forums and blogs, are labelled.
+- **Reports** as technical report, executive brief or tutorial, with download as Markdown or JSON, the cited pages as
+  BibTeX, and a print view.
+- **Runs that survive.** After a restart of the server a run goes on where it stopped. A run that ended because a quota
+  was used up can be resumed later.
+- **Several model providers.** Groq is the default; Gemini, OpenRouter, Ollama and any server with the chat API of
+  OpenAI work too, also as a fallback.
 
-## License
+| The plan before a run | A run at work |
+| --- | --- |
+| ![Two questions of a plan with their searches, ready to be changed](docs/screenshots/new-research.png) | ![The page of a run with its agents, one of them working](docs/screenshots/workspace-running.png) |
+| **The workspace** | **Analytics** |
+| ![Figures of the last 30 days, a run in progress, recent runs and a project](docs/screenshots/overview.png) | ![Runs by day and the results of the fact check](docs/screenshots/analytics.png) |
 
-[MIT](LICENSE)
+The pictures show sample text from the scripted test server.
+
+## Command line
+
+```bash
+multi-agent-research-team --topic "SQLite WAL mode: limits and when to use it" --depth quick
+multi-agent-research-team --topic "Vector databases for RAG" --style executive_brief -o report.md
+```
+
+The report goes to the standard output, progress and errors to the error output. `-o` saves the report with its sources
+and the methodology. `--check-claims` opens the cited pages once more and judges the finished report against them;
+`--check-model` names the model for that. `--help` lists all options.
+
+The exit code is `0` after success, `1` if the run failed, `2` for a wrong configuration, `3` for a missing package and
+`130` after an interruption.
+
+## HTTP API
+
+```bash
+curl -s -X POST localhost:8000/api/v1/research \
+  -H 'Content-Type: application/json' \
+  -d '{"topic": "How to choose a vector database for RAG", "depth": "quick"}'
+```
+
+The answer contains the `id` of the run. Follow it at `/api/v1/research/{id}/events` and get the report at
+`/api/v1/research/{id}/result`. [docs/API.md](docs/API.md) is the reference; a running server has an interactive version
+at `/api/docs`.
+
+## Configuration
+
+Settings are environment variables or lines in `.env`. These are the ones to know first:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GROQ_API_KEY` | | Language models |
+| `SERPER_API_KEY` | | Web search |
+| `TAVILY_API_KEY` | | Second web search, or the only one |
+| `OPENALEX_API_KEY` | | Search for papers |
+| `LLM_PROVIDER`, `LLM_FALLBACK_PROVIDERS` | `groq` | Other model providers, and who takes over when a quota is used up |
+| `DATABASE_URL` | SQLite file in `data/` | Postgres for a server without a durable disk |
+| `JOBS_PER_IP_PER_DAY`, `GLOBAL_JOBS_PER_DAY` | `10`, `100` | Runs for one visitor and for all |
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) lists all settings and explains how to put the application on a server.
+
+## Limits
+
+- **The check can be wrong.** It is done by a language model. It compares a statement with its source and does not know
+  whether the source is right. Open the links before you rely on an important statement.
+- **The quality of version 3 has not been measured yet.** The [evaluation](docs/EVALUATION.md) describes the method and
+  has results for version 2 only.
+- **Only text pages are read.** PDF files, pages behind a login and pages that need JavaScript are not. Of an article on
+  PubMed only the abstract is read.
+- **Free plans are small.** Groq allows 100 requests a day for each model, and a run needs several. Runs wait when a
+  limit for the minute is reached. [docs/FREE_TIER_INFRASTRUCTURE.md](docs/FREE_TIER_INFRASTRUCTURE.md) has the numbers.
+- **One server instance.** The application is made for a small group of users, not for heavy traffic.
+
+## Project
+
+- [docs/](docs/README.md) contains the documentation, from the [architecture](docs/ARCHITECTURE.md) to the
+  [roadmap](docs/ROADMAP.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup for development, the tests and pull requests. Questions are
+  welcome as an [issue](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/issues).
+- [SECURITY.md](SECURITY.md) explains how to report a vulnerability and how the application protects itself.
+- [CITATION.cff](CITATION.cff) has the data to cite the project.
+
+Published under the [MIT licence](LICENSE).

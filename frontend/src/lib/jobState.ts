@@ -9,7 +9,7 @@
  */
 import type { ApiError } from "./api";
 import { domainOf } from "./format";
-import type { EventOut, JobDetail, JobOut, ResultOut } from "./types";
+import type { EventOut, JobDetail, JobOut, OwnRun, ResultOut } from "./types";
 import { isTerminal } from "./types";
 
 /** Live-update channel state, shown honestly in the UI. */
@@ -28,6 +28,8 @@ export type ConnectionState =
 export interface JobState {
   job: JobOut | null;
   result: ResultOut | null;
+  /** Where the run is kept; null while it is unknown and for a run of another workspace. */
+  own: OwnRun | null;
   events: EventOut[];
   connection: ConnectionState;
   /** Error that prevented loading the job at all (e.g. 404). */
@@ -40,6 +42,7 @@ export type JobAction =
   | { type: "reset" }
   | { type: "detail_loaded"; detail: JobDetail }
   | { type: "status_loaded"; job: JobOut }
+  | { type: "own_changed"; own: OwnRun }
   | { type: "events_received"; events: EventOut[] }
   | { type: "connection_changed"; connection: ConnectionState }
   | { type: "load_failed"; error: ApiError }
@@ -50,14 +53,15 @@ export const MAX_EVENTS = 1000;
 export const initialJobState: JobState = {
   job: null,
   result: null,
+  own: null,
   events: [],
   connection: "connecting",
   loadError: null,
   refreshError: null,
 };
 
-function withoutResult(detail: JobDetail): JobOut {
-  const { result: _result, ...job } = detail;
+function jobOf(detail: JobDetail): JobOut {
+  const { result: _result, own: _own, ...job } = detail;
   return job;
 }
 
@@ -92,12 +96,13 @@ export function jobReducer(state: JobState, action: JobAction): JobState {
     case "reset":
       return initialJobState;
     case "detail_loaded": {
-      const job = withoutResult(action.detail);
+      const job = jobOf(action.detail);
       if (!acceptSnapshot(state.job, job)) return state;
       return {
         ...state,
         job,
         result: action.detail.result ?? state.result,
+        own: action.detail.own,
         loadError: null,
         refreshError: null,
       };
@@ -105,6 +110,8 @@ export function jobReducer(state: JobState, action: JobAction): JobState {
     case "status_loaded":
       if (!acceptSnapshot(state.job, action.job)) return state;
       return { ...state, job: action.job, loadError: null, refreshError: null };
+    case "own_changed":
+      return { ...state, own: action.own };
     case "events_received": {
       const events = mergeEvents(state.events, action.events);
       return events === state.events ? state : { ...state, events };
@@ -177,6 +184,7 @@ export type TimelineKind =
   | "search_failed"
   | "page"
   | "page_failed"
+  | "findings"
   | "retry"
   | "wait"
   | "fallback"
@@ -277,6 +285,9 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
       }
       return { kind: "page", tone: "neutral", title: `Read “${title}”`, detail: domain };
     }
+    case "findings":
+    case "findings_reused":
+      return { kind: "findings", tone: "neutral", title: event.message || "Findings", detail: null };
     case "quota_wait":
       return { kind: "wait", tone: "neutral", title: event.message || "Waiting for the model's quota", detail: null };
     case "retry": {
@@ -335,4 +346,43 @@ export function plannedQuestions(events: readonly EventOut[]): string[] {
   const planned = events.find((event) => event.type === "stage_completed" && Array.isArray(event.data.questions));
   const questions = planned?.data.questions as unknown[] | undefined;
   return (questions ?? []).filter((question): question is string => typeof question === "string");
+}
+
+/** What the Researcher has for a question so far. */
+export interface QuestionProgress {
+  text: string;
+  /** The Researcher has looked at its pages at least once. */
+  answered: boolean;
+  statements: string[];
+  /** Findings of earlier runs that it starts with. */
+  reused: { statement: string; foundOn: string | null }[];
+  /** What the pages leave open; empty if nothing is, or if it is too early to say. */
+  missing: string;
+}
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+/** The questions of the plan with what was found for each; a second round adds to the first. */
+export function questionProgress(events: readonly EventOut[]): QuestionProgress[] {
+  const progress: QuestionProgress[] = plannedQuestions(events).map((text) => ({
+    text,
+    answered: false,
+    statements: [],
+    reused: [],
+    missing: "",
+  }));
+  for (const { type, data } of events) {
+    const question = progress[num(data.question) ?? -1];
+    if (!question) continue;
+    if (type === "findings_reused") {
+      const days = Array.isArray(data.found_on) ? (data.found_on as unknown[]) : [];
+      question.reused = strings(data.statements).map((statement, index) => ({ statement, foundOn: str(days[index]) }));
+    }
+    if (type !== "findings") continue;
+    question.answered = true;
+    question.statements = [...new Set([...question.statements, ...strings(data.statements)])];
+    question.missing = str(data.missing) ?? "";
+  }
+  return progress;
 }

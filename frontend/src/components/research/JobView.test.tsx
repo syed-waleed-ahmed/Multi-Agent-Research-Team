@@ -1,13 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InWorkspace } from "../../test/workspace";
 import { JobView } from "./JobView";
 
 function renderJob() {
   render(
-    <MemoryRouter>
+    <InWorkspace>
       <JobView jobId={"a".repeat(32)} meta={null} />
-    </MemoryRouter>,
+    </InWorkspace>,
   );
 }
 

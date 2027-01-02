@@ -37,7 +37,7 @@ export function ArchitectureDiagram() {
         <Box
           icon={<Monitor aria-hidden="true" className={iconClass} />}
           title="Browser (React)"
-          text="Submits a topic, follows live progress over Server-Sent Events and polls the job status as a fallback."
+          text="Holds the key of the workspace, submits topics, and follows a run over Server-Sent Events, with polling as a fallback."
         />
         <Connector label="HTTPS: JSON API + event stream" />
         <Box
@@ -79,7 +79,7 @@ export function ArchitectureDiagram() {
           <Box
             icon={<Search aria-hidden="true" className={iconClass} />}
             title="Web search"
-            text="Serper (Google results) or Tavily, with a fixed number of searches for each run."
+            text="Serper (Google results) or Tavily, and OpenAlex for papers, with a fixed number of searches for each run."
           />
           <Box
             icon={<FileText aria-hidden="true" className={iconClass} />}
@@ -89,7 +89,7 @@ export function ArchitectureDiagram() {
           <Box
             icon={<Database aria-hidden="true" className={iconClass} />}
             title="Storage"
-            text="SQLite or Postgres: jobs, progress events and results, deleted after a retention period."
+            text="SQLite or Postgres: workspaces, and runs with their events and reports. Runs that are not pinned are deleted after a while."
           />
         </div>
       </div>

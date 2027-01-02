@@ -1,15 +1,11 @@
-import { domainOf, formatPublished, safeHttpUrl } from "../../lib/format";
-import { sourceKindLabel } from "../../lib/labels";
+import { describePaper, pageFacts } from "../../lib/evidence";
+import { safeHttpUrl } from "../../lib/format";
 import type { PageOut } from "../../lib/types";
 
 function PageItem({ page }: { page: PageOut }) {
   const url = safeHttpUrl(page.url);
-  const facts = [
-    domainOf(page.url),
-    page.kind ? sourceKindLabel(page.kind) : null,
-    formatPublished(page.published),
-    page.problem || null,
-  ].filter(Boolean);
+  const facts = [pageFacts(page.url, page), page.problem].filter(Boolean);
+  const paper = page.paper ? describePaper(page.paper) : "";
   return (
     <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 py-3.5 break-inside-avoid">
       <span className="leading-6 font-bold text-accent tabular-nums">{page.number}</span>
@@ -27,6 +23,7 @@ function PageItem({ page }: { page: PageOut }) {
         ) : (
           <span className="leading-6 font-semibold wrap-break-word">{page.title || page.url}</span>
         )}
+        {paper && <p className="mt-0.5 text-sm wrap-break-word text-fg-muted">{paper}</p>}
         <p className="mt-0.5 text-sm wrap-break-word text-fg-subtle">{facts.join(", ")}</p>
       </div>
     </li>

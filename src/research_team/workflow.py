@@ -8,11 +8,13 @@ for the steps and :mod:`research_team.assembly` for the text around the report.
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from .assembly import (
     Bibliography,
+    earlier_pages,
     evidence_data,
     insert_example,
     source_list,
@@ -22,6 +24,8 @@ from .assembly import (
     write_open_questions,
 )
 from .config import AppConfig, get_config
+from .earlier import EarlierRun, KnownFinding
+from .journal import Journal
 from .logging_config import get_logger
 from .pipeline import LIMITS, Research, ResearchRun
 from .progress import EventType, ProgressCallback, ProgressEvent, RunControl, emit
@@ -33,8 +37,9 @@ from .report import (
     check_citations,
     enforce_max_length,
 )
-from .roles import REPORT_OUTLINES
+from .roles import REPORT_OUTLINES, Plan
 from .search import SearchResult, clean_text, normalize_url
+from .team import TeamSettings
 from .text import sanitize_user_text
 
 log = get_logger("workflow")
@@ -52,12 +57,21 @@ class ResearchOptions:
     instructions: str | None = None
     #: Model override for the primary provider (``None`` = configured default).
     model: str | None = None
+    #: The questions to answer; ``None`` leaves them to the Planner.
+    plan: Plan | None = None
+    team: TeamSettings = field(default_factory=TeamSettings)
+    #: A finished run whose findings are kept; ``plan`` then holds the further questions.
+    continues: EarlierRun | None = None
+    #: Findings of earlier runs to offer to the questions if ``team.memory`` is on.
+    memory: Sequence[KnownFinding] = ()
 
     def validate(self) -> None:
         if self.depth not in DEPTHS:
             raise ValueError(f"depth must be one of {', '.join(DEPTHS)}.")
         if self.report_style not in REPORT_STYLES:
             raise ValueError(f"report_style must be one of {', '.join(REPORT_STYLES)}.")
+        if self.continues is not None and self.plan is None:
+            raise ValueError("a run that continues another one needs a plan with its questions.")
 
 
 @dataclass(frozen=True)
@@ -101,6 +115,7 @@ def run_research_workflow(
     on_progress: ProgressCallback | None = None,
     control: RunControl | None = None,
     max_report_chars: int = DEFAULT_MAX_REPORT_CHARS,
+    journal: Journal | None = None,
 ) -> ResearchResult:
     """Research a topic and return the report with everything it rests on.
 
@@ -117,6 +132,9 @@ def run_research_workflow(
     control:
         Optional :class:`RunControl` for cancellation and a wall-clock budget.
         Defaults to one bounded by ``config.workflow_timeout``.
+    journal:
+        Optional :class:`~research_team.journal.Journal`. A run that failed goes on where
+        it stopped when it is started again with the same arguments and journal.
 
     Raises
     ------
@@ -141,17 +159,42 @@ def run_research_workflow(
     config = config or get_config()
     control = control or RunControl(config.workflow_timeout)
     log.info("Starting research: depth=%s style=%s", options.depth, options.report_style)
-    run = ResearchRun(
+    run = _prepare(
+        topic, config, options, on_progress=on_progress, control=control, journal=journal
+    )
+    return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
+
+
+def _prepare(topic: str, config: AppConfig, options: ResearchOptions, **more: Any) -> ResearchRun:
+    return ResearchRun(
         topic,
         config,
         depth=options.depth,
         style=options.report_style,
         instructions=options.instructions,
         model=options.model,
-        on_progress=on_progress,
-        control=control,
+        plan=options.plan,
+        settings=options.team,
+        continues=options.continues,
+        memory=options.memory,
+        **more,
     )
-    return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
+
+
+def plan_topic(
+    topic: str, config: AppConfig, options: ResearchOptions, *, control: RunControl | None = None
+) -> Plan:
+    """The questions a run would work on, for somebody who wants to see them first.
+
+    One request to the smaller model. Put the plan, changed or not, into the options of the
+    run: then the Planner is not asked again.
+    """
+    options.validate()
+    run = _prepare(sanitize_user_text(topic, 1000), config, options, control=control)
+    try:
+        return run.make_plan()
+    finally:
+        run.close()
 
 
 def complete(
@@ -213,7 +256,8 @@ def _result(
     )
     example = write_example(research, bibliography) if research.example else ""
     body, truncated = enforce_max_length(insert_example(body, example), max_report_chars)
-    kinds = {normalize_url(source.url): source.kind for source in research.sources}
+    pages = [*earlier_pages(research), *research.sources]
+    kinds = {normalize_url(source.url): source.kind for source in pages}
     parts = (body.rstrip(), write_open_questions(research), bibliography.references(kinds))
     report = "\n\n".join(filter(None, parts))
 
@@ -222,7 +266,11 @@ def _result(
         research,
         models=list(dict.fromkeys(attempt.model for attempt in run.team.attempts)),
         search_provider=run.search.name,
+        paper_provider=run.papers.name if run.papers else "",
         stage_durations=run.stage_durations,
+        settings=run.settings,
+        given_plan=run.given_plan is not None,
+        continues=run.continues,
     )
     usage = run.team.usage
     return ResearchResult(

@@ -3,8 +3,8 @@
 Supported backends
 ------------------
 * **SQLite** (default): zero setup, ideal locally. On free hosts with an
-  ephemeral filesystem (e.g. Render Free) data is lost on restart — the app
-  reports this through ``GET /api/v1/meta`` (``persistence: "ephemeral"``).
+  ephemeral filesystem (e.g. Render Free) data is lost on restart; with
+  ``EPHEMERAL_DISK=true`` the app reports this through ``GET /api/v1/meta``.
 * **PostgreSQL** (recommended in production): e.g. a free Neon database. URLs
   like ``postgres://`` or ``postgresql://`` are routed to the pure-Python,
   BSD-licensed ``pg8000`` driver; ``sslmode=require`` is translated into a
@@ -60,7 +60,7 @@ def normalize_database_url(url: str) -> tuple[str, dict[str, Any]]:
 class Database:
     """Owns the SQLAlchemy engine and session factory."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, *, ephemeral_disk: bool = False) -> None:
         self.url, connect_args = normalize_database_url(url)
         self.dialect = self.url.split(":", 1)[0].split("+", 1)[0]
         # A failed statement is logged without its values: topics, notes, ids of runs.
@@ -70,6 +70,7 @@ class Database:
         #: in-memory database is serialised. File/Postgres databases use a
         #: normal per-thread connection pool and need no lock.
         self._memory_lock: threading.RLock | None = None
+        self._ephemeral_disk = ephemeral_disk
 
         if self.dialect == "sqlite":
             connect_args.update({"check_same_thread": False, "timeout": 15})
@@ -94,8 +95,10 @@ class Database:
 
     @property
     def persistence(self) -> str:
-        """'ephemeral' for SQLite (assume container disk), 'persistent' otherwise."""
-        return "ephemeral" if self.dialect == "sqlite" else "persistent"
+        """'ephemeral' if the data is gone after a restart, 'persistent' otherwise."""
+        in_memory = self._memory_lock is not None
+        on_disk = self.dialect == "sqlite"
+        return "ephemeral" if in_memory or (on_disk and self._ephemeral_disk) else "persistent"
 
     @contextmanager
     def _serialised(self) -> Iterator[None]:
@@ -128,8 +131,8 @@ class Database:
             log.warning("Database ping failed: %s", exc)
             return False
 
-    def migrate(self) -> None:
-        """Apply all pending Alembic migrations."""
+    def migrate(self, revision: str = "head") -> None:
+        """Apply all pending Alembic migrations, or those up to ``revision``."""
         from alembic import command
         from alembic.config import Config
 
@@ -137,7 +140,7 @@ class Database:
         config.set_main_option("script_location", str(MIGRATIONS_DIR).replace("%", "%%"))
         with self._serialised(), self.engine.begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+            command.upgrade(config, revision)
         log.info("Database migrations applied (%s)", self.dialect)
 
     def dispose(self) -> None:

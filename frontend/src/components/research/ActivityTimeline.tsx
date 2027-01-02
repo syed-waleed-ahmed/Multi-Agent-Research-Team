@@ -11,6 +11,7 @@ import {
   FileX2,
   Hourglass,
   Play,
+  Quote,
   RotateCcw,
   Search,
   SearchX,
@@ -36,6 +37,7 @@ const KIND_ICONS: Record<TimelineKind, typeof Search> = {
   search_failed: SearchX,
   page: FileText,
   page_failed: FileX2,
+  findings: Quote,
   retry: RotateCcw,
   wait: Hourglass,
   fallback: ArrowRightLeft,
@@ -108,7 +110,8 @@ export function ActivityTimeline({ events, stages, connection, active }: Activit
           {items.length > 0 ? `${events.length} events, ${searches} web ${searches === 1 ? "search" : "searches"}` : ""}
         </p>
       </div>
-      <div ref={listRef} className="max-h-104 overflow-y-auto px-4 py-3 sm:px-5">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long list scrolls with the arrow keys */}
+      <div ref={listRef} role="region" aria-label="Activity log" tabIndex={0} className="max-h-104 overflow-y-auto px-4 py-3 sm:px-5">
         {items.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-fg-muted">
             {connection === "connecting" || connection === "reconnecting" ? (

@@ -26,7 +26,9 @@ export const DEPTH_INFO: Record<Depth, { label: string; description: string }> =
 export function depthDescription(depth: Depth, limits: readonly DepthOut[] | undefined): string {
   const { description } = DEPTH_INFO[depth];
   const limit = limits?.find((item) => item.id === depth);
-  return limit ? `Up to ${limit.questions} questions and ${limit.pages} pages. ${description}` : description;
+  if (!limit) return description;
+  const { questions, pages, papers } = limit;
+  return `Up to ${questions} questions${papers ? `, ${pages} pages and ${papers} papers` : ` and ${pages} pages`}. ${description}`;
 }
 
 export const REPORT_STYLE_INFO: Record<ReportStyle, { label: string; description: string }> = {
@@ -112,8 +114,23 @@ const API_ERROR_TITLES: Record<string, string> = {
   not_found: "Not found",
   forbidden: "Not allowed",
   already_finished: "This run has already finished",
-  not_ready: "The result is not ready yet",
+  not_ready: "There is no report yet",
   payload_too_large: "The request is too large",
+  invalid_name: "Please check the name",
+  too_many_questions: "The plan has too many questions",
+  unknown_researcher: "A question has no Researcher",
+  plan_failed: "The Planner gave no plan",
+  rate_limited: "The AI provider is busy",
+  hourly_plan_limit: "No plan previews left for this hour",
+  global_plan_limit: "No plan previews left for today",
+  not_resumable: "This run cannot be resumed",
+  no_evidence: "This report cannot be continued",
+  plan_required: "A further question is missing",
+  too_many_projects: "The workspace is full",
+  too_many_pinned: "No more runs can be pinned",
+  too_many_workspaces: "Too many new workspaces",
+  workspace_required: "No workspace",
+  invalid_workspace_key: "The workspace key is not valid",
   network_error: "Can't reach the server",
 };
 

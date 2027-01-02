@@ -10,13 +10,15 @@ Execution model
   ``MAX_QUEUED_JOBS`` caps the backlog; the API rejects work beyond it.
 * **Heartbeats and recovery.** A worker refreshes ``heartbeat_at`` on its
   running jobs every 15 s. At startup and every 30 s, jobs whose heartbeat is
-  stale (> 90 s) are marked ``failed`` with code ``interrupted`` (partial work
-  cannot be resumed) and unclaimed ``queued`` jobs are picked up. Jobs that
-  another live instance is still executing (e.g. during a zero-downtime
-  deploy) are left alone.
+  stale (> 90 s) go back into the queue, and unclaimed ``queued`` jobs are
+  picked up. Jobs that another live instance is still executing (e.g. during a
+  zero-downtime deploy) are left alone.
+* **Going on.** Every model answer, search and page of a run is kept in its
+  journal until it succeeds, so a run that is started again repeats nothing. It
+  may go on three times; then it is ``failed`` with the code ``interrupted``.
 * **Graceful shutdown.** On SIGTERM no new job starts; running jobs get up to
-  ``SHUTDOWN_DRAIN_SECONDS`` to finish before they are stopped, and queued
-  jobs stay queued for the next instance.
+  ``SHUTDOWN_DRAIN_SECONDS`` to finish before they are stopped and put back into
+  the queue, where the next instance finds them.
 * **Cancellation** is cooperative: a queued job is cancelled immediately; a
   running job stops at the engine's next checkpoint (before its next model
   request or search).
@@ -27,12 +29,15 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from ..config import AppConfig
+from ..earlier import EarlierRun
 from ..exceptions import (
     ConfigError,
     NoSourcesError,
@@ -42,13 +47,17 @@ from ..exceptions import (
     WorkflowCancelledError,
     WorkflowTimeoutError,
 )
-from ..logging_config import get_logger
+from ..journal import Journal
+from ..logging_config import get_logger, run_id_var, short_id
 from ..progress import EventType, ProgressEvent, RunControl
 from ..workflow import ResearchOptions, ResearchResult, run_research_workflow
 from . import repository as repo
+from . import workspaces as store
 from .db import Database
+from .insights import save_sources
 from .schemas import JobStatus, StageStatus
 from .settings import WebSettings
+from .team_schemas import PlanIO, TeamIO
 
 log = get_logger("web.jobs")
 
@@ -80,6 +89,11 @@ class JobObserver:
             if stage is None:
                 return
             now = repo.utcnow().isoformat()
+            spent = {
+                field: event.data[name]
+                for name, field in (("tokens", "+tokens"), ("usage", "usage"))
+                if name in event.data
+            }
             if event.type is EventType.STAGE_STARTED:
                 repo.update_stage(
                     session,
@@ -92,12 +106,19 @@ class JobObserver:
                 )
             elif event.type is EventType.STAGE_COMPLETED:
                 repo.update_stage(
-                    session, self.job_id, stage, status=StageStatus.COMPLETED.value, finished_at=now
+                    session,
+                    self.job_id,
+                    stage,
+                    status=StageStatus.COMPLETED.value,
+                    finished_at=now,
+                    **spent,
                 )
             elif event.type is EventType.STAGE_FAILED:
                 cancelled = event.data.get("error_type") == "WorkflowCancelledError"
                 status = StageStatus.CANCELLED if cancelled else StageStatus.FAILED
-                repo.update_stage(session, self.job_id, stage, status=status.value, finished_at=now)
+                repo.update_stage(
+                    session, self.job_id, stage, status=status.value, finished_at=now, **spent
+                )
             elif event.type is EventType.STAGE_SKIPPED:
                 repo.update_stage(session, self.job_id, stage, status=StageStatus.SKIPPED.value)
             elif event.type is EventType.SEARCH:
@@ -131,6 +152,24 @@ def result_payload(result: ResearchResult) -> dict[str, Any]:
         "token_usage": dict(result.token_usage),
         "truncated": result.truncated,
         "evidence": result.evidence or None,
+    }
+
+
+def run_stats(result: ResearchResult) -> dict[str, Any]:
+    """The figures of a finished run that lists and statistics show without its report."""
+    evidence = result.evidence or {}
+    outcomes = Counter(statement["outcome"] for statement in evidence.get("statements", ()))
+    pages = evidence.get("sources", ())
+    # Pages behind findings of earlier runs were read by those.
+    own = [page for page in pages if not page.get("reused")]
+    return {
+        "duration_seconds": round(result.duration_seconds, 2),
+        "tokens": result.total_tokens,
+        "statements": dict(outcomes),
+        "pages_read": sum(not page["problem"] for page in own),
+        "pages_failed": sum(bool(page["problem"]) for page in pages),
+        "pages_cited": sum(page["number"] is not None for page in own),
+        "open_questions": sum(bool(q["gap"]) for q in evidence.get("questions", ())),
     }
 
 
@@ -245,7 +284,7 @@ class JobManager:
             if job_id in self._submitted:
                 return
             self._submitted.add(job_id)
-        self._executor.submit(self._execute, job_id)
+        self._executor.submit(self._work, job_id)
 
     def cancel(self, job_id: str) -> None:
         """Cancel a queued job at once, or ask a running one to stop."""
@@ -261,7 +300,7 @@ class JobManager:
             control.cancel()
 
     def sweep(self, stale_after_seconds: float = _STALE_AFTER_SECONDS) -> int:
-        """Fail orphaned running jobs and pick up queued jobs; returns jobs submitted.
+        """Pick up orphaned running jobs and queued jobs; returns jobs submitted.
 
         Runs at startup and periodically, so work left behind by another
         instance (a crash, or a deploy that ended before a queued job started)
@@ -287,6 +326,13 @@ class JobManager:
             self._submitted.discard(job_id)
             self._controls.pop(job_id, None)
 
+    def _work(self, job_id: str) -> None:
+        token = run_id_var.set(short_id(job_id))
+        try:
+            self._execute(job_id)
+        finally:
+            run_id_var.reset(token)
+
     def _execute(self, job_id: str) -> None:
         if self._stopping.is_set():
             self._forget(job_id)  # leave it queued for the next instance
@@ -302,21 +348,33 @@ class JobManager:
                     return  # cancelled, or already taken by another instance
                 job = repo.get_job(session, job_id)
                 assert job is not None
-                topic = job.topic
+                topic, resumes, workspace_id = job.topic, job.resumes, job.workspace_id
+                continues, evidence = job.continues, job.kept if job.continues else None
                 options = ResearchOptions(
                     depth=job.depth,
                     report_style=job.report_style,
                     instructions=job.instructions,
                     model=job.model,
+                    plan=PlanIO(**job.plan).to_engine() if job.plan else None,
+                    team=TeamIO(**(job.team or {})).to_engine(),
                 )
         except Exception:
-            log.exception("Job %s could not be claimed; the next sweep tries again", job_id)
+            log.exception("The run could not be claimed; the next sweep tries again")
             self._forget(job_id)
             return
 
         observer = JobObserver(self.db, job_id)
+        kept = repo.DatabaseJournal(self.db, job_id)
         try:
             config = self._config_factory()
+            if continues and evidence:
+                earlier = EarlierRun.of(continues["topic"], continues["finished_on"], evidence)
+                options = replace(options, continues=earlier)
+            if workspace_id and options.team.memory:
+                since = repo.utcnow() - timedelta(days=self.settings.memory_days)
+                with self.db.session() as session:
+                    known = store.known_findings(session, workspace_id, since)
+                options = replace(options, memory=known)
             result = self._runner(
                 topic,
                 config,
@@ -324,28 +382,45 @@ class JobManager:
                 on_progress=observer,
                 control=control,
                 max_report_chars=self.settings.max_report_chars,
+                journal=Journal(kept),
             )
             with self.db.session() as session:
-                repo.save_result(session, job_id, result_payload(result))
-                repo.finish_job(session, job_id, JobStatus.SUCCEEDED)
-            log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
+                if repo.finish_job(
+                    session, job_id, JobStatus.SUCCEEDED, stats=run_stats(result), resumes=resumes
+                ):
+                    repo.save_result(session, job_id, result_payload(result))
+                    save_sources(session, job_id, result.evidence)
+            kept.clear()
+            log.info("The run succeeded in %.1fs", result.duration_seconds)
         except BaseException as exc:  # every failure must be recorded
             status, code, message = _error_for(exc)
             if code == "cancelled" and job_id in self._interrupted:
-                status, code = JobStatus.FAILED, "interrupted"
-                message = repo.INTERRUPTED_MESSAGE
+                with self.db.session() as session:
+                    job = repo.get_job(session, job_id)
+                    assert job is not None
+                    repo.resume_or_fail(session, job)
+                return
             if code in {"internal_error", "workflow_error", "invalid_request"}:
-                log.exception("Job %s failed (%s)", job_id, code)
+                log.exception("The run failed (%s)", code)
             else:
-                log.warning("Job %s ended: %s (%s)", job_id, code, exc)
+                log.warning("The run ended: %s (%s)", code, exc)
             event = "run_cancelled" if status is JobStatus.CANCELLED else "run_failed"
             with self.db.session() as session:
-                repo.add_event(session, job_id, event, None, message, {"code": code})
-                repo.finish_job(session, job_id, status, error_code=code, error_message=message)
+                if repo.finish_job(
+                    session,
+                    job_id,
+                    status,
+                    error_code=code,
+                    error_message=message,
+                    resumes=resumes,
+                ):
+                    repo.add_event(session, job_id, event, None, message, {"code": code})
             if not isinstance(exc, Exception):
                 raise
         finally:
             self._forget(job_id)
+            if control.cancelled:
+                self.cleanup()  # its visitor may have deleted it while it was at work
 
     # -- background threads ------------------------------------------------
     def _heartbeat_loop(self) -> None:
@@ -370,14 +445,19 @@ class JobManager:
 
     def cleanup(self) -> int:
         try:
+            idle_since = repo.utcnow() - timedelta(days=self.settings.workspace_idle_days)
             with self.db.session() as session:
                 removed = repo.delete_expired(session)
-            if removed:
-                log.info("Deleted %d expired job(s)", removed)
+                workspaces = store.delete_idle_workspaces(session, idle_since)
+                repo.delete_old_journals(session)
+            if removed or workspaces:
+                log.info("Deleted %d expired job(s), %d idle workspace(s)", removed, workspaces)
             return removed
         except Exception:  # pragma: no cover - janitor must never die
             log.exception("Cleanup failed")
             return 0
 
-    def expires_at(self) -> datetime:
-        return repo.utcnow() + timedelta(days=self.settings.job_retention_days)
+    def expires_at(self, *, in_workspace: bool = False) -> datetime:
+        settings = self.settings
+        days = settings.workspace_retention_days if in_workspace else settings.job_retention_days
+        return repo.utcnow() + timedelta(days=days)

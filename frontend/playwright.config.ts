@@ -20,6 +20,10 @@ function pythonCommand(): string {
 const quote = (value: string) => `"${value}"`;
 const serverScript = path.join("..", "tests", "e2e", "server.py");
 
+/** In the pictures the limits are as low as on a real server, and the agents are seen at work. */
+const pictures = process.argv.some((argument) => argument.includes("screenshots"));
+const pictureEnv = { E2E_MODEL_SECONDS: "1.5", E2E_JOBS_PER_HOUR: "10", E2E_JOBS_PER_DAY: "10", E2E_PLANS_PER_HOUR: "10" };
+
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
@@ -53,7 +57,7 @@ export default defineConfig({
     url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { E2E_PORT: String(port) },
+    env: { E2E_PORT: String(port), ...(pictures ? pictureEnv : {}) },
     stdout: "ignore",
     stderr: "pipe",
   },

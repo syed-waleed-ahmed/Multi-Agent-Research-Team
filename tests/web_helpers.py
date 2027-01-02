@@ -9,6 +9,7 @@ from typing import Any
 
 from research_team.config import AppConfig
 from research_team.progress import STAGES, EventType, ProgressEvent, Stage
+from research_team.roles import Plan
 from research_team.search import SearchResult
 from research_team.web.app import create_app
 from research_team.web.settings import WebSettings
@@ -19,7 +20,9 @@ SOURCE = SearchResult(
 )
 
 EVIDENCE = {
-    "questions": [{"text": "What is it?", "query": "q", "gap": ""}],
+    "questions": [
+        {"text": "What is it?", "query": "q", "asked_by": "", "gap": "", "asked_on": None}
+    ],
     "sources": [
         {
             "number": 1,
@@ -28,6 +31,10 @@ EVIDENCE = {
             "kind": "documentation",
             "published": None,
             "problem": "",
+            "accessed": "2026-12-30",
+            "reused": False,
+            "abstract": False,
+            "paper": None,
         }
     ],
     "findings": [
@@ -35,7 +42,16 @@ EVIDENCE = {
             "id": 1,
             "question": 0,
             "statement": "It is a guide.",
-            "quotes": [{"url": SOURCE.url, "text": "A guide.", "link": f"{SOURCE.url}#:~:text=A"}],
+            "quotes": [
+                {
+                    "url": SOURCE.url,
+                    "text": "A guide.",
+                    "link": f"{SOURCE.url}#:~:text=A",
+                    "before": "",
+                    "after": "It is short.",
+                }
+            ],
+            "found_on": None,
         }
     ],
     "statements": [
@@ -46,6 +62,8 @@ EVIDENCE = {
             "findings": [1],
             "before": "",
             "problem": "",
+            "origins": ["example.org"],
+            "labels": ["single_source"],
         }
     ],
 }
@@ -70,11 +88,14 @@ class FakeRunner:
         self.gate = gate
         self.on_call = on_call
         self.calls: list[dict[str, Any]] = []
+        #: What the journal of each call held when it started.
+        self.journals: list[dict[str, str]] = []
 
-    def __call__(self, topic, config, options, *, on_progress, control, max_report_chars):
+    def __call__(self, topic, config, options, *, on_progress, control, max_report_chars, journal):
         self.calls.append(
             {"topic": topic, "options": options, "max_report_chars": max_report_chars}
         )
+        self.journals.append(dict(journal._entries))
         if self.on_call:
             self.on_call()
         on_progress(ProgressEvent(EventType.RUN_STARTED, None, "Research run started"))
@@ -141,11 +162,22 @@ def make_settings(**overrides: Any) -> WebSettings:
     return WebSettings(**values)
 
 
-def make_app(runner: FakeRunner | None = None, *, config: AppConfig | None = None, **settings: Any):
+def no_planner(*_: Any, **__: Any) -> Plan:
+    raise AssertionError("this test did not expect a request to the Planner")
+
+
+def make_app(
+    runner: FakeRunner | None = None,
+    *,
+    config: AppConfig | None = None,
+    planner: Any = no_planner,
+    **settings: Any,
+):
     return create_app(
         make_settings(**settings),
         config=config or AppConfig(groq_api_key="gk", serper_api_key="sk"),
         runner=runner or FakeRunner(),
+        planner=planner,
     )
 
 

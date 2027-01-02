@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -23,13 +24,19 @@ from .. import __version__
 from ..config import AppConfig, load_environment
 from ..exceptions import ConfigError
 from ..logging_config import configure_logging, get_logger
+from ..workflow import plan_topic
 from .db import Database
 from .health import ProviderHealth
+from .insight_routes import router as insight_router
 from .jobs import JobManager, Runner
+from .live import LiveEvents
 from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
-from .routes import ApiError, WebState, health_router, router
+from .routes import health_router, read_news, router
 from .settings import WebSettings
+from .state import ApiError, Planner, WebState
+from .team_routes import router as team_router
+from .workspace_routes import router as workspace_router
 
 log = get_logger("web")
 
@@ -57,6 +64,7 @@ def create_app(
     *,
     config: AppConfig | None = None,
     runner: Runner | None = None,
+    planner: Planner = plan_topic,
     config_factory: Callable[[], AppConfig] | None = None,
 ) -> FastAPI:
     """Build the ASGI application.
@@ -69,12 +77,10 @@ def create_app(
     config_error: str | None = None
     if config is None:
         config, config_error = _load_engine_config()
-    if config is not None:
-        configure_logging(config.normalized_log_level)
-    else:
-        configure_logging("INFO")
+    level = config.normalized_log_level if config is not None else "INFO"
+    configure_logging(level, style=settings.log_format)
 
-    db = Database(settings.database_url)
+    db = Database(settings.database_url, ephemeral_disk=settings.ephemeral_disk)
     resolved_config = config
 
     def _config() -> AppConfig:
@@ -92,8 +98,12 @@ def create_app(
         settings=settings,
         db=db,
         jobs=jobs,
-        streams=ConcurrencyLimiter(settings.max_event_streams_per_ip),
+        streams=ConcurrencyLimiter(
+            settings.max_event_streams_per_ip, total=settings.max_event_streams
+        ),
+        live=LiveEvents(partial(read_news, db)),
         provider_health=ProviderHealth(),
+        planner=planner,
         config=config,
         config_error=config_error,
     )
@@ -133,8 +143,14 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type", "Idempotency-Key", "X-Owner-Token", "Last-Event-ID"],
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=[
+                "Content-Type",
+                "Idempotency-Key",
+                "X-Owner-Token",
+                "X-Workspace-Key",
+                "Last-Event-ID",
+            ],
             expose_headers=["X-Request-ID", "Retry-After", "Location"],
             max_age=600,
         )
@@ -145,6 +161,7 @@ def create_app(
         trusted_proxy_hops=settings.trusted_proxy_hops,
         client_ip_headers=settings.client_ip_headers,
         ip_salt=settings.ip_hash_salt,
+        log_requests=settings.access_log,
     )
 
     # --- error handling: stable envelopes, never leak internals --------------
@@ -168,6 +185,9 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(router)
+    app.include_router(team_router)
+    app.include_router(workspace_router)
+    app.include_router(insight_router)
     _mount_frontend(app, settings.static_dir)
     return app
 

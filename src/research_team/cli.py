@@ -239,13 +239,14 @@ def _check_claims(result: ResearchResult, config: AppConfig, model: str | None) 
     from .llm import complete
     from .pages import PageReader
     from .providers import provider_spec
+    from .scholar import PubMedReader
 
     spec = provider_spec(config.llm_provider, config, model)
     log.info("Checking the cited claims against their pages with %s", spec.model)
     try:
         check = check_claims(
             result.report,
-            fetch=PageReader().read,
+            fetch=PubMedReader(PageReader(), api_key=config.ncbi_api_key).read,
             ask=lambda system, user: complete(
                 spec, config, system, user, max_tokens=MAX_ANSWER_TOKENS, json_mode=True
             ),

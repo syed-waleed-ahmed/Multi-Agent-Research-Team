@@ -17,13 +17,14 @@ from research_team.retrieval import (
     Source,
     SourceKind,
     merge_rankings,
+    origin_of,
     read_leads,
     reading_order,
     search_all,
     site_of,
     source_kind,
 )
-from research_team.search import SearchResult
+from research_team.search import Paper, SearchResult
 
 
 def result(url: str, title: str = "Title") -> SearchResult:
@@ -175,6 +176,31 @@ def test_the_kind_of_a_source_comes_from_its_address(url, kind):
 )
 def test_pages_are_counted_by_site(url, site):
     assert site_of(url) == site
+
+
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [
+        ("https://docs.example.com/a", "example.com"),
+        ("https://arxiv.org/abs/2403.17104", "arxiv.org/2403.17104"),
+        ("https://arxiv.org/pdf/2403.17104v2.pdf", "arxiv.org/2403.17104"),
+        ("https://doi.org/10.1000/Ab.1", "doi.org/10.1000/ab.1"),
+        ("https://pubmed.ncbi.nlm.nih.gov/123/", "pubmed.ncbi.nlm.nih.gov/123"),
+        ("https://www.nih.gov/news", "nih.gov"),
+    ],
+)
+def test_each_paper_in_an_archive_is_a_source_of_its_own(url, origin):
+    assert origin_of(source("Text.", url=url)) == origin
+
+
+def test_a_paper_at_two_addresses_is_one_source():
+    details = Paper(doi="10.1000/AB.1")
+    pages = [
+        Source(SearchResult("T", url, "", paper=details), SourceKind.PAPER, ("Text.",))
+        for url in ("https://pubmed.ncbi.nlm.nih.gov/123/", "https://doi.org/10.1000/ab.1")
+    ]
+
+    assert {origin_of(one) for one in pages} == {"doi.org/10.1000/ab.1"}
 
 
 def test_questions_take_turns_and_no_site_fills_the_list():

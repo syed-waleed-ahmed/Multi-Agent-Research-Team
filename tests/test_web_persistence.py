@@ -8,11 +8,16 @@ import time
 from datetime import timedelta
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from research_team.exceptions import ConfigError
 from research_team.web import repository as repo
 from research_team.web.db import Database, normalize_database_url
+from research_team.web.models import Base
 from research_team.web.ratelimit import (
     ConcurrencyLimiter,
     SlidingWindowLimiter,
@@ -36,6 +41,77 @@ def test_postgres_urls_use_pg8000_and_tls():
 
 def test_sqlite_urls_pass_through():
     assert normalize_database_url("sqlite:///./data/x.db") == ("sqlite:///./data/x.db", {})
+
+
+def test_data_is_lasting_unless_the_disk_or_the_database_is_not(tmp_path):
+    file = f"sqlite:///{(tmp_path / 'x.db').as_posix()}"
+
+    assert Database(file).persistence == "persistent"
+    assert Database(file, ephemeral_disk=True).persistence == "ephemeral"
+    assert Database("sqlite://").persistence == "ephemeral"
+
+
+def test_the_error_of_a_statement_does_not_name_its_values():
+    """It goes to the log, and the values are topics, notes and ids of runs."""
+    db = Database("sqlite://")
+    with pytest.raises(OperationalError) as error, db.session() as session:
+        session.execute(text("SELECT * FROM nothing WHERE topic = :topic"), {"topic": "secret"})
+
+    assert "nothing" in str(error.value)
+    assert "secret" not in str(error.value)
+
+
+def schema_differences(db: Database) -> list[object]:
+    """Where the tables that the migrations made differ from the models."""
+    with db.engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        found = compare_metadata(context, Base.metadata)
+    if db.dialect == "sqlite":
+        # SQLAlchemy does not read ON DELETE of a column that was added later. PostgreSQL's
+        # foreign keys are compared in tests/test_postgres.py.
+        return [change for change in found if change[0] not in {"add_fk", "remove_fk"}]
+    return list(found)
+
+
+def test_the_migrations_make_the_tables_of_the_models(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'app.db'}")
+    db.migrate()
+
+    assert schema_differences(db) == []
+    db.dispose()
+
+
+def test_the_workspace_migration_keeps_every_run_with_its_report_and_events(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'old.db'}")
+    db.migrate("0002_job_heartbeat")
+    with db.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO research_jobs (id, status, topic, depth, report_style, model, "
+                "cache_key, owner_token_hash, client_hash, stages, expires_at) VALUES "
+                "('old', 'succeeded', 'T', 'quick', 'tutorial', 'm', 'c', 'h', 'ip', '[]', :end)"
+            ),
+            {"end": "2030-01-01 00:00:00"},
+        )
+        connection.execute(
+            text("INSERT INTO research_results (job_id, payload) VALUES ('old', '{\"a\": 1}')")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO job_events (job_id, type, message, data) "
+                "VALUES ('old', 'queued', 'Queued', '{}')"
+            )
+        )
+
+    db.migrate()
+
+    with db.session() as session:
+        job = repo.get_job(session, "old")
+        assert (job.topic, job.pinned, job.workspace_id, job.stats) == ("T", False, None, None)
+        assert (job.continues, job.kept) == (None, None)
+        assert repo.get_result(session, "old").payload == {"a": 1}
+        assert [event.type for event in repo.list_events(session, "old")] == ["queued"]
+    db.dispose()
 
 
 def test_migrations_create_schema_on_file_database(tmp_path):
@@ -90,12 +166,15 @@ def _insert(db: Database, job_id: str, status: str, *, expires_in_days: float = 
         repo.add_event(session, job_id, "queued", None, "queued", {})
 
 
-def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
+def test_a_run_goes_on_after_a_restart_unless_it_was_tried_too_often(tmp_path):
     url = f"sqlite:///{tmp_path / 'recovery.db'}"
     db = Database(url)
     db.migrate()
     _insert(db, "1" * 32, "running")
     _insert(db, "2" * 32, "queued")
+    _insert(db, "3" * 32, "running")
+    with db.session() as session:
+        repo.get_job(session, "1" * 32).resumes = repo.MAX_RESUMES
     db.dispose()
 
     runner = FakeRunner()
@@ -114,10 +193,11 @@ def test_restart_recovery_fails_running_and_resumes_queued(tmp_path):
             last = repo.list_events(session, "1" * 32)[-1]
             assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
             assert last.message == interrupted["error"]["message"]
+            assert "resumed" in [event.type for event in repo.list_events(session, "3" * 32)]
         db.dispose()
-        resumed = wait_for_status(client, "2" * 32, {"succeeded"})
-        assert resumed["result_available"] is True
-    assert [call["topic"] for call in runner.calls] == ["recovery topic"]
+        for job_id in ("2" * 32, "3" * 32):
+            assert wait_for_status(client, job_id, {"succeeded"})["result_available"] is True
+    assert len(runner.calls) == 2
 
 
 #: The stages of a job that version 2 wrote.
@@ -186,6 +266,8 @@ def test_cleanup_deletes_only_expired_finished_jobs(tmp_path):
     _insert(db, "5" * 32, "failed", expires_in_days=1)  # not expired: kept
     with db.session() as session:
         repo.save_result(session, "3" * 32, {"report_markdown": "x"})
+        job = repo.get_job(session, "3" * 32)
+        job.created_at = repo.utcnow() - timedelta(days=8)
     with db.session() as session:
         assert repo.delete_expired(session) == 1
     with db.session() as session:
@@ -331,7 +413,7 @@ def test_a_frontend_folder_without_a_build_is_not_served(monkeypatch, tmp_path):
     assert WebSettings.from_env().static_dir == tmp_path
 
 
-def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
+def test_a_run_that_a_shutdown_stops_waits_for_the_next_instance(tmp_path):
     gate = threading.Event()
     url = f"sqlite:///{tmp_path / 'shutdown.db'}"
     client = TestClient(make_app(FakeRunner(gate=gate), database_url=url))
@@ -342,11 +424,27 @@ def test_shutdown_marks_running_jobs_interrupted_not_cancelled(tmp_path):
     db = Database(url)
     with db.session() as session:
         stored = repo.get_job(session, job["id"])
-        assert stored.status == "failed"
-        assert stored.error_code == "interrupted"
-        last = repo.list_events(session, job["id"])[-1]
+        assert (stored.status, stored.error_code, stored.resumes) == ("queued", None, 1)
         # Nobody cancelled it, so the log must not say so.
-        assert (last.type, last.data) == ("run_failed", {"code": "interrupted"})
+        assert repo.list_events(session, job["id"])[-1].type == "resumed"
+    db.dispose()
+
+    gate.set()
+    with TestClient(make_app(FakeRunner(gate=gate), database_url=url)) as client:
+        wait_for_status(client, job["id"], {"succeeded"})
+
+
+def test_a_worker_that_was_taken_for_dead_cannot_end_the_run_of_its_successor(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'two.db'}")
+    db.migrate()
+    _insert(db, "1" * 32, "running")
+    with db.session() as session:
+        assert repo.recover_interrupted(session) == ["1" * 32]
+    with db.session() as session:
+        assert repo.mark_running(session, "1" * 32)
+
+        assert not repo.finish_job(session, "1" * 32, repo.JobStatus.FAILED, resumes=0)
+        assert repo.finish_job(session, "1" * 32, repo.JobStatus.SUCCEEDED, resumes=1)
     db.dispose()
 
 
@@ -388,7 +486,7 @@ def test_recovery_leaves_jobs_with_a_fresh_heartbeat_alone(tmp_path):
         repo.recover_interrupted(session, stale_before=now - timedelta(seconds=90))
     with db.session() as session:
         assert repo.get_job(session, "7" * 32).status == "running"
-        assert repo.get_job(session, "8" * 32).status == "failed"
+        assert repo.get_job(session, "8" * 32).status == "queued"
     db.dispose()
 
 

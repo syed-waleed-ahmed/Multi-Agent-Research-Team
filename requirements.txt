@@ -1,9 +1,0 @@
-# Runtime dependencies of the research engine and CLI (mirrors pyproject.toml).
-# Web app:          pip install -e ".[web]"
-# Development:      pip install -e ".[dev]"
-# Secure deploys:   pip install -c constraints/security.txt ".[web]"
-crewai>=1.15,<2.0.0
-litellm>=1.59.0
-httpx>=0.27
-python-dotenv>=1.0.1
-rich>=13.7.0

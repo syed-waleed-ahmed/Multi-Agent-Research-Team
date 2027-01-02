@@ -19,20 +19,24 @@ FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PATH=/app/.venv/bin:$PATH \
     HOME=/home/app \
     FRONTEND_DIST=/app/frontend/dist \
     DATABASE_URL=sqlite:////app/data/research.db \
+    EPHEMERAL_DISK=true \
     HOST=0.0.0.0 \
     PORT=8000
 
 RUN useradd --create-home --home-dir /home/app --uid 10001 app
 WORKDIR /app
 
-COPY pyproject.toml README.md LICENSE ./
+# The versions of uv.lock, hashes checked: the ones CI has tested, not those of the day the
+# image is built. Compiled here because the app's user cannot write to the folder later.
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
-RUN pip install ".[web]"
+RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/usr/local/bin/uv \
+    UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1 UV_COMPILE_BYTECODE=1 \
+    uv sync --frozen --no-editable --extra web
 
 COPY --from=frontend /build/frontend/dist ./frontend/dist
 RUN mkdir -p /app/data && chown -R app:app /app/data

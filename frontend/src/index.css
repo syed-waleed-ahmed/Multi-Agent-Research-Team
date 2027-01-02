@@ -38,6 +38,10 @@
   --danger: #a3192d;
   --danger-soft: #fbe6e8;
   --danger-line: #e59aa5;
+  /* Charts: told apart by colour-blind readers too (checked against the sheet). */
+  --chart-done: #b8820f;
+  --chart-failed: #a3192d;
+  --chart-other: #b9bdb4;
   --code-bg: #f6f6f3;
   --code-fg: #22241f;
 }
@@ -68,6 +72,9 @@
   --danger: #f28b8b;
   --danger-soft: #3a1f21;
   --danger-line: #7d3a40;
+  --chart-done: #c9922a;
+  --chart-failed: #c8434f;
+  --chart-other: #5f6359;
   --code-bg: #121310;
   --code-fg: #e6e7e1;
 }
@@ -109,6 +116,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-line: var(--danger-line);
+  --color-chart-done: var(--chart-done);
+  --color-chart-failed: var(--chart-failed);
+  --color-chart-other: var(--chart-other);
   --color-code-bg: var(--code-bg);
   --color-code-fg: var(--code-fg);
 }
@@ -286,6 +296,24 @@
   }
 
   /* Number of the retrieved source a link points to (see the Sources tab). */
+  /* A number that opens its evidence: a link in the text, a button to the keyboard. */
+  .markdown .cite {
+    cursor: pointer;
+    border-radius: 3px;
+    font: inherit;
+    font-family: var(--font-sans);
+    font-size: 0.8em;
+    font-weight: 600;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .markdown .cite:hover,
+  .markdown .cite[aria-expanded="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-soft-fg);
+  }
+
   .markdown .cite-mark {
     margin-left: 0.15em;
     font-family: var(--font-sans);

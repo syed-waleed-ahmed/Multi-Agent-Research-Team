@@ -9,7 +9,7 @@ import { LogoMark } from "./LogoMark";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
-  { to: "/research", label: "Workspace" },
+  { to: "/workspace", label: "Workspace" },
   { to: "/about", label: "About & docs" },
 ];
 
@@ -75,7 +75,7 @@ export function Header() {
             </a>
           )}
           <ThemeToggle />
-          <Link to="/research" className={buttonClasses("primary", "sm", "ml-2 max-md:hidden")}>
+          <Link to="/research/new" className={buttonClasses("primary", "sm", "ml-2 max-md:hidden")}>
             <Plus aria-hidden="true" className="size-4" />
             New research
           </Link>
@@ -99,7 +99,7 @@ export function Header() {
               {item.label}
             </NavLink>
           ))}
-          <Link to="/research" className={buttonClasses("primary", "md", "mt-2")}>
+          <Link to="/research/new" className={buttonClasses("primary", "md", "mt-2")}>
             <Plus aria-hidden="true" className="size-4" />
             New research
           </Link>

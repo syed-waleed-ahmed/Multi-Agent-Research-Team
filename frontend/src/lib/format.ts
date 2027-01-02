@@ -3,8 +3,9 @@ import { parseServerDate } from "./clock";
 /** "1.2s", "42s", "3m 05s", "1h 02m". */
 export function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "0s";
-  if (totalSeconds < 10) return `${(Math.floor(totalSeconds * 10) / 10).toFixed(1)}s`;
-  const seconds = Math.floor(totalSeconds);
+  // Rounded like the figures in the messages of the server.
+  if (totalSeconds < 9.95) return `${totalSeconds.toFixed(1)}s`;
+  const seconds = Math.max(10, Math.floor(totalSeconds));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
@@ -53,6 +54,11 @@ export function formatDateTime(iso: string | null): string {
   return time === null ? "" : dateTimeFormatter.format(time);
 }
 
+export function formatDate(iso: string | null): string {
+  const time = parseServerDate(iso);
+  return time === null ? "" : dateFormatter.format(time);
+}
+
 /** Dates from search results come in many shapes ("2026-03-01", "3 days ago"); show them as given when unparseable. */
 export function formatPublished(value: string | null): string | null {
   if (!value) return null;
@@ -81,6 +87,15 @@ export function formatRelative(iso: string, now: number): string {
 
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value);
+}
+
+/** An amount in US dollars; small ones keep two digits that say something. */
+export function formatCost(dollars: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: dollars !== 0 && dollars < 1 ? 4 : 2,
+  }).format(dollars);
 }
 
 /** Host name without "www." for display, or null for invalid URLs. */

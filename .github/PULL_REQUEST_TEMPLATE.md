@@ -4,23 +4,14 @@
 
 ## How it was tested
 
-<!-- The commands you ran, new or changed tests, and what you checked by hand. -->
+<!-- Commands, new or changed tests, and what you checked by hand. -->
 
 ## Checklist
 
-Backend:
-
-- [ ] `ruff check .` and `ruff format --check .` pass
-- [ ] `mypy` passes
-- [ ] `pytest` passes (added or updated tests where relevant)
-
-Frontend (if `frontend/` changed):
-
-- [ ] `npm run lint`, `npm run typecheck`, `npm run test` and `npm run build` pass
-- [ ] `npm run test:e2e` passes for user-facing changes
-
-General:
-
-- [ ] Documentation updated (README / ARCHITECTURE / CHANGELOG / docs) if needed
-- [ ] No secrets or credentials are included in the diff
-- [ ] Free-tier impact considered (quota usage, limits, cold starts)
+- [ ] `make check` passes (ruff, format, mypy, pytest)
+- [ ] `make frontend-check` passes, if `frontend/` changed
+- [ ] `make e2e` passes, if the website or the API behaves differently
+- [ ] New behaviour has a test
+- [ ] The documentation describes the new state, and `CHANGELOG.md` has a line if users notice the change
+- [ ] Model requests and searches stay within a limit
+- [ ] No keys, tokens or personal data are in the diff

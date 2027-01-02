@@ -40,7 +40,8 @@ from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
-from .search import safe_url
+from .calls import outgoing
+from .search import Paper, safe_url
 from .text import visible
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -69,6 +70,12 @@ class Page:
     url: str
     text: str = ""
     error: str = ""
+    #: Whether the text is the abstract of a paper and not all that the page says.
+    abstract: bool = False
+    #: What is known about the paper on this page.
+    paper: Paper | None = None
+    #: The day it was read, as an ISO date; empty means now.
+    accessed: str = ""
 
     @property
     def ok(self) -> bool:
@@ -134,6 +141,14 @@ class _TimeLimit:
                 socket.socket.shutdown(connection, socket.SHUT_RDWR)
 
 
+def _site(url: str) -> str:
+    """The host alone, for the log: the rest of an address can hold words of the topic."""
+    try:
+        return urlsplit(url).hostname or "?"
+    except ValueError:
+        return "?"
+
+
 class PageReader:
     """Reads public web pages as plain text; safe to share between threads."""
 
@@ -160,6 +175,12 @@ class PageReader:
 
     def read(self, url: str) -> Page:
         """The page behind ``url``; never raises for a page that cannot be read."""
+        with outgoing("page", _site(url), service=False) as call:
+            page = self._page(url)
+            call.outcome = page.error or call.outcome
+        return page
+
+    def _page(self, url: str) -> Page:
         import httpx
 
         with _TimeLimit(self._max_seconds) as limit:
