@@ -475,6 +475,26 @@ def test_a_cancelled_run_sends_nothing_more():
     assert models.kinds() == ["plan", "research"]
 
 
+def test_a_code_example_does_not_mention_the_cards():
+    plan = {
+        "questions": [{"question": "Which default?", "search_query": "pgvector default"}],
+        "code_example_helps": True,
+    }
+    code = {
+        "language": "sql",
+        "code": "SET hnsw.ef_search = 40; -- the default (E1)",
+        "explanation": "It sets the value from card E1.",
+        "findings": [1],
+    }
+
+    example = start(Models(plan=plan, code=code)).run().example
+
+    assert example is not None
+    assert example.code == "SET hnsw.ef_search = 40; -- the default"
+    assert example.explanation == "It sets the value."
+    assert example.cards == (1,)
+
+
 @pytest.mark.parametrize("depth", ["quick", "standard", "deep"])
 def test_the_cost_of_a_run_is_bounded(depth):
     """Whatever models and pages say, a run asks no more than its depth allows."""

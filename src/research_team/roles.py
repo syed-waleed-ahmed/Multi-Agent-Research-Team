@@ -327,6 +327,39 @@ class CodeExample:
         return self.language in {"python", "py", "python3"}
 
 
+_NUMBERS = r"E\d{1,3}(?:\s*(?:,|;|and|&|-|–)\s*E\d{1,3})*"
+_BEFORE_NUMBERS = r"(?:from|see|per|by|cards?|findings?|evidence|sources?)\s+"
+_CARD_NUMBERS = re.compile(
+    rf"\s*[\[(](?:{_BEFORE_NUMBERS})*{_NUMBERS}[\])]"
+    rf"|\s*[-–—,;:]?\s*\b(?:{_BEFORE_NUMBERS})+{_NUMBERS}\b"
+    rf"|(?<=\s){_NUMBERS}:\s*"
+)
+_COMMENT = re.compile(r"(?m)(^|[ \t]+)((?:#|//|--|/\*).*)$")
+
+
+def _without_card_numbers(text: str, known: set[int]) -> str:
+    """Drop mentions of cards, like ``(E12)``: a reader of the report has no cards."""
+
+    def drop(match: re.Match[str]) -> str:
+        numbers = {int(number) for number in re.findall(r"E(\d+)", match.group(0))}
+        return "" if numbers <= known else match.group(0)
+
+    return _CARD_NUMBERS.sub(drop, text)
+
+
+def _clean_comments(code: str, known: set[int]) -> str:
+    """Code without mentions of cards in its comments. Names such as ``E1`` in code stay."""
+
+    def clean(match: re.Match[str]) -> str:
+        comment = _without_card_numbers(match.group(2), known)
+        if comment == match.group(2):
+            return match.group(0)
+        comment = comment.rstrip()
+        return f"{match.group(1)}{comment}" if re.search(r"\w", comment) else ""
+
+    return _COMMENT.sub(clean, code)
+
+
 def _problem_in(example: CodeExample) -> str:
     """Why an example cannot be used. Python is parsed, and never run."""
     if "```" in example.code or "~~~" in example.code:
@@ -365,8 +398,8 @@ def write_code_example(
         known = {card.number for card in cards}
         example = CodeExample(
             re.sub(r"[^a-z0-9+#-]", "", answer.language.lower())[:20],
-            answer.code.strip("\n"),
-            clean_text(as_data(answer.explanation), 400),
+            _clean_comments(answer.code.strip("\n"), known),
+            clean_text(_without_card_numbers(as_data(answer.explanation), known), 400),
             tuple(number for number in dict.fromkeys(answer.findings) if number in known),
         )
         if not example.code.strip():
