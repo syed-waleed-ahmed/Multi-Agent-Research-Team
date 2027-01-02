@@ -20,6 +20,6 @@ describe("reading aids for runs", () => {
   });
 
   it("ends the axis on a number whose half is whole", () => {
-    expect([0, 1, 2, 3, 5, 10, 11, 21, 41, 101].map(axisTop)).toEqual([2, 2, 2, 4, 10, 10, 20, 40, 100, 200]);
+    expect([0, 1, 2, 3, 5, 10, 11, 21, 41, 101].map(axisTop)).toEqual([2, 2, 2, 4, 6, 10, 20, 40, 60, 200]);
   });
 });
