@@ -1,184 +1,157 @@
 # Free-tier infrastructure
 
-This project is designed so that **every required component has a genuinely
-free option with no credit card**. Free does not mean unlimited: every hosted
-provider below enforces quotas, and the app is built around them (per-IP and
-global job limits, a bounded queue, result caching, per-call retries, provider
-fallbacks).
+What the free plans allow that this project can run on, and how many runs fit into them. Every part has a free option
+that works without a credit card. Free plans have limits, and the application is built to stay inside them.
 
-> **Verification date: 2026-11-15.** Limits change without notice. Each entry
-> says *how* it was verified. "Measured" means read from live API responses
-> with a real free account; "official docs" means read on the provider's own
-> page that day; "third-party" means not confirmed on an official page.
-> Re-check before relying on any number.
+The limits were read on the linked pages on 2027-01-02. Providers change them without notice, so check them before you
+rely on a number.
 
-## Summary
+Contents: [Overview](#overview) · [Language models](#language-models) · [Web search](#web-search) · [Papers](#papers) ·
+[Hosting](#hosting) · [Database](#database) · [How many runs fit](#how-many-runs-fit) · [Options that were not
+chosen](#options-that-were-not-chosen) · [Software](#software)
 
-| Component | Choice | Category | Card required | Required? |
+## Overview
+
+| Part | Choice | Free limit that matters |
+| --- | --- | --- |
+| Language models | Groq | 100 requests a day and 8,000 tokens a minute, for each model |
+| Web search | Serper | 2,500 queries for a new account |
+| Second web search | Tavily | 1,000 credits a month |
+| Papers | OpenAlex and PubMed | 1,000 searches a day in OpenAlex; PubMed needs no key |
+| Hosting | Render, or any host for Docker | Sleeps after 15 minutes; 750 hours a month |
+| Database | SQLite, or Neon for Postgres | 1 GB and 100 compute hours a month for each project |
+| Continuous integration | GitHub Actions | [Free](https://docs.github.com/en/billing/concepts/product-billing/github-actions) for public repositories with standard runners |
+
+## Language models
+
+### Groq
+
+[Limits of the free plan](https://console.groq.com/docs/rate-limits) for the models that the project uses:
+
+| Model | Requests a minute | Requests a day | Tokens a minute | Tokens a day |
 | --- | --- | --- | --- | --- |
-| Web hosting (API + website) | Render Free web service | Free hosted service | Not stated for Free instances (see notes) | Yes (or any Docker host) |
-| Database | SQLite (bundled) or Neon Free Postgres | OSS / free hosted service | No | SQLite: yes · Neon: optional |
-| LLM | Groq free tier | Free API quota | No | Yes (or another provider) |
-| Web search | Serper free credits | Free API quota | No | Yes (or Tavily) |
-| Fallback search | Tavily free plan | Free API quota | No | Optional |
-| Fallback LLMs | Gemini, OpenRouter, Ollama, OpenAI-compatible | Free quota / self-hosted | No | Optional |
-| CI | GitHub Actions | Free for public repositories | No | Yes |
-| Application stack | FastAPI, React … | Free open-source software | — | Yes |
-
-Nothing in the default configuration can start billing you: there is no paid
-add-on, no metered integration, and no trial presented as permanent.
-
-## Free hosted services
-
-### Render: web hosting
-
-Source: <https://render.com/docs/free> (official docs, read 2026-11-15).
-
-| Item | Free-tier behaviour |
-| --- | --- |
-| Service | One Docker web service serving the website **and** the API |
-| Spin-down | After **15 minutes** without inbound traffic; the next request wakes it (**about one minute**) |
-| Instance hours | **750 Free instance hours per workspace per calendar month**; when exhausted, Free services are suspended until next month (enough for one always-on service) |
-| Filesystem | **Ephemeral** — local SQLite data is lost on redeploy, restart or spin-down; persistent disks are not available on Free |
-| Restarts | "Render might restart a Free web service at any time" |
-| Shutdown window | On deploys the old instance keeps serving for 60 s, then gets SIGTERM and is killed 30 s later. `maxShutdownDelaySeconds` is rejected on Free ("max shutdown delay is not supported for free tier services", observed 2026-11-16), so the app's graceful shutdown is sized to fit 30 s |
-| Bandwidth | Counts against the workspace's monthly included bandwidth; **if no payment method is on file, Render suspends Free services instead of billing** |
-| RAM / CPU | Not stated on that page. Widely reported as 512 MB RAM / 0.1 CPU (third-party). The app takes about 75 MB after its start and holds the text of up to 16 pages during a run, and the free quota serves one run at a time, so the default is **one concurrent job** |
-| Credit card | The Free docs do not state that a card is required for Free instances |
-| Free Postgres | Render's own Free Postgres **expires 30 days after creation** (deleted after a 14-day grace period) — therefore **not used**; Neon is recommended instead |
-
-How the app adapts: health checks at `/api/health`; jobs persisted before
-execution and recovered after restarts; the UI shows an honest "waking up the
-server" state during cold starts and warns when storage is ephemeral.
-
-### Neon: Postgres
-
-Optional, recommended for persistence. Source: Neon FAQ "free plan limits and
-quotas" (official, last updated 2026-10-01; read via search results on
-2026-11-15).
-
-| Item | Free plan |
-| --- | --- |
-| Price | $0/month, **no credit card**, Neon does **not bill overages** on Free |
-| Storage | 1 GB per project |
-| Compute | 100 CU-hours per project per month; scales to zero after 5 minutes idle |
-| Fit | The app stores small rows (jobs, events, reports ≤ 60 KB); 1 GB holds many thousands of reports, and expired jobs are deleted after `JOB_RETENTION_DAYS` (default 7) |
-
-Connect with `DATABASE_URL=postgresql://…?sslmode=require`; the app routes it to
-the BSD-licensed `pg8000` driver with verified TLS.
-
-### GitHub Actions: CI
-
-Standard GitHub-hosted runners are free for public repositories. The CI
-pipeline needs **no secrets**: tests use scripted model answers, search
-results and pages.
-
-### Evaluated and rejected
-
-| Option | Why not |
-| --- | --- |
-| Hugging Face Spaces (Docker) | Official docs (2026-11-15): "Gradio and Docker Spaces run on compute and require a paid plan to create" (PRO). Only Static Spaces and ZeroGPU Gradio Spaces remain free. |
-| Render Free Postgres | Expires after 30 days, then deleted. |
-| Cerebras Inference (as a default) | Official rate-limits page: free access is a time-limited **trial**, not an ongoing free tier. |
-| Vercel Hobby / Cloudflare Pages | Not needed: one container serves the static site. They remain an option for split hosting (`VITE_API_BASE_URL` + `CORS_ORIGINS`); note Vercel Hobby is limited to non-commercial use. |
-
-## Free API quotas
-
-The operator of the app creates these accounts and provides the keys.
-
-### Groq: default LLM
-
-Read on 2026-12-22 from the console's limits page of a free account and from
-<https://console.groq.com/docs/rate-limits>:
-
-| Model (served by Groq in 2026-12) | Requests/minute | Requests/day | Tokens/minute | Tokens/day |
-| --- | --- | --- | --- | --- |
-| `openai/gpt-oss-120b` (default) | 10 | 100 | 8,000 | 200,000 |
+| `openai/gpt-oss-120b` | 10 | 100 | 8,000 | 200,000 |
 | `openai/gpt-oss-20b` | 10 | 100 | 8,000 | 200,000 |
 | `qwen/qwen3.8-27b` | 10 | 100 | 8,000 | 200,000 |
 
-On 2026-11-15 the `x-ratelimit-*` response headers still gave 1,000 requests/day
-for each model. Groq can change these numbers again, so check them before relying
-on them.
+- The limits count for each model, and for the whole organisation, not for each key.
+- `qwen/qwen3.8-27b` also had a limit of 1,000 output tokens a minute on 2026-12-23, read from an error message of the
+  API. That is too little for a report. It is enough for the short verdicts of the [evaluation](EVALUATION.md).
+- The [limits page](https://console.groq.com/settings/limits) of your account shows the exact values.
+- Groq [retires models](https://console.groq.com/docs/deprecations) with a notice of some weeks. `/api/health/ready`
+  reports when the configured model is no longer served.
 
-* `qwen/qwen3.8-27b` also allows only **1,000 output tokens per minute** (read from
-  the API's error message on 2026-12-23). That is too little for the reports, but
-  enough for the short verdicts of the [evaluation](EVALUATION.md).
-* Limits are **per model**; your organisation's exact values are at
-  <https://console.groq.com/settings/limits>.
-* Groq **retired its Llama 3.x chat models** in 2026 (`llama-3.3-70b-versatile`
-  now returns `model_not_found`). The readiness check verifies the configured
-  model is still served.
-* Within a run, 8,000 tokens/minute is the binding constraint; over a day it is
-  100 requests. A measured research run uses
-  ~10–16K tokens and ~7 model requests, so runs regularly hit HTTP 429; the
-  engine retries **only the failed request** with backoff + jitter, honouring
-  `Retry-After`.
+A run spreads its requests over `gpt-oss-120b` and `gpt-oss-20b`. The engine reads the quota headers of each answer and
+waits before a request that would not fit into the current minute.
 
-### Serper: default web search
+### Other providers
 
-Third-party sources (several, consistent): **2,500 free queries at signup, no
-credit card**; sources disagree on whether the credit is one-time or expires.
-The official pricing page was not readable signed-out. Each run makes 2–6
-searches (`quick` 2, `standard` 4, `deep` 6), i.e. roughly 400–1,200 runs per
-free allowance. Readiness checks never probe Serper, because each request
-costs a credit.
-
-### Tavily: optional fallback search
-
-Official docs (2026-11-15): **1,000 free API credits per month, no credit
-card**; basic search costs 1 credit; credits reset on the 1st of each month.
-When both keys are set, the engine tries Serper first and falls back to Tavily
-(`SEARCH_PROVIDERS` controls the order).
-
-### Optional fallback LLMs
-
-| Provider | Status (2026-11-15) | Notes |
+| Provider | Free use | Note |
 | --- | --- | --- |
-| Google Gemini (AI Studio) | Free tier for Flash models; per-model limits are **no longer published** on Google's rate-limits page — check your AI Studio quota page | Free-tier terms allow Google to use submitted content to improve its products; do not send sensitive data |
-| OpenRouter `:free` models | Free models with daily request limits; exact numbers **not verified** | Configure `OPENROUTER_MODEL` with a `:free` model id |
-| Ollama / OpenAI-compatible | Self-hosted, free | Runs on your own hardware; no quota |
+| [Google Gemini](https://ai.google.dev/gemini-api/docs/pricing) | Free tier for several Flash models; the limits are only shown in the account | Google [may use](https://ai.google.dev/gemini-api/terms) what is sent on the free tier to improve its products, and people may read it. The default is `gemini-3.5-flash-lite`. |
+| [OpenRouter](https://openrouter.ai/docs/api_reference/limits) | Models with `:free` in their name: 20 requests a minute, 50 a day, and 1,000 a day after buying credits for 10 dollars | The default is `meta-llama/llama-3.3-70b-instruct:free` |
+| Ollama, LM Studio, vLLM | No limit | Runs on your own hardware |
 
-Fallbacks are tried, per stage, only when the current provider stays
-rate-limited or unavailable after retries, or asks for a longer wait than
-`RATE_LIMIT_MAX_WAIT_SECONDS` (`LLM_FALLBACK_PROVIDERS`).
+Set them as the main provider with `LLM_PROVIDER` or as a fallback with `LLM_FALLBACK_PROVIDERS`, see
+[DEPLOYMENT.md](DEPLOYMENT.md#model-provider).
 
-## Free open-source software
+## Web search
 
-| Layer | Packages (license) |
+[Serper](https://serper.dev) gives a new account 2,500 queries without a card and names no renewal.
+[Tavily](https://docs.tavily.com/documentation/api-credits) gives 1,000 credits each month without a card; a basic
+search costs one credit.
+
+A run makes at most this many searches:
+
+| Depth | Searches at most | Runs from 2,500 queries, at least |
+| --- | --- | --- |
+| `quick` | 2 | 1,250 |
+| `standard` | 5 | 500 |
+| `deep` | 8 | 312 |
+
+With both keys, Serper is asked first and Tavily if Serper fails or finds nothing. The readiness check does not call
+either, because each call would use quota.
+
+## Papers
+
+Both parts are optional for a run: without them it works with web pages alone.
+
+- **OpenAlex** gives a [free key](https://help.openalex.org/api/authentication/) without a payment method. It is worth
+  [1 dollar of use a day](https://help.openalex.org/access/pricing/), and [1,000
+  searches](https://help.openalex.org/api/searching/) cost 1 dollar. A run makes one search for each question of its
+  plan, 6 at most, and only if the plan asks for papers. All records are in the public domain (CC0).
+- **PubMed** is read through the E-utilities of NCBI, which
+  [allow](https://eutilities.github.io/site/API_Key/usageandkey/) 3 requests a second without a key and 10 with a free
+  one. The server keeps its requests further apart than that. The methodology of a report names the U.S. National
+  Library of Medicine, as its [terms](https://www.nlm.nih.gov/databases/download/terms_and_conditions.html) ask.
+
+## Hosting
+
+[Render](https://render.com/docs/free) runs the Docker image on a free web service:
+
+| Property | Free web service | What the application does about it |
+| --- | --- | --- |
+| Sleep | After 15 minutes without a request; waking takes about a minute | The website says that the server wakes up, and tries again |
+| Hours | 750 a month for each workspace, enough for one service | |
+| Disk | Empty after each deployment, restart or sleep | Postgres is recommended; the website warns without it |
+| Memory and processor | [512 MB and 0.1 CPU](https://render.com/docs/compute-plans) | One run at a time; the server takes 74 MB after its start |
+| Restarts | Possible at any time | A stopped run resumes from its journal |
+| Deployments | [60 seconds](https://render.com/docs/deploys) with two instances, then a stop signal and 30 seconds to finish | Open connections get 5 seconds and running runs 20 |
+| Traffic | A monthly amount; without a payment method Render suspends the service and sends no bill | |
+
+Render can also suspend a free service that sends unusually much traffic to other hosts.
+
+## Database
+
+SQLite needs nothing, but it is only as durable as the disk of the server.
+
+[Neon](https://neon.com/docs/introduction/plans) offers Postgres for $0 a month [without a
+card](https://neon.com/pricing): 1 GB of storage, 100 compute hours a month and 5 GB of traffic for each project. A
+database that is not used for five minutes sleeps and wakes with the next query. When the compute hours are used up, it
+pauses until the next month. Reports are small, a stored one has at most `MAX_REPORT_CHARS` (60,000) characters, and old
+runs are deleted.
+
+The free Postgres of Render is not recommended: it expires 30 days after its creation.
+
+## How many runs fit
+
+The daily requests of the language models are the tightest limit. A run makes these requests:
+
+| Agent | Model on Groq | Requests |
+| --- | --- | --- |
+| Planner | `gpt-oss-20b` | 1, or none if the plan was made before the run |
+| Researcher | `gpt-oss-120b` | 1 for each question and each follow-up |
+| Coder | `gpt-oss-120b` | 1, only if the plan asks for code |
+| Writer | `gpt-oss-120b` | 1 |
+| Fact-checker | `gpt-oss-20b` | 1 for every 8 statements, and again for the corrected ones |
+| Correction | `gpt-oss-120b` | 1 for every 6 statements that do not hold |
+
+An answer that cannot be used is asked for once more. The analytics page of a workspace shows the requests and tokens
+that runs really used, for each agent and model.
+
+The Render blueprint allows 20 runs a day in total (`GLOBAL_JOBS_PER_DAY`), so that a visitor reads that the day is full
+instead of seeing a run fail. Free plans are enough for a demonstration and for personal use. For more, use a paid plan
+of the model provider, more memory for `MAX_CONCURRENT_JOBS`, or your own models. None of them needs a change in the
+code.
+
+## Options that were not chosen
+
+| Option | Reason |
 | --- | --- |
-| API & server | FastAPI (MIT), Starlette (BSD-3), Uvicorn (BSD-3), Pydantic (MIT) |
-| Persistence | SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3), SQLite (public domain) |
-| HTTP & CLI | httpx (BSD-3), Rich (MIT), python-dotenv (BSD-3) |
-| Frontend (shipped) | React 19, react-router 8, react-markdown 10, remark-gfm, rehype-highlight (MIT; highlight.js BSD-3), lucide-react (ISC), Libre Franklin and Literata fonts via @fontsource (OFL-1.1) |
-| Frontend (build/test only) | Vite 8 (MIT), Tailwind CSS 4 (MIT), TypeScript 6 (Apache-2.0), ESLint 10 (MIT), Vitest 5 (MIT), Playwright (Apache-2.0) — exact pins in `frontend/package.json` |
-| Python tooling | pytest (MIT), Ruff (MIT), mypy (MIT) |
+| Hugging Face Spaces with Docker | [Needs a paid plan](https://huggingface.co/docs/hub/spaces-overview) |
+| Cerebras as a model provider | [Trial](https://inference-docs.cerebras.ai/support/rate-limits) with 5 dollars of credit for 30 days, and only with a payment method |
+| Semantic Scholar for papers | A key [has to be requested](https://www.semanticscholar.org/product/api) and allows 1 request a second at first. Its [licence](https://www.semanticscholar.org/product/api/license) cannot be passed on, which does not suit a project that others host. |
+| A static host for the website | Not needed, because the server delivers it; [possible](DEPLOYMENT.md#host-the-website-separately) |
 
-The psycopg drivers (LGPL) were deliberately avoided in favour of `pg8000`.
+## Software
 
-## Realistic capacity of the free deployment
+Everything that the application contains is open source.
 
-Measured on 2026-11-15 (real Groq + Serper, one instance):
-
-| Depth | Wall time | Tokens | Searches |
-| --- | --- | --- | --- |
-| quick | ~13–18 s | ~10K | 2 |
-| standard | ~28 s (incl. rate-limit backoff) | ~12K | 2–4 |
-
-| Bottleneck | Approximate ceiling |
+| Part | Packages |
 | --- | --- |
-| Groq tokens/minute (8K) | ~1 run per 1–2 minutes sustained |
-| Groq requests/day (100 per model, 2026-12-22) | ~14 runs/day per model, ~28 with the blueprint's fallback model |
-| Serper credits (2,500) | ~400–1,200 runs in total |
-| Render Free RAM | 1 concurrent run (configurable) |
+| Engine and command line | httpx (BSD-3-Clause), Pydantic (MIT), python-dotenv (BSD-3-Clause), Rich (MIT) |
+| Server | FastAPI (MIT), Uvicorn (BSD-3-Clause), SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3-Clause) |
+| Website | React, React Router, react-markdown, remark-gfm and rehype-highlight (MIT), lucide-react (ISC), Libre Franklin and Literata (OFL-1.1) |
 
-The shipped Render blueprint sets `GLOBAL_JOBS_PER_DAY=20`,
-`JOBS_PER_IP_PER_DAY=10`, `MAX_CONCURRENT_JOBS=1` and `MAX_QUEUED_JOBS=5`. The
-total of 20 stays below what the two Groq models allow, so on a busy day a visitor
-reads that the day's capacity is used up instead of seeing a run fail.
-This is a **portfolio-scale demo**, not a high-traffic service.
-
-**Upgrade path (all optional):** a paid Groq tier or another provider
-(raise TPM), a larger instance (raise `MAX_CONCURRENT_JOBS`), a managed
-Postgres plan, or a separate worker process. No code changes are required for
-any of these.
+Development uses pytest, Ruff, mypy, Vite, Tailwind CSS, TypeScript, ESLint, Vitest, Playwright and axe-core.
+`pyproject.toml` and `frontend/package.json` name the versions.

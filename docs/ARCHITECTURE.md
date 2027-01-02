@@ -1,255 +1,345 @@
 # Architecture
 
-The components of the Multi-Agent Research Team, what happens during a run, and
-where to extend it. [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) gives the reasons
-behind the design.
+How the code is organised and what happens during a run, for developers who want to change it.
+[DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) explains why it is built this way; the numbers in brackets, such as D3, refer
+to it.
 
-## System context
+Contents: [Overview](#overview) · [A run](#a-run) · [From a page to a citation](#from-a-page-to-a-citation) · [Building
+on earlier runs](#building-on-earlier-runs) · [Engine](#engine) · [Web application](#web-application) · [Data](#data) ·
+[Frontend](#frontend) · [Limits of the design](#limits-of-the-design) · [Extending it](#extending-it)
+
+## Overview
 
 ```mermaid
 flowchart LR
-    visitor([Visitor's browser]) -->|HTTPS| app
-    operator([Operator / script]) -->|CLI| cli[CLI]
-    subgraph app[Docker container]
-        web[React website]
-        api[FastAPI /api]
-        runner[Job runner]
+    visitor([Browser]) -->|HTTPS| api
+    user([Terminal]) --> cli[Command line]
+    subgraph container[One container]
+        site[Website, static files]
+        api[FastAPI] --> jobs[Job runner]
+        jobs --> engine[Research engine]
     end
-    api --> runner
     cli --> engine
-    runner --> engine[Research engine]
-    engine -->|chat completions| llm[(Groq · Gemini · OpenRouter · Ollama)]
-    engine -->|web search| search[(Serper · Tavily)]
+    jobs <--> db[(SQLite or Postgres)]
+    engine -->|chat requests| llm[(Model provider)]
+    engine -->|queries| search[(Serper, Tavily, OpenAlex)]
     engine -->|guarded reader| pages[(Public web pages)]
-    runner --> db[(SQLite or Postgres)]
+    engine -->|article numbers| ncbi[(PubMed)]
 ```
 
-The **research engine** is a reusable Python library. The **CLI** and the **web
-app** are two thin interfaces over the same entry point,
-`run_research_workflow(topic, config, options, on_progress=..., control=...)`,
-which returns a structured `ResearchResult`.
+The repository has three parts:
 
-## Component view
+- The **engine** is a Python library. Its entry point is `run_research_workflow(topic, config, options)` in
+  `workflow.py`, which returns a `ResearchResult`.
+- Three thin layers call it: the **command line** (`cli.py`), the **web application** (`web/`) and the **evaluation**
+  (`evals/`, outside the package).
+- The **frontend** (`frontend/`) is a React application. The web application serves its built files and the API from one
+  address (D1).
 
-```mermaid
-flowchart TD
-    subgraph Interfaces
-        cli[cli.py]
-        subgraph web[web/]
-            app[app.py · routes.py · *_routes.py · middleware.py]
-            jobs[jobs.py · repository.py · workspaces.py · insights.py]
-            dbm[db.py · models.py · migrations/]
-        end
-    end
-    subgraph Engine
-        workflow[workflow.py<br/><i>entry point · result</i>]
-        pipeline[pipeline.py<br/><i>order of steps · limits · fallback</i>]
-        roles[roles.py<br/><i>prompts · answer formats</i>]
-        retrieval[retrieval.py<br/><i>search · rank · read · passages</i>]
-        verification[verification.py<br/><i>check · correct · remove</i>]
-        evidence[evidence.py · draft.py<br/><i>findings · statements</i>]
-        assembly[assembly.py · report.py<br/><i>links · methodology</i>]
-        llm[llm.py · providers.py<br/><i>chat client · quota · retries</i>]
-        sources[search.py · pages.py<br/><i>Serper/Tavily · page reader</i>]
-        claims[claims.py<br/><i>second look, CLI only</i>]
-    end
-    subgraph Platform
-        config[config.py]
-        progress[progress.py<br/><i>events · RunControl</i>]
-        exceptions[exceptions.py]
-        logging[logging_config.py]
-    end
-    cli --> workflow
-    cli --> claims
-    claims --> llm & sources
-    app --> jobs --> workflow
-    jobs --> dbm
-    workflow --> pipeline & assembly
-    pipeline --> roles & retrieval & verification
-    roles --> llm & evidence
-    verification --> evidence & retrieval
-    retrieval --> sources
-    llm --> config & progress
-```
+Imports go in one direction: `web` to `workflow` to `pipeline` to `roles`, `retrieval` and `verification` to `llm`,
+`search` and `pages` to `config`, `progress` and `exceptions`. The engine never imports the web layer.
 
-Dependency direction is strict: interfaces → engine → platform. The engine
-never imports the web layer.
+## A run
 
-| Module | Responsibility |
-| --- | --- |
-| `workflow.py` | `run_research_workflow()`: runs the pipeline and turns what it found into a `ResearchResult`. Called by the CLI, the web app and the evaluation. |
-| `pipeline.py` | The order of the steps, the limits of each depth, the two model tiers, and the switch to another model when one is not available. |
-| `roles.py` | One function per agent: its prompt, the JSON it must answer with, and the checks on that answer. |
-| `retrieval.py` | Parallel searches, merged rankings, source types, reading in parallel, copies of the same text, and the passages that fit a question (BM25). |
-| `pages.py` | Reads one public web page with SSRF guards, a size limit and a time limit, and returns its visible text. |
-| `evidence.py` | Numbered sentences for a model, and the findings made from the numbers it returns. The words of a quote always come from the page. |
-| `draft.py` | The report as a list of statements with the findings they cite; takes out statements without one. |
-| `verification.py` | Checks the statements in batches, offers other passages for the ones that fail, and checks the corrections. |
-| `assembly.py`, `report.py` | Links that open a page at the quoted words, the numbered references, the methodology and the evidence for the API. |
-| `llm.py` | One client for OpenAI-compatible chat APIs: strict JSON answers, usage, and a meter that reads quota headers and waits before a limit is hit. |
-| `providers.py` | The known providers and their models; `CallGuard` retries one request with backoff and jitter, honours `Retry-After` and checks cancellation. |
-| `search.py` | Serper and Tavily behind one interface, with fallback and cleaned addresses. |
-| `claims.py` | A second look at a finished report: reads the cited pages again and asks a model for a verdict with a quote. Used by `--check-claims` and by the evaluation. |
-| `team.py` | What a visitor can change about the team, and what not. |
-| `journal.py` | What a run has asked and got, so that it can go on after a stop without repeating it. |
-| `progress.py` | The team (`AGENTS`), `ProgressEvent` types and `RunControl` (cancellation and deadline). |
-| `web/jobs.py` | Persist-then-execute job runner, bounded thread pool, restart recovery, cancellation, janitor. |
-| `web/routes.py` | Runs: submit, follow, continue, download; validation, quotas, caching, idempotency. |
-| `web/team_routes.py` | The plan before a run and the saved team settings. |
-| `web/workspace_routes.py`, `web/workspaces.py` | Workspaces, projects and the lists of runs: the endpoints and their queries. |
-| `web/insight_routes.py`, `web/insights.py` | The sources and the figures of a workspace: the endpoints and their queries. |
-| `web/state.py` | Who is asking (`X-Workspace-Key`), and what all route modules share. |
-| `web/middleware.py` | Request IDs, security headers/CSP, body limit, per-IP rate limit (pure ASGI). |
-
-## Runtime flow of one research job
+The order of the steps is fixed in `pipeline.py` (D3). Models decide what to ask, what to select and how to word it.
+Code decides what happens next.
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
     participant A as API
-    participant D as Database
-    participant W as Worker thread
+    participant J as Job runner
     participant E as Engine
-    participant P as Models, search, pages
+    participant M as Models
+    participant W as Search and pages
 
-    B->>A: POST /api/v1/research
-    A->>D: validate, quotas, dedup/cache, insert job (queued)
-    A-->>B: 202 {id, owner_token}
-    B->>A: GET /research/{id}/events (SSE)
-    A->>W: submit(id)
-    W->>D: queued → running
-    W->>E: run_research_workflow(...)
-    E->>P: Planner: questions and searches
+    B->>A: POST /research
+    A-->>B: 202, id and owner token
+    B->>A: GET /research/{id}/events
+    A->>J: queued run
+    J->>E: run_research_workflow
+    E->>M: Planner: questions and search queries
+    E->>W: search all questions, read the best pages
+    opt the plan asks for papers
+        E->>W: search for papers and read them
+    end
     loop each question
-        E->>P: search, then read the best pages
-        E->>P: Researcher: numbers of the sentences that answer it
+        E->>M: Researcher: numbers of the sentences that answer it
+    end
+    opt questions stay open
+        E->>W: one or two more searches
+        E->>M: Researcher again
     end
     opt the plan asks for code
-        E->>P: Coder: example from the findings
+        E->>M: Coder: example from the findings
     end
-    E->>P: Writer: report from the findings
-    E->>P: Fact-checker: verdict for each statement
+    E->>M: Writer: report from the findings
+    E->>M: Fact-checker: verdict for each statement
     opt some do not hold
-        E->>P: correct once, check again, or remove
+        E->>M: correct once, then check again
     end
-    Note over E,D: every step, search, page, request and wait is stored as an event
-    E-->>W: ResearchResult
-    W->>D: save result, running → succeeded
-    A-->>B: events streamed as they are stored, then "end"
-    B->>A: GET /research/{id} (report, evidence, sources)
+    E-->>J: report and evidence
+    J-->>B: every step as an event, then the end
 ```
 
-**Failure handling.** A transient error repeats one request. If a model stays rate-limited or
-unavailable, the same request goes to the next one; finished work is never repeated. A run that stopped, because the server restarted or an error
-ended it, goes on where it was: model answers, searches and pages are in its journal until it
-succeeds. An answer
-that cannot be used does not end a run either: without a plan the topic itself is searched, and
-statements without a verdict stay and are marked as not checked. A run without a readable page or
-without a finding ends with `no_sources`. Cancellation and the time budget are checked before
-every request.
+| Limit | `quick` | `standard` | `deep` |
+| --- | --- | --- | --- |
+| Questions | 2 | 4 | 6 |
+| Pages | 4 | 8 | 12 |
+| Questions with a second search | 0 | 1 | 2 |
+| Searches at most | 2 | 5 | 8 |
+| Pages at most, with second searches | 4 | 10 | 16 |
+| Searches for papers, if the plan asks for them | 2 | 4 | 6 |
+| Papers at most, on top of the pages | 2 | 4 | 6 |
 
-**Two model tiers.** `openai/gpt-oss-120b` selects the evidence, writes and corrects, and
-`openai/gpt-oss-20b` plans and checks. On Groq each has its own free quota, so a run draws on
-both. With another model or provider, one model does everything.
+Papers are searched for only if the plan asks for them and the operator has a key for OpenAlex (D23). An article on
+PubMed or PubMed Central is always read as its abstract, through the interface of NCBI, also when a web search found it.
+A paper that PubMed or OpenAlex marks as retracted is not used. For each question the Researcher sees up to 8,000
+characters and returns up to 8 findings. The Fact-checker looks at up to 80 statements, and up to 18 are corrected.
+
+### What happens when something fails
+
+| Problem | What the engine does |
+| --- | --- |
+| A model request fails for a moment | It repeats this request with growing pauses and respects `Retry-After` (D4). |
+| A model has no quota left or does not answer | The next model of the list takes over for the rest of the run. |
+| The Planner gives no usable plan | The topic itself is the only question. |
+| A search fails or finds nothing | The next search provider is asked. |
+| A search for papers fails | The run goes on with the web pages. |
+| The Fact-checker gives no verdict | The writing model is asked; if that fails too, the statement is marked `(not checked)`. |
+| No page can be read, no finding is made, or no statement passes the check | The run ends with `no_sources`, without a report (D15). |
+| The server stops during a run | The next start resumes it from its journal, up to three times (D19). |
+
+Cancellation and the time limit are checked before every request.
+
+### Two models
+
+On Groq, `openai/gpt-oss-120b` selects the evidence, writes and corrects, and `openai/gpt-oss-20b` plans and checks.
+Each has its own free quota. With any other model or provider, one model does everything.
 
 ## From a page to a citation
 
 ```mermaid
 flowchart LR
-    page[Page] -->|visible text| sent[Numbered sentences]
-    sent -->|"[12] WAL does not work over…"| model[Researcher]
-    model -->|"sentences: [12]"| card[Finding with the copied sentence]
-    card -->|"[E4]"| writer[Writer]
-    writer -->|"statement [E4]"| check[Fact-checker]
-    check -->|holds| link["link to page#:~:text=…"]
-    check -->|does not| fix[correct once or remove]
+    page[Page] -->|visible text| sentences[Numbered sentences]
+    sentences --> researcher[Researcher]
+    researcher -->|"sentence numbers"| finding["Finding E4 with the copied quote"]
+    finding --> writer[Writer]
+    writer -->|"statement with [E4]"| checker[Fact-checker]
+    checker -->|holds| link[Link to the quoted words]
+    checker -->|does not hold| fix[Correct once or remove]
 ```
 
-A model only ever returns numbers: of sentences, of findings, of statements. Code looks them up,
-rejects unknown ones, copies the words and builds the link. A link, an image or HTML that a model
-writes anyway becomes plain text. So every quote in a report is on the page it names, and every link
-leads to a page that the search returned. What can still be wrong is the wording around it,
-and that is what the Fact-checker looks at.
+A model returns numbers: of sentences, of findings, of statements. Code looks them up, ignores unknown ones, copies the
+words and builds the link (D10). Three things follow:
 
-## Key data structures
+- Every quote in a report stands on the page that it names.
+- Every link leads to a page that the search returned and the engine read. A link, an image or HTML that a model writes
+  becomes plain text.
+- What can still be wrong is the wording around a quote. That is what the Fact-checker looks at. It gets each statement
+  with its own quotes and the sentence before and after each of them, in batches of eight, and nothing else of the
+  report (D17).
+
+If a figure in a finding is not in its quotes, the words of the page replace the finding. In a citation, the address
+ends with a text fragment (`#:~:text=`), which makes the browser scroll to the quote.
+
+## Building on earlier runs
+
+Two functions let a run start with findings of earlier ones. Both are code only; no model decides what is taken over.
+
+**Continuing a finished run** (D24). The API copies the evidence of the finished run into the new one. The questions of
+the new plan come after the old questions, findings keep their numbers, and only the new questions are searched and
+read. The Writer then writes one report from old and new findings, and the Fact-checker checks every statement of it.
+
+**The memory of a workspace** (D25). Each question is offered up to three findings of the 50 newest finished runs. A
+finding has to be behind a confirmed statement and behind none that was removed or left unchecked, its page must have
+been read within `MEMORY_DAYS`, and it has to contain at least half of the main words of the search. The Researcher is
+not told about it.
+
+`earlier.py` then puts old and new findings together:
+
+- If this run read the page of an old finding again, the finding stays only if its words are still there.
+- New findings come first. The Writer gets at most 22,000 characters of findings when old ones are among them; old ones
+  that do not fit are left out.
+- An old finding shows the Writer the day on which its page was read, and a finding of today counts more.
+- A run with old findings and no new one ends with `no_sources`.
+
+## Engine
+
+| Module in `src/research_team/` | Responsibility |
+| --- | --- |
+| `workflow.py` | Entry point; turns what a run found into a `ResearchResult` |
+| `pipeline.py` | Order of the steps, limits of each depth, model tiers and their fallbacks |
+| `roles.py` | One function per agent: its prompt, its answer format and the checks on the answer |
+| `retrieval.py` | Parallel searches, merged rankings, kinds of sources, copies of the same text, passages by BM25 (D18) |
+| `pages.py` | Reads one public page with guards against internal addresses, and returns its visible text |
+| `search.py` | Serper and Tavily behind one interface; clean addresses |
+| `scholar.py` | Abstracts from PubMed and the search for papers in OpenAlex (D23) |
+| `earlier.py` | Findings of earlier runs: what is kept, offered and left out (D24, D25) |
+| `evidence.py` | Numbered sentences for a model, and findings from the numbers it returns |
+| `draft.py` | The report as a list of statements with the findings they cite |
+| `verification.py` | Check, correction and second check of the statements |
+| `assembly.py`, `report.py` | Links, references, methodology and the evidence for the API; counts who stands behind a statement |
+| `bibtex.py` | The cited pages as BibTeX |
+| `llm.py` | Client for OpenAI-compatible chat APIs; reads the quota headers and waits before a limit is hit (D9) |
+| `providers.py` | The known providers and their models; `CallGuard` with retries, backoff and cancellation |
+| `team.py` | What a visitor can change about the team (D20) |
+| `journal.py` | Answers, searches and pages of a run by the hash of the request (D19) |
+| `calls.py` | One log line for each outgoing request, and how the last ones to each provider went |
+| `progress.py` | The list of agents, the event types, cancellation and deadline |
+| `claims.py` | A second look at a finished report, for `--check-claims` and the evaluation |
+| `config.py`, `exceptions.py`, `logging_config.py`, `text.py` | Settings, error types, logging and text functions, among them the removal of links and invisible characters |
+
+Searches and pages are fetched four at a time. Model requests go one after the other, because a free quota is measured
+per minute and parallel requests would only meet the limit earlier.
+
+## Web application
+
+| Module in `src/research_team/web/` | Responsibility |
+| --- | --- |
+| `app.py`, `server.py` | Builds the application; the command `research-team-web` |
+| `settings.py` | Settings of the server from the environment |
+| `middleware.py` | Request ids, security headers, body size, requests per minute |
+| `routes.py` | Start, follow, resume and download runs; health, `/meta` and quotas |
+| `live.py` | The events of a run, read once for everybody who follows it (D26) |
+| `team_routes.py`, `team_schemas.py` | Plan before a run, saved team settings |
+| `workspace_routes.py`, `workspaces.py` | Workspaces, projects and lists of runs |
+| `insight_routes.py`, `insights.py` | Sources and figures of a workspace (D21) |
+| `state.py` | Who is asking, and what all routes share |
+| `jobs.py` | Thread pool, heartbeats, recovery, cancellation and deletion of old runs (D5) |
+| `repository.py`, `db.py`, `models.py`, `migrations/` | Queries, connection, tables and their versions (D6) |
+| `schemas.py` | Requests and responses of the API |
+| `ratelimit.py`, `health.py` | Address of the client and its limits; check of the model provider |
+
+A run is stored before it starts, so a restart cannot lose it. A worker thread carries it out and writes each event into
+the database. An event stream looks for new events once per second (D7). All streams of a run share what was read, so
+the database is asked at most twice a second for each run, however many people follow it. Because the events come from
+the database, a stream can go on after a lost connection or on another instance.
+
+A running job sends a heartbeat every 15 seconds. If it stops for 90 seconds, another instance takes the run over. When
+the server shuts down, it starts no new runs, closes open connections, and gives running ones `SHUTDOWN_DRAIN_SECONDS`
+to finish.
+
+A workspace is identified by the hash of its key (D11). Every query about a workspace is limited to it.
+
+[API.md](API.md) describes the endpoints, and [SECURITY.md](../SECURITY.md) the protection against abuse and hostile
+pages.
+
+## Data
 
 ```mermaid
-classDiagram
-    class ResearchJob {
-        id (128-bit random)
-        status: queued|running|succeeded|failed|cancelled
-        topic, instructions, depth, report_style, model
-        stages: per-agent status, timestamps, counters
-        plan, team: what the visitor set
-        stats: figures of a finished run
-        cache_key, owner_token_hash, client_hash
-        error_code, error_message, expires_at, pinned
+erDiagram
+    workspaces ||--o{ projects : has
+    workspaces ||--o{ research_jobs : keeps
+    projects ||--o{ research_jobs : groups
+    research_jobs ||--o{ job_events : records
+    research_jobs ||--o| research_results : has
+    research_jobs ||--o{ run_sources : read
+    research_jobs ||--o{ job_journal : remembers
+    workspaces {
+        string key_hash
+        json team
     }
-    class Workspace {
-        id, key_hash, team, last_seen_at
+    research_jobs {
+        string id
+        string status
+        json stages
+        json stats
+        bool pinned
     }
-    class Project {
-        id, name, objective, defaults for its runs
+    research_results {
+        json payload
     }
-    class RunSource {
-        job_id, url, title, kind, number, statements, problem
+    run_sources {
+        string url
+        string kind
+        int statements
     }
-    class JournalEntry {
-        job_id, key, value (compressed)
-    }
-    class JobEvent {
-        id, job_id, type, stage, message, data, created_at
-    }
-    class ResearchResultRow {
-        job_id, payload (ResultOut)
-    }
-    ResearchJob "1" --> "*" JobEvent
-    ResearchJob "1" --> "0..1" ResearchResultRow
-    ResearchJob "1" --> "*" RunSource
-    ResearchJob "1" --> "*" JournalEntry
-    Workspace "1" --> "*" Project
-    Workspace "1" --> "*" ResearchJob
-    Project "1" --> "*" ResearchJob
 ```
 
-`AppConfig` (engine) and `WebSettings` (server) are frozen, validated
-dataclasses built from environment variables.
+- `plan_previews` counts the plans shown before a run, for their quota.
+- A run that continues another one has two more columns: `continues` with the id, topic and day of the earlier run, and
+  `kept` with a copy of its evidence until the new run has finished.
+- `research_results.payload` has the form of `ResultOut` in the API.
+- `job_journal` is compressed. It is deleted when the run succeeds, and after three days otherwise.
+- Alembic migrations run when the server starts.
 
-## Cross-cutting concerns
+Finished runs are deleted after `JOB_RETENTION_DAYS`, or after `WORKSPACE_RETENTION_DAYS` in a workspace. Pinned runs
+stay. A deleted run leaves a row without content until its day is over, so that deleting does not give quota back.
 
-* **Resilience** — retries and fallback for each request, bounded queues, timeouts,
-  restart recovery, graceful shutdown (running jobs are stopped and continued by the next
-  instance).
-* **Security & abuse protection** — see [SECURITY.md](../SECURITY.md).
-* **Observability** — logs under the `research_team` logger
-  namespace (stderr), request ids, readiness checks that probe the LLM provider
-  cheaply (model list) and confirm the configured model is still served.
-* **Performance** — searches and pages are fetched four at a time; runs happen in worker
-  threads, never on the event loop; the SSE endpoint is async and polls the database once per
-  second; finished jobs expire.
-* **Privacy** — salted IP hashes only, no accounts; the app sends no telemetry.
-* **Report quality** — measured outside the app, in `evals/`; see
-  [EVALUATION.md](EVALUATION.md).
+## Frontend
 
-## Extensibility
+The frontend uses React, TypeScript, Vite, Tailwind CSS and React Router. It has no component library, no chart library
+and no library for data (D22). `frontend/src` is divided into `pages`, `components`, `hooks` and `lib`; `lib` contains
+the functions without React.
 
-* **Another LLM provider** — add it to `providers.provider_spec` and its address to
-  `llm.py`. It needs an OpenAI-compatible chat API with JSON answers.
-* **Another search provider** — implement `SearchProvider.search()` in `search.py`,
-  build it in `build_search_provider`, and add its key and name to `config.py`.
-* **Another agent** — add it to `AGENTS` in `progress.py`, its request to `roles.py` and its
-  step to `ResearchRun.run`. The run page takes the team from the API; the public pages
-  describe it in `frontend/src/lib/team.ts`, and a browser test compares the two.
-* **Scale out** — move `JobManager._execute` into a separate worker process that
-  polls `queued` jobs (the database already holds all state), then run several
-  API instances behind a load balancer (move the in-memory API rate limiter to a
-  shared store at that point).
+### Layouts and routes
 
-## Known constraints
+`App.tsx` defines two layouts. The landing page is part of the first bundle, and every other page is loaded when it is
+opened.
 
-* **Free-tier quotas** bound throughput (Groq: 8K tokens/minute per model);
-  see [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md).
-* **Single instance.** The API rate limiter and concurrency caps are in-memory;
-  job quotas are in the database.
-* **One request at a time.** Searches and pages are fetched in parallel, model requests are
-  not: the free quota of 8,000 tokens a minute is used up by one request after the other.
+| Layout | Routes |
+| --- | --- |
+| `Layout`: header and footer | `/`, `/about`, and the page for unknown addresses |
+| `AppShell`: navigation at the side, or behind a menu button on narrow screens | `/workspace`, `/research`, `/research/new`, `/research/:id`, `/projects`, `/projects/:id`, `/sources`, `/compare`, `/analytics`, `/team`, `/settings` |
+
+An error while rendering stays inside its region of the page (`RegionBoundary`) or its layout (`RouteErrorPage`).
+
+### Loading data
+
+- `lib/api.ts` is the only place that calls the API. Errors arrive as `ApiError` with the code of the server.
+- `MetaProvider` loads `/meta` once: agents, models, limits.
+- `useResource` loads one resource, keeps the old data while it loads again, and tries again for up to 90 seconds while
+  a sleeping server wakes up.
+- `useRuns` loads pages of runs and refreshes every 5 seconds while one of them is active.
+- Filters of a list are part of the address, so a list can be linked and the back button works.
+
+### The workspace key
+
+`lib/workspaceKey.ts` makes 32 random bytes when a key is first needed and keeps them in the local storage of the
+browser under `mart:workspace-key:v1`. If storage is blocked, the key lives only as long as the page. Other tabs notice
+a change through the `storage` event. The settings page saves the key as a recovery file and opens one.
+
+### The page of a run
+
+`JobView` shows a run at `/research/:id`. `useJob` loads the run, opens the event stream and falls back to polling every
+3 seconds when the stream fails. `lib/jobState.ts` is a reducer that combines both; where they differ, the stored run
+counts. While the run is active the page shows the agents and their activity. Afterwards it has the tabs Report,
+Evidence, Sources, Methodology and Agents. Runs made with version 2 have their own set of tabs.
+
+The same address works for everybody. Pinning, moving and deleting appear only if the run belongs to the workspace of
+the browser.
+
+### The evidence inspector
+
+Every citation number in a report is a button. `lib/citations.ts` finds the statement that belongs to it: a statement
+that cites the same quoted words, and among several the one whose text stands in front of the number.
+`EvidenceInspector` then shows the outcome, the first wording if it was corrected, the objection of the Fact-checker,
+and each quote with its page. It stands beside the report on wide screens and is a dialog at the bottom on narrow ones.
+
+## Limits of the design
+
+- **One instance.** The limits for requests per minute and for open streams are in memory, and so is the history of the
+  providers. Everything else that counts is in the database.
+- **Threads, not processes.** Runs share the memory of the web server. The default is one run at a time, which fits a
+  host with 512 MB. In the [load test](../CONTRIBUTING.md#how-the-tests-work) on a laptop (Ryzen 5 8645HS, SQLite,
+  2027-01-02), 100 followers of four runs took a quarter to a third of one processor core and 119 MB of memory. A small
+  host has less processor time; this was not measured there.
+- **Free quotas.** They bound how many runs are possible; [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md) has
+  the numbers.
+- **Text pages only.** PDF files and pages that need JavaScript cannot be read. Of a paper on PubMed only the abstract
+  is read.
+
+## Extending it
+
+- **Another model provider:** add it to `provider_spec` in `providers.py` and its address to `llm.py`. It needs an
+  OpenAI-compatible chat API that can answer in JSON.
+- **Another search provider:** implement `SearchProvider.search()` in `search.py`, build it in `build_search_provider`,
+  and add its key and name to `config.py`.
+- **Another search for papers:** the same interface, with `abstract` and `paper` set in each `SearchResult`; build it in
+  `build_paper_search` in `scholar.py`.
+- **Another agent:** add it to `AGENTS` in `progress.py`, its request to `roles.py` and its step to `ResearchRun.run` in
+  `pipeline.py`. The page of a run takes the team from the API. The public pages describe it in
+  `frontend/src/lib/team.ts`; a browser test compares both.
+- **A separate worker:** the database holds all state of a job, so `JobManager._execute` can move into a process that
+  takes queued runs. With several API instances, the limits in memory need a shared store.

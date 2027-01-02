@@ -1,125 +1,139 @@
 # Contributing
 
-Thanks for your interest in improving Multi-Agent Research Team. This guide
-covers how to set up a development environment and the standards used in this
-repository.
+Bug reports, ideas and pull requests are welcome. This page explains how to set up the project, run the checks and
+propose a change. Everybody who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-By participating, you agree to abide by our
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Found a weakness in the security? Do not open an issue; follow [SECURITY.md](SECURITY.md).
 
-## Development setup
+## Report a bug or suggest a feature
 
-Backend (Python 3.10+; 3.11+ recommended):
+Open an [issue](https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/issues/new/choose); the forms ask for
+what is needed. For a bug that is above all the topic and depth of the run, the steps, and the log with `--verbose` or
+the request id from the error message. Remove keys and addresses of databases first.
+
+Talk about a larger change in an issue before you write it. [docs/ROADMAP.md](docs/ROADMAP.md) lists ideas and what was
+decided against.
+
+## Set up
+
+You need Python 3.10 or newer and, for the website, Node.js 22.22 or newer.
 
 ```bash
+git clone https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team.git
+cd Multi-Agent-Research-Team
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"          # engine + CLI + web app + tooling
-cp .env.example .env             # add your Groq and Serper keys
+pip install -e ".[dev]"
 ```
-
-Frontend (Node 22.22+):
 
 ```bash
 cd frontend
 npm ci
-npx playwright install chromium  # only needed for end-to-end tests
+npx playwright install chromium  # only for the browser tests
 ```
 
-Run everything locally:
+The tests need no keys. To start real runs, copy `.env.example` to `.env` and enter `GROQ_API_KEY` and `SERPER_API_KEY`.
+
+For work on the website, start the server and the development server of Vite in two terminals:
 
 ```bash
-research-team-web                # API (+ built site) on http://localhost:8000
-make frontend-dev                # hot-reloading site; proxies /api to :8000
+research-team-web                # API on http://localhost:8000
+make frontend-dev                # website with hot reload, sends /api to port 8000
 ```
 
-Without `make`, set `API_PROXY_TARGET=http://127.0.0.1:8000` and run `npm run dev`
-in `frontend/`. The default proxy target is the end-to-end test server on port 8765.
+Without `make`, run `npm run dev` in `frontend/` with `API_PROXY_TARGET=http://127.0.0.1:8000`. The default target is
+the test server on port 8765, which has scripted answers and needs no keys. Start it with `python tests/e2e/server.py`.
 
-## Quality gates
+## Run the checks
 
-All changes must pass the same checks that run in CI. CI also runs once a week,
-every job has a time limit, and every action is pinned to a full commit SHA; the
-repository's settings refuse an unpinned one.
+A pull request has to pass these checks. CI runs them on Python 3.12 with the versions of `uv.lock`, and on 3.10 and
+3.11 with the newest releases of the dependencies.
 
-Backend:
+| Area | Command | In short |
+| --- | --- | --- |
+| Python | `ruff check .` | `make check` runs all four |
+| | `ruff format --check .` | |
+| | `mypy` | |
+| | `pytest` | |
+| Website, in `frontend/` | `npm run lint` | `make frontend-check` runs all four |
+| | `npm run typecheck` | |
+| | `npm run test` | |
+| | `npm run build` | |
+| Browser tests, in `frontend/` | `npm run test:e2e` | They need the build; `make e2e` does both |
+
+`ruff format .` formats the code. Run one test file with `pytest tests/test_report.py`, or one test with `-k` and a part
+of its name.
+
+The browser tests start the server with the command `python`. If that is not the Python of your virtual environment, set
+`E2E_PYTHON`, for example to `../.venv/Scripts/python` on Windows. They also check every page with the rules of
+[axe](https://github.com/dequelabs/axe-core) for WCAG 2.1, levels A and AA, in both themes and in two widths.
+
+`npm run screenshots` in `frontend/` makes the pictures in `docs/screenshots/` with the same test server.
+
+CI also runs `tests/test_postgres.py` against Postgres 16, audits the dependencies and builds the Docker image. An
+action in a workflow has to be pinned to a full commit SHA. To run the Postgres tests, set `TEST_DATABASE_URL` to an
+empty database.
+
+### How the tests work
+
+No test uses the network. The engine runs with scripted model answers, search results and pages
+(`tests/test_pipeline.py`), the web layer with a database in memory (`tests/web_helpers.py`), and the browser tests with
+the real application in the same scripted world (`tests/e2e/server.py`). `tests/test_hostile_pages.py` starts a local
+server that misbehaves, and `tests/test_web_security.py` checks that a link alone changes nothing. It goes through every
+route of the API that writes, so a new one is covered without a change. Code that calls an outside service has to accept
+a replacement for the tests.
+
+A change to a prompt or a check can pass every test and still make reports worse.
+[docs/EVALUATION.md](docs/EVALUATION.md) explains how to measure that. `tests/test_prompts.py` fails when a prompt
+changes, so that this does not happen unnoticed.
+
+`python -m tests.load` measures how the server copes with many visitors. It starts the real server with an engine that
+asks nobody anything, and prints waiting times, processor time and memory. `--followers` sets how many people watch a
+run.
+
+## Rules for the code
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the map of the modules, and
+[docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) the reasons.
+
+- **Models return numbers, code copies.** A model never writes a quote or a link and never decides what happens next. No
+  text of a model may become an address that is opened.
+- **Imports go one way**, from `web` to the engine and never back.
+- **Progress is real.** An event is sent when something happened. There is no simulated progress and no placeholder
+  feature.
+- **Everything that uses quota is bounded.** Model requests and searches have a limit that the operator can set or that
+  the depth gives.
+- **The log says nothing about content.** Use `log_event(log, level, "message", name=value)`, and never log a topic, a
+  query, text of a page or a model, a key or the whole id of a run.
+- Python and TypeScript are fully typed.
+- Every change of behaviour comes with a test.
+- Documentation describes the current state. What changed belongs in [CHANGELOG.md](CHANGELOG.md).
+
+### Changes to the dependencies
+
+`pyproject.toml` has the lower limits for everybody who installs the package, and `uv.lock` the exact versions of the
+Docker image. Run [`uv lock`](https://docs.astral.sh/uv/concepts/projects/sync/) after a change of `pyproject.toml`; CI
+fails if the two do not fit together.
+
+### Changes to the database
+
+Edit `src/research_team/web/models.py` and create a migration:
 
 ```bash
-ruff check .            # lint
-ruff format --check .   # formatting
-mypy                    # static type checking
-pytest                  # tests (no network, no API keys)
+alembic revision --autogenerate -m "describe the change"
 ```
 
-Frontend (in `frontend/`):
+Check the new file in `src/research_team/web/migrations/versions/`. It has to work on SQLite and Postgres. The server
+applies migrations when it starts.
 
-```bash
-npm run lint
-npm run typecheck
-npm run test            # Vitest unit/component tests
-npm run build
-npm run test:e2e        # Playwright: real app and pipeline, scripted models and pages
-```
+## Open a pull request
 
-`make check` runs the backend gates and `make frontend-check` the frontend
-ones. Please run `ruff format .` before committing.
+1. Create a branch from `main`.
+2. Make the change with its tests and its documentation. Add a line under `[Unreleased]` in `CHANGELOG.md` if users or
+   operators notice it.
+3. Run the checks.
+4. Describe what the change does and why. Keep the title short and in the imperative, for example "Add a limit for open
+   streams".
 
-## Coding standards
-
-- Keep functions fully type-annotated (Python and TypeScript strict mode).
-- Keep the dependency direction intact: `web` → `workflow` → `pipeline` →
-  `roles`/`retrieval`/`verification` → `llm`/`search`/`pages` →
-  `config`/`progress`/`exceptions`. The engine must never import the web layer, and lower
-  layers must not import higher ones.
-- Models return numbers and wording; code copies quotes, builds links and decides what
-  happens next. Never let a model's text become an address that is opened.
-- Progress shown to users must come from real engine events. Never add
-  simulated progress, fake data, or placeholder features.
-- Everything that consumes a free quota (model requests, searches) must stay
-  bounded and configurable; consider the impact on shared free tiers.
-- Prefer small, single-responsibility modules and clear docstrings.
-- Add or update tests for any behavior change.
-
-## Testing notes
-
-The suite is hermetic. The pipeline runs with scripted model answers, search results and
-pages (`tests/test_pipeline.py`); the web layer runs on an in-memory database with an
-injected fake runner (`tests/web_helpers.py`); the end-to-end tests run the real app and the
-real pipeline in a scripted world (`tests/e2e/server.py`), which never ships in the package. If you add a code path that calls
-an external service, isolate it behind a factory or an injectable dependency so
-it can be stubbed.
-
-A change to the prompts, the agents or the checks can pass every test and still
-make the reports worse. [docs/EVALUATION.md](docs/EVALUATION.md) explains how to
-measure that; it needs API keys and spends free quota, so it does not run in CI.
-
-## Database changes
-
-Schema changes need an Alembic migration:
-
-```bash
-alembic revision --autogenerate -m "describe the change"   # uses alembic.ini
-```
-
-Review the generated file in `src/research_team/web/migrations/versions/`.
-Migrations run automatically when the web app starts.
-
-## Commit and pull request process
-
-1. Create a feature branch from `main`.
-2. Make your change with accompanying tests and documentation.
-3. Ensure the quality gates pass locally.
-4. Open a pull request describing the motivation and the change. Keep the
-   subject line concise and written in the imperative mood
-   (for example, "Add retry jitter to the workflow").
-
-## Reporting issues
-
-When filing a bug, include the command you ran or the steps in the web app, the
-expected and actual behavior, the relevant log output (run with `--verbose`),
-the request id shown in API errors, and your Python and package versions.
-Issue templates are provided to help.
-
-Do not report security vulnerabilities as public issues. Follow the
-[security policy](SECURITY.md) instead, and never include real API keys in any
-issue, pull request, or log.
+One pull request should contain one change. Your contribution is published under the [MIT licence](LICENSE) of the
+project.
