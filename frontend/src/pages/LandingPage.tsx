@@ -177,7 +177,7 @@ function RoutingSlip() {
         })}
       </ol>
       <p className="border-t border-line px-5 py-3.5 text-sm leading-6 text-fg-muted">
-        You follow every step live, then get the report with its evidence, sources and methodology.
+        You follow every step live, then read the report and its evidence.
       </p>
     </div>
   );
@@ -190,7 +190,7 @@ export default function LandingPage() {
   return (
     <>
       <section aria-labelledby="hero-heading">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 pt-12 pb-16 sm:px-6 md:pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:px-8 lg:pt-20 lg:pb-24">
+        <div className="mx-auto grid max-w-7xl gap-12 px-4 pt-12 pb-16 sm:px-6 md:pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:px-8 lg:pt-14 lg:pb-20">
           <div className="min-w-0">
             <h1
               id="hero-heading"

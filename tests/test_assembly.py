@@ -253,7 +253,7 @@ def test_the_methodology_counts_what_happened():
     assert "- **Web searches:** 2 with serper" in text
     assert "- **Pages:** 2 of 3 could be read" in text
     assert "2 statements compared with their sources: 1 supported, 0 corrected, 1 removed" in text
-    assert "- **Not checked:** 1 statements" in text
+    assert "- **Not checked:** 1 statement, marked in the report" in text
     assert "1. What is the default? (`default`)" in text
 
 

@@ -72,13 +72,18 @@ function facts({ options, result, created_at: created }: JobDetail): Record<stri
 function FactsTable({ first, second }: { first: JobDetail; second: JobDetail }) {
   const a = facts(first);
   const b = facts(second);
-  const cell = "px-4 py-2.5 align-top wrap-break-word sm:px-5";
+  const cell = "min-w-0 align-top wrap-break-word sm:px-5 sm:py-2.5";
+  // On a phone the name of a row stands above its two values, so that both runs stay in view.
+  const row = "grid grid-cols-2 gap-x-4 px-4 py-2.5 sm:table-row";
   return (
-    <div className={`${sheetClasses} overflow-x-auto`}>
-      <table className="w-full min-w-136 table-fixed text-left text-sm">
-        <thead className="border-b border-line-strong">
-          <tr>
-            <td className={`${cell} w-44`} />
+    <div className={sheetClasses}>
+      <table className="block w-full text-left text-sm sm:table sm:table-fixed">
+        <caption className="block border-b border-line px-4 py-3 text-left text-fg-muted sm:table-caption sm:px-5">
+          What differs is in bold.
+        </caption>
+        <thead className="block border-b border-line-strong sm:table-header-group">
+          <tr className={row}>
+            <td className={`${cell} hidden w-48 sm:table-cell`} />
             {[first, second].map((job, side) => (
               <th key={job.id} scope="col" className={`${cell} font-normal`}>
                 <span className="text-fg-muted">{side === 0 ? "First run" : "Second run"}</span>
@@ -90,10 +95,10 @@ function FactsTable({ first, second }: { first: JobDetail; second: JobDetail }) 
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">
+        <tbody className="block divide-y divide-line sm:table-row-group">
           {Object.entries(a).map(([name, value]) => (
-            <tr key={name}>
-              <th scope="row" className={`${cell} font-medium text-fg-muted`}>
+            <tr key={name} className={row}>
+              <th scope="row" className={`${cell} col-span-2 font-medium text-fg-muted`}>
                 {name}
               </th>
               {[value, b[name]].map((text, side) => (
@@ -240,9 +245,16 @@ export default function ComparePage() {
 
   return (
     <Page wide>
-      <PageHeader title="Compare runs">
-        See what two reports rest on, and what each one says about the pages they share.
-      </PageHeader>
+      <div>
+        <p className="mb-2 text-sm">
+          <Link to="/research" className={textLinkClasses}>
+            Research
+          </Link>
+        </p>
+        <PageHeader title="Compare runs">
+          See what two reports rest on, and what each one says about the pages they share.
+        </PageHeader>
+      </div>
       <Resourceful resource={finished} name="your finished runs">
         {({ runs }) =>
           runs.length < 2 && !(a && b) ? (
@@ -264,10 +276,14 @@ export default function ComparePage() {
           )
         }
       </Resourceful>
-      {a && b && a !== b && (
+      {a && b && a !== b ? (
         <Resourceful resource={pair} name="the runs">
           {([first, second]) => <Comparing first={first} second={second} />}
         </Resourceful>
+      ) : (
+        (finished.data?.runs.length ?? 0) >= 2 && (
+          <p className="text-sm text-fg-muted">Choose two different runs to see them side by side.</p>
+        )
       )}
     </Page>
   );

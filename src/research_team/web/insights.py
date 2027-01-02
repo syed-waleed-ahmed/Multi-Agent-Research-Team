@@ -186,8 +186,10 @@ def _agents(runs: Iterable[ResearchJob]) -> list[dict[str, Any]]:
     stages: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
     for run in runs:
         for stage in run.stages:
+            # An agent that did nothing in this run keeps its place for the other runs.
+            found = stages.setdefault((stage["stage"], stage["agent"]), [])
             if stage.get("attempts"):
-                stages.setdefault((stage["stage"], stage["agent"]), []).append(stage)
+                found.append(stage)
     return [
         {
             "stage": stage,
@@ -199,6 +201,7 @@ def _agents(runs: Iterable[ResearchJob]) -> list[dict[str, Any]]:
             "median_seconds": _median([took for one in found if (took := _seconds(one))]),
         }
         for (stage, name), found in stages.items()
+        if found
     ]
 
 

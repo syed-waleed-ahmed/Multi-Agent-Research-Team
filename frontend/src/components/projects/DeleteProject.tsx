@@ -4,6 +4,7 @@ import { api } from "../../lib/api";
 import type { ProjectOut } from "../../lib/types";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { useNotice } from "../ui/noticeContext";
+import { checkboxClasses } from "../ui/styles";
 
 interface DeleteProjectProps {
   project: ProjectOut;
@@ -38,12 +39,12 @@ export function DeleteProject({ project, open, onClose, onDeleted }: DeleteProje
     >
       <p>The name, the objective and the instructions are deleted. This cannot be undone.</p>
       {project.runs > 0 && (
-        <label className="mt-3 flex items-start gap-2.5 text-fg">
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-fg">
           <input
             type="checkbox"
             checked={withRuns}
             onChange={(event) => setWithRuns(event.target.checked)}
-            className="mt-1 size-4 accent-accent-line"
+            className={`mt-1 ${checkboxClasses}`}
           />
           <span>
             Delete its {project.runs === 1 ? "run" : `${project.runs} runs`} with their reports as well. Otherwise they

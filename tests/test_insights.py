@@ -248,6 +248,21 @@ def test_models_are_added_up_over_agents_and_only_priced_ones_cost_money():
         assert found["cost"] is None  # a sum without the unpriced model would be too low
 
 
+def test_the_agents_are_listed_in_the_order_in_which_they_work(client):
+    key = new_key()
+    for topic, coder in (("First", 1), ("Second", 0)):
+        stages = [stage("planning"), stage("coding", attempts=coder), stage("writing")]
+        change_job(client, finished(client, topic, key), stages=stages)
+
+    found = client.get(ANALYTICS, headers=key).json()["agents"]
+
+    assert [(agent["stage"], agent["runs"]) for agent in found] == [
+        ("planning", 2),
+        ("coding", 1),
+        ("writing", 2),
+    ]
+
+
 def test_an_agent_that_went_on_after_a_stop_does_not_count_the_time_in_between(client):
     key = new_key()
     first, second = finished(client, "First", key), finished(client, "Second", key)
