@@ -1,5 +1,5 @@
-import { Play, Plus } from "lucide-react";
-import { useCallback, type ReactNode } from "react";
+import { Play } from "lucide-react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ProjectList } from "../components/projects/ProjectList";
 import { ErrorNotice } from "../components/research/ErrorNotice";
@@ -46,17 +46,17 @@ function monthFigures({ runs, statements, median_seconds: median, pages_read: pa
   return figures;
 }
 
-function Runs({ label, runs, now, actions }: {
+function Runs({ label, runs, now, action }: {
   label: string;
   runs: readonly RunOut[];
   now: number;
-  actions?: (run: RunOut) => ReactNode;
+  action?: (run: RunOut) => ReactNode;
 }) {
   const { projects } = useWorkspace();
   return (
     <ul aria-label={label} className={`${sheetClasses} divide-y divide-line`}>
       {runs.map((run) => (
-        <RunItem key={run.id} run={run} now={now} projects={projects.data ?? []} actions={actions?.(run)} />
+        <RunItem key={run.id} run={run} now={now} projects={projects.data ?? []} action={action?.(run)} />
       ))}
     </ul>
   );
@@ -71,6 +71,13 @@ export default function OverviewPage() {
   const month = useResource(loadMonth);
   const refreshRuns = runs.refresh;
   const refreshMonth = month.refresh;
+  // The figures change when a run is finished.
+  const atWork = runs.data?.runs.filter((run) => isActive(run.status)).length ?? 0;
+  const before = useRef(atWork);
+  useEffect(() => {
+    if (atWork < before.current) refreshMonth();
+    before.current = atWork;
+  }, [atWork, refreshMonth]);
   const actions = useRunActions(
     useCallback(() => {
       refreshRuns();
@@ -80,15 +87,7 @@ export default function OverviewPage() {
 
   return (
     <Page>
-      <PageHeader
-        title="Overview"
-        actions={
-          <Link to="/research/new" className={buttonClasses("primary")}>
-            <Plus aria-hidden="true" className="size-4" />
-            New research
-          </Link>
-        }
-      />
+      <PageHeader title="Overview" />
       {actions.error && <ErrorNotice error={actions.error} />}
       <Resourceful resource={runs} name="your research">
         {({ runs: all, total }) => {
@@ -135,15 +134,16 @@ export default function OverviewPage() {
                 </Section>
               )}
               {stopped.length > 0 && (
-                <Section title="Stopped, can go on">
+                <Section title="Stopped, can be continued">
                   <Runs
-                    label="Stopped, can go on"
+                    label="Stopped, can be continued"
                     runs={stopped}
                     now={now}
-                    actions={(run) => (
+                    action={(run) => (
                       <Button
                         variant="secondary"
                         size="sm"
+                        className="self-start"
                         disabled={actions.busy === run.id}
                         onClick={() => void actions.resume(run.id)}
                       >

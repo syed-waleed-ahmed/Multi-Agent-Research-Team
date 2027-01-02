@@ -107,7 +107,7 @@ function ProjectForm({ project, action, onSave, onClose }: ProjectFormProps) {
             id={`${ids}-depth`}
             value={draft.depth}
             onChange={(event) => change({ depth: event.target.value as Depth })}
-            className="mt-1.5 flex w-full"
+            className="mt-1.5 w-full"
           >
             {Object.entries(DEPTH_INFO).map(([value, { label }]) => (
               <option key={value} value={value}>
@@ -124,7 +124,7 @@ function ProjectForm({ project, action, onSave, onClose }: ProjectFormProps) {
             id={`${ids}-style`}
             value={draft.report_style}
             onChange={(event) => change({ report_style: event.target.value as ReportStyle })}
-            className="mt-1.5 flex w-full"
+            className="mt-1.5 w-full"
           >
             {Object.entries(REPORT_STYLE_INFO).map(([value, { label }]) => (
               <option key={value} value={value}>

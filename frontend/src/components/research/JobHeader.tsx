@@ -1,5 +1,6 @@
 import { CircleStop } from "lucide-react";
 import { useNow } from "../../hooks/useNow";
+import { cn } from "../../lib/cn";
 import { formatDateTime, formatRelative } from "../../lib/format";
 import { depthLabel, reportStyleLabel } from "../../lib/labels";
 import type { ConnectionState } from "../../lib/jobState";
@@ -9,6 +10,9 @@ import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 import { JobStatusBadge } from "./JobStatusBadge";
+
+/** A topic longer than this is a paragraph, and smaller letters keep the report near. */
+const LONG_TOPIC = 80;
 
 interface JobHeaderProps {
   job: JobOut;
@@ -33,7 +37,12 @@ export function JobHeader({ job, connection, own, onCancel, cancelling }: JobHea
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] wrap-break-word sm:text-[2.125rem]">
+        <h1
+          className={cn(
+            "min-w-0 max-w-[44rem] leading-tight font-extrabold tracking-[-0.02em] text-pretty wrap-break-word",
+            job.topic.length > LONG_TOPIC ? "text-[1.375rem] sm:text-[1.625rem]" : "text-[1.75rem] sm:text-[2.125rem]",
+          )}
+        >
           {job.topic}
         </h1>
         {own && active && (

@@ -65,11 +65,12 @@ function TeamForm({ saved, agents, onSaved }: { saved: Team; agents: readonly Ag
       </div>
       {error && <ErrorNotice error={error} className="mx-5 mb-5 sm:mx-8" />}
       <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-3 sm:px-8">
-        <p role="status" className="mr-auto text-sm text-fg-muted">
+        <p role="status" className="text-sm text-fg-muted max-sm:basis-full sm:mr-auto">
           {changed ? "Not saved yet." : "Saved."}
         </p>
         <Button
           variant="ghost"
+          className="max-sm:order-1"
           disabled={busy || teamDifferences(team).length === 0}
           onClick={() => setDraft(toTeamDraft(STANDARD_TEAM))}
         >

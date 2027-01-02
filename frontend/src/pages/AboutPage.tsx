@@ -1,5 +1,6 @@
 import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { ArchitectureDiagram } from "../components/ArchitectureDiagram";
 import { GitHubMark } from "../components/layout/GitHubMark";
 import { CodeSnippet } from "../components/ui/CodeSnippet";
@@ -13,6 +14,7 @@ import type { LimitsOut } from "../lib/types";
 const SECTIONS = [
   { id: "architecture", label: "Architecture" },
   { id: "agents", label: "Agents" },
+  { id: "workspace", label: "Workspace" },
   { id: "stack", label: "Tech stack" },
   { id: "self-hosting", label: "Self-hosting" },
   { id: "limits", label: "Free-tier limits" },
@@ -36,6 +38,7 @@ const ENV_VARS = [
   ["JOBS_PER_IP_PER_HOUR / _PER_DAY", "Optional", "Per-visitor quotas (defaults 5 and 10)."],
   ["GLOBAL_JOBS_PER_DAY", "Optional", "Instance-wide daily cap (default 100)."],
   ["MAX_CONCURRENT_JOBS", "Optional", "Parallel runs (default 1; free LLM quotas are per account)."],
+  ["WORKSPACE_RETENTION_DAYS", "Optional", "Days until a run that is not pinned is deleted (default 90)."],
   ["CORS_ORIGINS", "Optional", "Only for split hosting of the frontend on another origin."],
 ] as const;
 
@@ -72,6 +75,16 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+/** A table that scrolls sideways on a small screen. */
+function ScrollTable({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls with the arrow keys
+    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-[3px] border border-line">
+      {children}
+    </div>
+  );
+}
+
 function LimitsList({ limits, persistence }: { limits: LimitsOut | null; persistence: string | null }) {
   const minutes = limits ? Math.round(limits.job_timeout_seconds / 60) : null;
   return (
@@ -90,6 +103,11 @@ function LimitsList({ limits, persistence }: { limits: LimitsOut | null; persist
       </li>
       <li>
         {limits
+          ? `The plan of a run can be previewed up to ${limits.plans_per_ip_per_hour} times per hour. Previews do not count as runs.`
+          : "Previews of a plan have a limit of their own and do not count as runs."}
+      </li>
+      <li>
+        {limits
           ? `${limits.max_concurrent_jobs} ${limits.max_concurrent_jobs === 1 ? "run executes" : "runs execute"} at a time; others wait in a short queue, and each run stops after ${minutes} minute${minutes === 1 ? "" : "s"}.`
           : "A limited number of runs execute at a time; others wait in a short queue, and each run has a time limit."}
       </li>
@@ -103,8 +121,8 @@ function LimitsList({ limits, persistence }: { limits: LimitsOut | null; persist
       </li>
       <li>
         {persistence === "ephemeral"
-          ? "This instance stores results on an ephemeral disk: they are cleared when the server restarts. Download reports you want to keep."
-          : "Finished research is deleted after a retention period. Download reports you want to keep."}
+          ? "This instance stores workspaces on an ephemeral disk: they are cleared when the server restarts. Download reports you want to keep."
+          : "Runs are deleted after a while, unless they are pinned. The settings of your workspace name the number of days."}
       </li>
       <li>There is no uptime guarantee, and AI-generated reports can contain mistakes. Verify important facts.</li>
     </ul>
@@ -124,8 +142,8 @@ export default function AboutPage() {
         </h1>
         <p className="mt-5 text-lg leading-8 text-fg-muted">
           An open-source platform where AI agents research a topic on the web and deliver a report whose statements are
-          checked against the pages they cite. This page explains the architecture, what each agent does, how to run
-          your own instance and what the free-tier limits mean.
+          checked against the pages they cite. This page explains the architecture, what each agent does, how the
+          workspace is kept, how to run your own instance and what the free-tier limits mean.
         </p>
       </div>
 
@@ -186,8 +204,29 @@ export default function AboutPage() {
             </ol>
           </Section>
 
+          <Section id="workspace" title="Workspace">
+            <p>
+              Runs, reports, projects and the settings of your team belong to a workspace. There is no account: your
+              browser makes a secret key and sends it with every request, and the server stores only a fingerprint of
+              it. Whoever has the key has the workspace, and a lost key cannot be sent again.
+            </p>
+            <ul className="max-w-[68ch] list-disc space-y-2 pl-5">
+              <li>The recovery file holds the key. It opens the workspace on another device.</li>
+              <li>A run can be read by everybody who has its link, and changed only from its workspace.</li>
+              <li>Runs are deleted after a set number of days. A pinned run stays until you delete it.</li>
+              <li>
+                A run that was stopped by an error can often be continued within three days. It repeats nothing that it
+                already had, and it does not count as a new run.
+              </li>
+              <li>You can delete the whole workspace from the server at any time.</li>
+            </ul>
+            <Link to="/settings" className={textLinkClasses}>
+              Settings of your workspace
+            </Link>
+          </Section>
+
           <Section id="stack" title="Tech stack">
-            <div className="overflow-x-auto rounded-[3px] border border-line">
+            <ScrollTable label="Components and their role">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-muted text-fg">
                   <tr>
@@ -210,7 +249,7 @@ export default function AboutPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollTable>
           </Section>
 
           <Section id="self-hosting" title="Self-hosting quick start">
@@ -232,7 +271,7 @@ export default function AboutPage() {
             <h3 className="text-base font-bold text-fg">Developing the interface</h3>
             <CodeSnippet code={DEV} />
             <h3 className="text-base font-bold text-fg">Main settings</h3>
-            <div className="overflow-x-auto rounded-[3px] border border-line">
+            <ScrollTable label="Main settings">
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-muted text-fg">
                   <tr>
@@ -259,7 +298,7 @@ export default function AboutPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollTable>
             <p className="text-sm">
               The full list, including fallback providers and every abuse limit, is documented in{" "}
               <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">.env.example</code>.
@@ -278,8 +317,10 @@ export default function AboutPage() {
             <p>
               Everything the interface does is available over a versioned JSON API under{" "}
               <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">/api/v1</code>: submit a
-              topic, follow its events, read the result and download it as Markdown or JSON. Errors always use the same
-              envelope with a stable code and a user-safe message.
+              topic, follow its events, read the result and download it as Markdown or JSON. Requests for a workspace
+              carry its key in the header{" "}
+              <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">X-Workspace-Key</code>.
+              Errors always use the same envelope with a stable code and a user-safe message.
             </p>
             {meta?.api_docs && (
               <a href={apiUrl("/api/docs")} className={buttonClasses("secondary")}>

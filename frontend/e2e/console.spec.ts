@@ -1,37 +1,39 @@
 import { expect, test } from "@playwright/test";
-import { expectTeamFinished, trackConsoleErrors } from "./helpers";
+import { Workspace, trackConsoleErrors, uniqueTopic } from "./helpers";
 
-test("main pages load without console errors (light and dark)", async ({ page, request }) => {
-  // A finished job to visit, created through the public API.
-  const response = await request.post("/api/v1/research", {
-    data: { topic: `Console check ${Date.now().toString(36)}`, depth: "quick", report_style: "executive_brief" },
-  });
-  expect(response.status()).toBe(202);
-  const job = (await response.json()) as { id: string };
-
+test("every screen loads without console errors (light and dark)", async ({ page, context, request }) => {
+  const workspace = new Workspace(request);
+  await workspace.openIn(context);
+  const project = await workspace.project("Console check");
+  const [first, second] = [
+    await workspace.run(uniqueTopic("Console check"), { project_id: project.id }),
+    await workspace.run(uniqueTopic("Console check, again")),
+  ];
+  const screens: [path: string, heading: string | RegExp][] = [
+    ["/", "Research you can check, sentence by sentence"],
+    ["/about", "How the research team works"],
+    ["/workspace", "Overview"],
+    ["/research", "Research"],
+    ["/research/new", "New research"],
+    [`/research/new?from=${first}`, "New research"],
+    [`/research/${first}`, /^Console check/],
+    ["/projects", "Projects"],
+    [`/projects/${project.id}`, "Console check"],
+    ["/sources", "Sources"],
+    [`/compare?a=${first}&b=${second}`, "Compare runs"],
+    ["/analytics", "Analytics"],
+    ["/team", "Team"],
+    ["/settings", "Settings"],
+    ["/not-a-page", "Page not found"],
+  ];
+  const errors = trackConsoleErrors(page);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    const errors = trackConsoleErrors(page);
-
-    await page.goto("/");
-    await expect(page.getByRole("link", { name: "View on GitHub" })).toBeVisible();
-
-    await page.goto("/research");
-    await expect(page.getByRole("heading", { name: "New research" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Model" })).toBeVisible();
-
-    await page.goto("/about");
-    await expect(page.getByRole("heading", { name: "Architecture" })).toBeVisible();
-
-    await page.goto(`/research/${job.id}`);
-    await expectTeamFinished(page);
-    await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
-
-    await page.goto("/not-a-page");
-    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-
-    expect(errors, `console errors in ${colorScheme} mode`).toEqual([]);
-    page.removeAllListeners("console");
-    page.removeAllListeners("pageerror");
+    for (const [path, heading] of screens) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      expect(errors, `${path} in ${colorScheme} mode`).toEqual([]);
+    }
   }
 });

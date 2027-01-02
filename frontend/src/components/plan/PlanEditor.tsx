@@ -4,7 +4,7 @@ import { QUERY_MAX, QUESTION_MAX, planErrors } from "../../lib/draft";
 import type { OwnResearcher, Plan, PlanQuestion } from "../../lib/types";
 import { TextField } from "../ui/Field";
 import { Select } from "../ui/Select";
-import { buttonClasses } from "../ui/styles";
+import { buttonClasses, checkboxClasses, checkboxLabelClasses } from "../ui/styles";
 
 interface PlanEditorProps {
   plan: Plan;
@@ -36,10 +36,7 @@ export function PlanEditor({ plan, onChange, most, researchers, showErrors }: Pl
     <div className="space-y-5">
       <ol className="space-y-5">
         {questions.map((question, index) => (
-          <li key={index} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-2">
-            <span aria-hidden="true" className="font-bold text-accent tabular-nums">
-              {index + 1}
-            </span>
+          <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 border-l-2 border-line-strong pl-4">
             <div className="min-w-0 space-y-3">
               <TextField
                 label={`Question ${index + 1}`}
@@ -80,7 +77,7 @@ export function PlanEditor({ plan, onChange, most, researchers, showErrors }: Pl
               aria-label={`Remove question ${index + 1}`}
               disabled={questions.length === 1}
               onClick={() => remove(index)}
-              className={buttonClasses("ghost", "icon")}
+              className={buttonClasses("ghost", "icon", "-mt-1.5")}
             >
               <X aria-hidden="true" className="size-4" />
             </button>
@@ -98,12 +95,12 @@ export function PlanEditor({ plan, onChange, most, researchers, showErrors }: Pl
           <Plus aria-hidden="true" className="size-4" />
           {questions.length >= most ? `${most} questions are the most at this depth` : "Add a question"}
         </button>
-        <label className="flex items-center gap-2 text-sm">
+        <label className={checkboxLabelClasses}>
           <input
             type="checkbox"
             checked={plan.code}
             onChange={(event) => onChange({ ...plan, code: event.target.checked })}
-            className="size-4 accent-accent-line"
+            className={checkboxClasses}
           />
           Add a code example
         </label>

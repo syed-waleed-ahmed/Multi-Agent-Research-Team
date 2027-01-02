@@ -65,7 +65,7 @@ export function Tabs({ items, activeId, onChange, label, idPrefix }: TabsProps) 
               onClick={() => onChange(item.id)}
               onKeyDown={onKeyDown}
               className={cn(
-                "-mb-px inline-flex shrink-0 items-center gap-2 border-b-[3px] px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                "-mb-px inline-flex shrink-0 items-center gap-2 border-b-[3px] px-2 py-2.5 sm:px-3 text-sm font-semibold whitespace-nowrap transition-colors",
                 "focus-visible:-outline-offset-2",
                 selected
                   ? "border-accent-solid text-fg"

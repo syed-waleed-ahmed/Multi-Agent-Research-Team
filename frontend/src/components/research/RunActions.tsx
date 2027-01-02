@@ -98,7 +98,7 @@ export function RunActions({ job, own, onOwnChange }: RunActionsProps) {
             )}
             {own.pinned
               ? "Pinned: it stays until you delete it."
-              : own.expires_at && `It is deleted on ${formatDate(own.expires_at)}, unless you pin it.`}
+              : own.expires_at && `It will be deleted on ${formatDate(own.expires_at)}, unless you pin it.`}
           </>
         ) : (
           "This run belongs to another workspace, so you can read it but not change it."

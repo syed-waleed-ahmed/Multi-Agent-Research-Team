@@ -1,4 +1,4 @@
-import { Columns2, FolderInput, Pin, PinOff, Play, Plus, Trash } from "lucide-react";
+import { Columns2, FolderInput, Pin, Play, Trash } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { EarlierRuns } from "../components/research/EarlierRuns";
@@ -88,15 +88,7 @@ export default function RunsPage() {
 
   return (
     <Page>
-      <PageHeader
-        title="Research"
-        actions={
-          <Link to="/research/new" className={buttonClasses("primary")}>
-            <Plus aria-hidden="true" className="size-4" />
-            New research
-          </Link>
-        }
-      />
+      <PageHeader title="Research" />
 
       <div className="space-y-4">
         <div className="flex flex-wrap gap-3">
@@ -161,14 +153,15 @@ export default function RunsPage() {
               <div className={sheetClasses}>
                 <div
                   className={cn(
-                    "flex min-h-13 flex-wrap items-center gap-2 border-b border-line px-4 py-2 sm:px-5",
+                    "flex min-h-13 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line px-4 py-2 sm:px-5",
                     chosen.length > 0 && "sticky top-14 z-10 bg-accent-soft lg:top-0",
                   )}
                 >
                   <p role="status" className="mr-auto text-sm font-medium tabular-nums">
-                    {chosen.length > 0
-                      ? `${chosen.length} selected`
-                      : `${total} ${total === 1 ? "run" : "runs"}`}
+                    {chosen.length > 0 ? `${chosen.length} selected` : `${total} ${total === 1 ? "run" : "runs"}`}
+                    {chosen.length > 0 && !comparable && (
+                      <span className="font-normal text-fg-muted">. To compare, select two completed runs.</span>
+                    )}
                   </p>
                   {chosen.length > 0 && (
                     <>
@@ -176,7 +169,6 @@ export default function RunsPage() {
                         variant="secondary"
                         size="sm"
                         disabled={!comparable}
-                        title={comparable ? undefined : "Select two completed runs to compare them"}
                         onClick={() => void navigate(`/compare?a=${chosen[1]?.id}&b=${chosen[0]?.id}`)}
                       >
                         <Columns2 aria-hidden="true" className="size-4" />
@@ -206,43 +198,42 @@ export default function RunsPage() {
                       now={now}
                       projects={projects.data ?? []}
                       lead={
-                        <input
-                          type="checkbox"
-                          aria-label={`Select “${run.topic}”`}
-                          checked={picked.has(run.id)}
-                          onChange={() => pick(run.id)}
-                          className="mt-1 size-4 accent-accent-line"
-                        />
+                        <label className="-my-2 -ml-3 cursor-pointer py-3 pr-1 pl-3">
+                          <input
+                            type="checkbox"
+                            checked={picked.has(run.id)}
+                            onChange={() => pick(run.id)}
+                            className="block size-4.5 accent-accent-line"
+                          />
+                          <span className="sr-only">Select “{run.topic}”</span>
+                        </label>
                       }
-                      actions={
-                        <>
-                          {needsAttention(run) && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={actions.busy === run.id}
-                              onClick={() => void actions.resume(run.id)}
-                            >
-                              <Play aria-hidden="true" className="size-4" />
-                              Continue
-                            </Button>
-                          )}
-                          <button
-                            type="button"
-                            aria-pressed={run.pinned}
-                            aria-label={`Pin “${run.topic}”`}
-                            title={run.pinned ? "Unpin: delete it after a while" : "Pin: keep it for good"}
+                      action={
+                        needsAttention(run) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="self-start"
                             disabled={actions.busy === run.id}
-                            onClick={() => void actions.pin(run)}
-                            className={buttonClasses("ghost", "icon", run.pinned ? "text-accent" : undefined)}
+                            onClick={() => void actions.resume(run.id)}
                           >
-                            {run.pinned ? (
-                              <PinOff aria-hidden="true" className="size-4" />
-                            ) : (
-                              <Pin aria-hidden="true" className="size-4" />
-                            )}
-                          </button>
-                        </>
+                            <Play aria-hidden="true" className="size-4" />
+                            Continue
+                          </Button>
+                        )
+                      }
+                      tool={
+                        <button
+                          type="button"
+                          aria-pressed={run.pinned}
+                          aria-label={`Pin “${run.topic}”`}
+                          title={run.pinned ? "Unpin: delete it after a while" : "Pin: keep it for good"}
+                          disabled={actions.busy === run.id}
+                          onClick={() => void actions.pin(run)}
+                          className={buttonClasses("ghost", "icon", cn("-my-0.5 -mr-2", run.pinned && "text-accent"))}
+                        >
+                          <Pin aria-hidden="true" className={cn("size-4", run.pinned && "fill-current")} />
+                        </button>
                       }
                     />
                   ))}

@@ -9,11 +9,12 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Resourceful } from "../components/ui/Resourceful";
 import { SearchField } from "../components/ui/SearchField";
 import { Select } from "../components/ui/Select";
-import { sheetClasses } from "../components/ui/styles";
+import { checkboxClasses, checkboxLabelClasses, sheetClasses } from "../components/ui/styles";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useNow } from "../hooks/useNow";
 import { useResource } from "../hooks/useResource";
 import { api } from "../lib/api";
+import { cn } from "../lib/cn";
 import { formatNumber } from "../lib/format";
 import { sourceKindLabel } from "../lib/labels";
 import type { SourceLibrary, SourceQuery } from "../lib/types";
@@ -83,18 +84,18 @@ export default function SourcesPage() {
         for.
       </PageHeader>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap">
           <SearchField
             label="Search titles and addresses"
             value={params.get("q") ?? ""}
             onChange={(value) => filter("q", value)}
-            className="w-full sm:w-72"
+            className="col-span-2 sm:min-w-56 sm:flex-1"
           />
           <Select
             aria-label="Kind of source"
             value={kind}
             onChange={(event) => filter("kind", event.target.value)}
-            className="w-full sm:w-56"
+            className="sm:w-48"
           >
             <option value="">Every kind</option>
             {kind && !kinds.some(([name]) => name === kind) && <option value={kind}>{sourceKindLabel(kind)}</option>}
@@ -109,7 +110,7 @@ export default function SourcesPage() {
               aria-label="Project"
               value={params.get("project") ?? ""}
               onChange={(event) => filter("project", event.target.value)}
-              className="w-full sm:w-56"
+              className="sm:w-48"
             >
               <option value="">Every project</option>
               <option value="none">Without a project</option>
@@ -124,17 +125,17 @@ export default function SourcesPage() {
             aria-label="Order"
             value={params.get("order") ?? ""}
             onChange={(event) => filter("order", event.target.value)}
-            className="w-full sm:w-44"
+            className="sm:w-44"
           >
             <option value="">Latest first</option>
             <option value="used">Most cited first</option>
           </Select>
-          <label className="flex items-center gap-2 text-sm">
+          <label className={cn(checkboxLabelClasses, "sm:basis-full")}>
             <input
               type="checkbox"
               checked={params.get("cited") === "true"}
               onChange={(event) => filter("cited", event.target.checked ? "true" : "")}
-              className="size-4 accent-accent-line"
+              className={checkboxClasses}
             />
             Only cited pages
           </label>

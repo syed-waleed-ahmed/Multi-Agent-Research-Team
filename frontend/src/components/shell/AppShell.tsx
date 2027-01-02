@@ -2,6 +2,7 @@ import { Menu, Plus } from "lucide-react";
 import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useClaimedHistory } from "../../hooks/useClaimedHistory";
+import { useInterval } from "../../hooks/useInterval";
 import { usePageFocus } from "../../hooks/usePageFocus";
 import { useResource } from "../../hooks/useResource";
 import { useUsage } from "../../hooks/useUsage";
@@ -50,12 +51,18 @@ function TopBar() {
   );
 }
 
+/** How often the projects are loaded again while one of their runs is at work. */
+const LIVE_MS = 10_000;
+
 /** One workspace on screen. Mounted again when the visitor opens another one. */
 function Workspace() {
   const mainRef = usePageFocus();
   const ready = useClaimedHistory();
   const projects = useResource(ready ? api.projects : null);
   const usage = useUsage();
+  // The list says how many runs of a project are at work.
+  const atWork = projects.data?.some((project) => project.active_runs > 0) ?? false;
+  useInterval(projects.refresh, atWork ? LIVE_MS : null);
   const shared = useMemo(() => ({ projects, usage }), [projects, usage]);
 
   return (

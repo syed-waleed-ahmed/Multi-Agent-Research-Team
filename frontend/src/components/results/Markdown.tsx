@@ -97,7 +97,8 @@ function SafeLink({ node, href, children, ...props }: ComponentPropsWithoutRef<"
         href={safe}
         target="_blank"
         rel="noopener noreferrer nofollow"
-        className="print-url"
+        // The line goes through under the brackets of a number, which would cut it into pieces.
+        className={cn("print-url", isNumber && "[text-decoration-skip-ink:none]")}
       >
         {children}
       </a>
@@ -142,14 +143,16 @@ function CodeBlock({ node, children }: ComponentPropsWithoutRef<"pre"> & { node?
         <span className="font-mono text-xs text-fg-subtle">{language ?? "code"}</span>
         <CopyButton text={hastText(hast).replace(/\n$/, "")} />
       </div>
-      <pre>{children}</pre>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long line scrolls with the arrow keys */}
+      <pre tabIndex={0}>{children}</pre>
     </div>
   );
 }
 
 function Table({ node: _node, ...props }: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
   return (
-    <div className="table-wrap">
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table scrolls with the arrow keys
+    <div role="group" aria-label="Table" tabIndex={0} className="table-wrap">
       <table {...props} />
     </div>
   );

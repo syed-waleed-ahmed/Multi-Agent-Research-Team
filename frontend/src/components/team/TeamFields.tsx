@@ -55,7 +55,7 @@ function OwnResearchers({ draft, errors, onChange }: PartProps) {
                   type="button"
                   aria-label={`Remove Researcher ${one.name || index + 1}`}
                   onClick={() => remove(index)}
-                  className={buttonClasses("ghost", "icon", "mt-6.5")}
+                  className={buttonClasses("ghost", "icon", "mt-7.5")}
                 >
                   <X aria-hidden="true" className="size-4" />
                 </button>
@@ -153,7 +153,7 @@ export function TeamFields({ agents, ...part }: TeamFieldsProps) {
           id={`${ids}-code`}
           value={draft.code}
           onChange={(event) => onChange({ code: event.target.value as CodeChoice })}
-          className="mt-1.5 flex w-full max-w-sm"
+          className="mt-1.5 w-full max-w-sm"
         >
           {Object.entries(CODE_CHOICES).map(([value, label]) => (
             <option key={value} value={value}>

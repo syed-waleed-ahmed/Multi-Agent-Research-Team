@@ -12,8 +12,15 @@ A marker in the topic selects what happens:
 * ``[slow]``: every model request takes more than a second (lets tests cancel a running job)
 * ``[rate-limit]``: a short wait, then a used-up daily quota
 * ``[provider-down]``: the provider answers every request with a server error
+* ``[stops-once]``: the provider is down when the Writer asks first, and back when the run goes on
+* ``[no-verdict]``: the Fact-checker says nothing about one statement
 
-Usage: ``python tests/e2e/server.py`` (env: ``E2E_PORT``, default 8765).
+A preview of the plan asks the same Planner. Notes, own Researchers, sites and a changed plan
+reach the real pipeline, so their effect can be tested.
+
+Usage: ``python tests/e2e/server.py``. Environment: ``E2E_PORT`` (default 8765), ``E2E_MODEL_SECONDS``
+(how long a model takes to answer) and the limits ``E2E_JOBS_PER_HOUR``, ``E2E_JOBS_PER_DAY`` and
+``E2E_PLANS_PER_HOUR``, which are out of the way unless they are set.
 """
 
 from __future__ import annotations
@@ -36,6 +43,7 @@ from research_team.llm import ChatClient, QuotaMeter  # noqa: E402
 from research_team.pages import Page  # noqa: E402
 from research_team.pipeline import ResearchRun, Team  # noqa: E402
 from research_team.progress import ProgressCallback, RunControl  # noqa: E402
+from research_team.roles import Plan  # noqa: E402
 from research_team.search import SearchResult  # noqa: E402
 from research_team.workflow import ResearchOptions, ResearchResult, complete  # noqa: E402
 
@@ -48,6 +56,7 @@ DEFAULT = "The setting ef_search has a default of 40."
 HIGHER = "A higher ef_search gives better recall and slower queries."
 FASTER = "IVFFlat indexes build faster than HNSW indexes and use less memory."
 FEWER = "A filter that runs after the index scan can leave fewer rows than the limit asks for."
+FACTS = (STORES, DEFAULT, HIGHER, FASTER, FEWER)
 
 PAGES = {
     GUIDE: f"{STORES} {DEFAULT} {HIGHER} " + "This guide covers the basics. " * 20,
@@ -58,6 +67,8 @@ RESULTS = [
     SearchResult("Engineering blog post", BLOG, "Practical lessons."),
     SearchResult("A page behind a login", CLOSED, "Members only."),
 ]
+#: How long a model takes to answer.
+MODEL_SECONDS = float(os.getenv("E2E_MODEL_SECONDS", "0.15"))
 GAP = "What an index costs at a billion rows"
 PLAN = [
     {"question": "How does a vector database find similar passages?", "search_query": "overview"},
@@ -81,10 +92,11 @@ class Reader:
 class Models:
     """Answers every role's request with what the script says for it."""
 
-    def __init__(self, topic: str, control: RunControl) -> None:
+    def __init__(self, topic: str, control: RunControl, *, resumed: bool = False) -> None:
         self.topic = topic
         self.control = control
-        self.delay = 1.2 if "[slow]" in topic else 0.15
+        self.resumed = resumed
+        self.delay = 1.2 if "[slow]" in topic else MODEL_SECONDS
         self.requests = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -107,6 +119,8 @@ class Models:
             "_CheckAnswer": self.check,
             "_CorrectionsAnswer": self.repair,
         }
+        if schema not in roles and "[stops-once]" in self.topic and not self.resumed:
+            return httpx.Response(503, json={"error": {"message": "scripted outage"}})
         text = json.dumps(roles[schema](prompt)) if schema in roles else self.write(prompt)
         return httpx.Response(
             200,
@@ -124,16 +138,18 @@ class Models:
 
     def research(self, prompt: str) -> dict[str, Any]:
         question = _between(prompt, "question")
-        wanted = {PLAN[0]["question"]: (STORES, DEFAULT, HIGHER)}.get(question, (FASTER, FEWER))
         if question == GAP:
             return {"findings": [], "missing": GAP}
+        first, second = (planned["question"] for planned in PLAN)
+        # A question that a visitor wrote gets everything that the pages say.
+        wanted = {first: FACTS[:3], second: FACTS[3:]}.get(question, FACTS)
         return {
             "findings": [
                 {"sentences": [number], "statement": fact}
                 for fact in wanted
                 if (number := _number_of(fact, prompt))
             ],
-            "missing": "" if question == PLAN[0]["question"] else GAP,
+            "missing": GAP if question == second else "",
         }
 
     def code(self, prompt: str) -> dict[str, Any]:
@@ -145,21 +161,29 @@ class Models:
         }
 
     def write(self, prompt: str) -> str:
-        stores, default, higher, faster, fewer = (
-            f"[E{_card_of(fact, prompt)}]" for fact in (STORES, DEFAULT, HIGHER, FASTER, FEWER)
-        )
-        return (
-            f"# {_between(prompt, 'topic')}\n\n"
-            f"## Summary\n\n{STORES[:-1]} {stores}. {FASTER[:-1]} {faster}.\n\n"
-            "## Key findings\n\n"
-            f"- ef_search has a default of 400 {default}.\n"
-            f"- {HIGHER[:-1]} {higher}.\n"
-            f"- Every cloud provider recommends HNSW {higher}.\n\n"
-            "## Recommended approach\n\n"
-            f"| Index | Property |\n| --- | --- |\n| IVFFlat | Builds faster {faster} |\n"
-            f"| HNSW | Better recall with a higher ef_search {higher} |\n\n"
-            f"{FEWER[:-1]} {fewer}.\n"
-        )
+        """The report, without the sentences for which the pages that were read have no fact."""
+        cite = {fact: f"[E{card}]" for fact in FACTS if (card := _card_of(fact, prompt))}
+        sections = {
+            "## Summary": [(STORES, f"{STORES[:-1]} {{}}."), (FASTER, f"{FASTER[:-1]} {{}}.")],
+            "## Key findings": [
+                (DEFAULT, "- ef_search has a default of 400 {}."),
+                (HIGHER, f"- {HIGHER[:-1]} {{}}."),
+                (HIGHER, "- Every cloud provider recommends HNSW {}."),
+            ],
+            "## Recommended approach": [
+                (FASTER, "| Index | Property |\n| --- | --- |\n| IVFFlat | Builds faster {} |"),
+                (HIGHER, "| HNSW | Better recall with a higher ef_search {} |"),
+                (FEWER, f"\n{FEWER[:-1]} {{}}."),
+            ],
+        }
+        if not {FASTER, HIGHER} <= cite.keys():  # a table needs both of its rows
+            sections["## Recommended approach"][:2] = []
+        text = [f"# {_between(prompt, 'topic')}"]
+        for heading, lines in sections.items():
+            known = [line.format(cite[fact]) for fact, line in lines if fact in cite]
+            if known:
+                text.append(f"{heading}\n\n" + "\n".join(known))
+        return "\n\n".join(text) + "\n"
 
     def check(self, prompt: str) -> dict[str, Any]:
         found = {"400": "contradicted", "Every cloud": "not stated"}
@@ -172,6 +196,7 @@ class Models:
                     "found": next((v for sign, v in found.items() if sign in statement), "stated"),
                 }
                 for number, statement in _statements(prompt)
+                if not ("[no-verdict]" in self.topic and statement.startswith("IVFFlat indexes"))
             ]
         }
 
@@ -211,17 +236,18 @@ def _card_of(fact: str, prompt: str) -> int:
     return int(found.group(1)) if found else 0
 
 
-def scripted_runner(
+def _scripted_run(
     topic: str,
     config: AppConfig,
     options: ResearchOptions,
     *,
-    on_progress: ProgressCallback,
     control: RunControl,
-    max_report_chars: int,
+    on_progress: ProgressCallback | None = None,
     journal: Journal | None = None,
-) -> ResearchResult:
-    http = httpx.Client(transport=httpx.MockTransport(Models(topic, control)))
+) -> ResearchRun:
+    """The run that the engine would prepare, with the scripted world around it."""
+    resumed = journal is not None and len(journal) > 0
+    http = httpx.Client(transport=httpx.MockTransport(Models(topic, control, resumed=resumed)))
     team = Team(
         config,
         options.model,
@@ -232,13 +258,15 @@ def scripted_runner(
             spec, settings, http=http, meter=QuotaMeter(), **more
         ),
     )
-    run = ResearchRun(
+    return ResearchRun(
         topic,
         config,
         depth=options.depth,
         style=options.report_style,
         instructions=options.instructions,
         model=options.model,
+        plan=options.plan,
+        settings=options.team,
         on_progress=on_progress,
         control=control,
         search=Search(),
@@ -250,7 +278,28 @@ def scripted_runner(
         continues=options.continues,
         memory=options.memory,
     )
+
+
+def scripted_runner(
+    topic: str,
+    config: AppConfig,
+    options: ResearchOptions,
+    *,
+    on_progress: ProgressCallback,
+    control: RunControl,
+    max_report_chars: int,
+    journal: Journal | None = None,
+) -> ResearchResult:
+    run = _scripted_run(
+        topic, config, options, control=control, on_progress=on_progress, journal=journal
+    )
     return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
+
+
+def scripted_planner(
+    topic: str, config: AppConfig, options: ResearchOptions, *, control: RunControl
+) -> Plan:
+    return _scripted_run(topic, config, options, control=control).make_plan()
 
 
 def main() -> None:
@@ -263,10 +312,14 @@ def main() -> None:
     settings = WebSettings(
         database_url="sqlite://",
         static_dir=dist if (dist / "index.html").is_file() else None,
-        jobs_per_ip_per_hour=int(os.getenv("E2E_JOBS_PER_HOUR", "100")),
-        jobs_per_ip_per_day=int(os.getenv("E2E_JOBS_PER_DAY", "200")),
-        global_jobs_per_day=1000,
+        jobs_per_ip_per_hour=int(os.getenv("E2E_JOBS_PER_HOUR", "1000")),
+        jobs_per_ip_per_day=int(os.getenv("E2E_JOBS_PER_DAY", "1000")),
+        global_jobs_per_day=10_000,
         api_requests_per_ip_per_minute=10_000,
+        # Every test is a new visitor with a workspace of its own, all from one address.
+        workspaces_per_ip=10_000,
+        plans_per_ip_per_hour=int(os.getenv("E2E_PLANS_PER_HOUR", "1000")),
+        plans_per_day=10_000,
         max_queued_jobs=20,
         result_cache_ttl_hours=0,
         ip_hash_salt="e2e",
@@ -274,7 +327,7 @@ def main() -> None:
     config = AppConfig(
         groq_api_key="e2e-not-a-real-key", serper_api_key="e2e-not-a-real-key", max_retries=1
     )
-    app = create_app(settings, config=config, runner=scripted_runner)
+    app = create_app(settings, config=config, runner=scripted_runner, planner=scripted_planner)
     uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("E2E_PORT", "8765")), log_level="warning")
 
 

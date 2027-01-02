@@ -40,6 +40,10 @@ export const textLinkClasses =
 /** A sheet of paper on the desk: white, ruled at the edge, no shadow. */
 export const sheetClasses = "rounded-[3px] border border-line bg-surface";
 
+/** A checkbox with its text; the whole line can be pressed. */
+export const checkboxLabelClasses = "flex w-fit cursor-pointer items-center gap-2 py-1.5 text-sm";
+export const checkboxClasses = "size-4.5 shrink-0 accent-accent-line";
+
 export const inputClasses = cn(
   "block w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-base text-fg",
   "placeholder:text-fg-subtle",

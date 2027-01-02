@@ -11,6 +11,8 @@ describe("format helpers", () => {
 
   it("formats durations and live clocks", () => {
     expect(formatDuration(1.24)).toBe("1.2s");
+    expect(formatDuration(0.195)).toBe("0.2s");
+    expect(formatDuration(9.97)).toBe("10s");
     expect(formatDuration(42.5)).toBe("42s");
     expect(formatDuration(185)).toBe("3m 05s");
     expect(formatClock(64.9)).toBe("1:04");

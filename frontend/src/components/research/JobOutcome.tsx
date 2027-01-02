@@ -23,7 +23,7 @@ export function JobOutcome({ job, onRetry, onResume, busy, error }: JobOutcomePr
 
   const cancelled = job.status === "cancelled";
   const { title, message, hint } = cancelled
-    ? { title: "This run was cancelled", message: job.error?.message || "The research run was cancelled.", hint: null }
+    ? { title: "This run was cancelled", message: null, hint: null }
     : describeJobError(job.error?.code ?? "", job.error?.message ?? "");
 
   return (
@@ -47,7 +47,7 @@ export function JobOutcome({ job, onRetry, onResume, busy, error }: JobOutcomePr
           </>
         }
       >
-        <p data-testid="job-error-message">{message}</p>
+        {message && <p data-testid="job-error-message">{message}</p>}
         {hint && <p className="mt-1">{hint}</p>}
         {onResume && (
           <p className="mt-1">

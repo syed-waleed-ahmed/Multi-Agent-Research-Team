@@ -18,7 +18,8 @@ export const TEAM: readonly TeamMember[] = [
     text: "Splits the topic into a few questions, each with its own web search, and decides whether a code example would help.",
     points: [
       "Writes more questions the deeper you ask it to go.",
-      "Your topic and your instructions are all it sees.",
+      "It sees your topic, your instructions and your settings for the team, and no web page.",
+      "You can read its plan and change it before the run starts.",
     ],
   },
   {
@@ -29,6 +30,7 @@ export const TEAM: readonly TeamMember[] = [
       "Code runs the searches, opens the pages and numbers their sentences. The model answers with numbers, and code copies the words, so no quote is made up.",
       "Only pages that search returned are opened, never an address that a model wrote.",
       "What the pages do not answer is noted, and deeper runs search for it once more.",
+      "You can add up to three Researchers of your own. Each one gets a question from its own side of the topic.",
     ],
   },
   {

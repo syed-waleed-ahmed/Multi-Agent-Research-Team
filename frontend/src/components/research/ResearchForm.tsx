@@ -52,7 +52,8 @@ interface ResearchFormProps {
   meta: MetaOut | null;
   usage: UsageOut | null;
   starter: StartResearch;
-  projects: readonly ProjectOut[];
+  /** Null until they are loaded. */
+  projects: readonly ProjectOut[] | null;
   /** The team that the visitor has saved; a run starts with it unless it is changed here. */
   savedTeam: Resource<Team>;
   initial: ResearchDraft;
@@ -104,6 +105,8 @@ export function ResearchForm({
   const wrongPlan =
     draft.plan !== null && (draft.plan.questions.length > most || planErrors(draft.plan).some(Boolean));
   const left = usage ? runsLeft(usage) : null;
+  // The project of an older draft or run may be deleted.
+  const projectId = projects && !projects.some((project) => project.id === draft.projectId) ? null : draft.projectId;
 
   // Move to the first field with an error once it is on the page.
   useEffect(() => {
@@ -137,12 +140,12 @@ export function ResearchForm({
       ...request,
       report_style: draft.style,
       model,
-      project_id: draft.projectId,
+      project_id: projectId,
       plan: draft.plan && cleanPlan(draft.plan, team.researchers),
     });
   };
 
-  const open = projects.filter((project) => !project.archived || project.id === draft.projectId);
+  const open = (projects ?? []).filter((project) => !project.archived || project.id === projectId);
   const chooseProject = (id: string) => {
     const project = open.find((item) => item.id === id);
     if (!project) return change({ projectId: null });
@@ -161,9 +164,9 @@ export function ResearchForm({
           </label>
           <Select
             id={`${ids}-project`}
-            value={draft.projectId ?? ""}
+            value={projectId ?? ""}
             onChange={(event) => chooseProject(event.target.value)}
-            className="mt-1.5 flex w-full sm:max-w-md"
+            className="mt-1.5 w-full sm:max-w-md"
           >
             <option value="">No project</option>
             {open.map((project) => (
@@ -194,7 +197,7 @@ export function ResearchForm({
         value={draft.instructions}
         onChange={(value) => change({ instructions: value })}
         max={limits?.max_instructions_chars}
-        placeholder="e.g. Focus on open-source options. The audience is a backend team new to the topic."
+        placeholder="e.g. Prefer open-source options. Write for backend engineers."
         error={instructionsError}
       />
 
@@ -230,7 +233,7 @@ export function ResearchForm({
             value={model ?? ""}
             onChange={(event) => change({ model: event.target.value })}
             disabled={models.length === 0}
-            className="mt-1.5 flex w-full sm:max-w-md"
+            className="mt-1.5 w-full sm:max-w-md"
           >
             {models.map((item) => (
               <option key={item.id} value={item.id}>

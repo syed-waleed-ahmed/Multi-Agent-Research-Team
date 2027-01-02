@@ -18,18 +18,21 @@ interface EvidenceInspectorProps {
   onShowAll: () => void;
 }
 
-/** The questions that the findings of a statement were found for. */
-function questionsOf(evidence: EvidenceOut, statement: StatementOut): string[] {
+/** The questions that the findings of a statement were found for; a finding of the fact check has none. */
+function originOf(evidence: EvidenceOut, statement: StatementOut): { questions: string[]; factCheck: boolean } {
   const positions = evidence.findings
     .filter((finding) => statement.findings.includes(finding.id))
     .map((finding) => finding.question);
-  return [...new Set(positions)].flatMap((position) =>
-    position === null ? [] : (evidence.questions[position]?.text ?? []),
-  );
+  return {
+    questions: [...new Set(positions)].flatMap((position) =>
+      position === null ? [] : (evidence.questions[position]?.text ?? []),
+    ),
+    factCheck: positions.includes(null),
+  };
 }
 
 function Details({ evidence, statement, quotes, pages, onShowAll }: EvidenceInspectorProps & { statement: StatementOut }) {
-  const questions = questionsOf(evidence, statement);
+  const { questions, factCheck } = originOf(evidence, statement);
   return (
     <div className="space-y-5">
       <StatementDetails statement={statement} quotes={quotes} pages={pages} />
@@ -43,6 +46,7 @@ function Details({ evidence, statement, quotes, pages, onShowAll }: EvidenceInsp
           ))}
         </div>
       )}
+      {factCheck && <p className="text-sm leading-6 text-fg-muted">The Fact-checker found this quote while it corrected the statement.</p>}
       <Button variant="secondary" size="sm" onClick={onShowAll}>
         All statements
       </Button>
