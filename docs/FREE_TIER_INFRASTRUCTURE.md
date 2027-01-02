@@ -6,8 +6,8 @@ that works without a credit card. Free plans have limits, and the application is
 The limits were read on the linked pages on 2027-01-02. Providers change them without notice, so check them before you
 rely on a number.
 
-Contents: [Overview](#overview) · [Language models](#language-models) · [Web search](#web-search) · [Hosting](#hosting)
-· [Database](#database) · [How many runs fit](#how-many-runs-fit) · [Options that were not
+Contents: [Overview](#overview) · [Language models](#language-models) · [Web search](#web-search) · [Papers](#papers) ·
+[Hosting](#hosting) · [Database](#database) · [How many runs fit](#how-many-runs-fit) · [Options that were not
 chosen](#options-that-were-not-chosen) · [Software](#software)
 
 ## Overview
@@ -17,6 +17,7 @@ chosen](#options-that-were-not-chosen) · [Software](#software)
 | Language models | Groq | 100 requests a day and 8,000 tokens a minute, for each model |
 | Web search | Serper | 2,500 queries for a new account |
 | Second web search | Tavily | 1,000 credits a month |
+| Papers | OpenAlex and PubMed | 1,000 searches a day in OpenAlex; PubMed needs no key |
 | Hosting | Render, or any host for Docker | Sleeps after 15 minutes; 750 hours a month |
 | Database | SQLite, or Neon for Postgres | 1 GB and 100 compute hours a month for each project |
 | Continuous integration | GitHub Actions | [Free](https://docs.github.com/en/billing/concepts/product-billing/github-actions) for public repositories with standard runners |
@@ -47,7 +48,7 @@ waits before a request that would not fit into the current minute.
 
 | Provider | Free use | Note |
 | --- | --- | --- |
-| [Google Gemini](https://ai.google.dev/gemini-api/docs/pricing) | Free tier for several Flash models; the limits are only shown in the account | Google [may use](https://ai.google.dev/gemini-api/terms) what is sent on the free tier to improve its products, and people may read it. Google replaced the default `gemini-2.5-flash` on 2026-12-01 and answers such requests with `gemini-3.5-flash-lite`; set `GEMINI_MODEL` to a model of your choice. |
+| [Google Gemini](https://ai.google.dev/gemini-api/docs/pricing) | Free tier for several Flash models; the limits are only shown in the account | Google [may use](https://ai.google.dev/gemini-api/terms) what is sent on the free tier to improve its products, and people may read it. The default is `gemini-3.5-flash-lite`. |
 | [OpenRouter](https://openrouter.ai/docs/api_reference/limits) | Models with `:free` in their name: 20 requests a minute, 50 a day, and 1,000 a day after buying credits for 10 dollars | The default is `meta-llama/llama-3.3-70b-instruct:free` |
 | Ollama, LM Studio, vLLM | No limit | Runs on your own hardware |
 
@@ -71,6 +72,19 @@ A run makes at most this many searches:
 With both keys, Serper is asked first and Tavily if Serper fails or finds nothing. The readiness check does not call
 either, because each call would use quota.
 
+## Papers
+
+Both parts are optional for a run: without them it works with web pages alone.
+
+- **OpenAlex** gives a [free key](https://help.openalex.org/api/authentication/) without a payment method. It is worth
+  [1 dollar of use a day](https://help.openalex.org/access/pricing/), and [1,000
+  searches](https://help.openalex.org/api/searching/) cost 1 dollar. A run makes one search for each question of its
+  plan, 6 at most, and only if the plan asks for papers. All records are in the public domain (CC0).
+- **PubMed** is read through the E-utilities of NCBI, which
+  [allow](https://eutilities.github.io/site/API_Key/usageandkey/) 3 requests a second without a key and 10 with a free
+  one. The server keeps its requests further apart than that. The methodology of a report names the U.S. National
+  Library of Medicine, as its [terms](https://www.nlm.nih.gov/databases/download/terms_and_conditions.html) ask.
+
 ## Hosting
 
 [Render](https://render.com/docs/free) runs the Docker image on a free web service:
@@ -81,7 +95,7 @@ either, because each call would use quota.
 | Hours | 750 a month for each workspace, enough for one service | |
 | Disk | Empty after each deployment, restart or sleep | Postgres is recommended; the website warns without it |
 | Memory and processor | [512 MB and 0.1 CPU](https://render.com/docs/compute-plans) | One run at a time; the server takes 74 MB after its start |
-| Restarts | Possible at any time | A stopped run continues from its journal |
+| Restarts | Possible at any time | A stopped run resumes from its journal |
 | Deployments | [60 seconds](https://render.com/docs/deploys) with two instances, then a stop signal and 30 seconds to finish | Open connections get 5 seconds and running runs 20 |
 | Traffic | A monthly amount; without a payment method Render suspends the service and sends no bill | |
 
@@ -126,6 +140,7 @@ code.
 | --- | --- |
 | Hugging Face Spaces with Docker | [Needs a paid plan](https://huggingface.co/docs/hub/spaces-overview) |
 | Cerebras as a model provider | [Trial](https://inference-docs.cerebras.ai/support/rate-limits) with 5 dollars of credit for 30 days, and only with a payment method |
+| Semantic Scholar for papers | A key [has to be requested](https://www.semanticscholar.org/product/api) and allows 1 request a second at first. Its [licence](https://www.semanticscholar.org/product/api/license) cannot be passed on, which does not suit a project that others host. |
 | A static host for the website | Not needed, because the server delivers it; [possible](DEPLOYMENT.md#host-the-website-separately) |
 
 ## Software

@@ -16,6 +16,7 @@ Docker](#run-without-docker) · [Host the website separately](#host-the-website-
 | [Groq](https://console.groq.com/keys) | Language models | Yes, or [another provider](#model-provider) |
 | [Serper](https://serper.dev) | Web search | Yes, or Tavily instead |
 | [Tavily](https://tavily.com) | Second web search, used when the first fails or finds nothing | Recommended |
+| [OpenAlex](https://help.openalex.org/api/authentication/) | Search for papers, if the plan asks for them | Only for that |
 | [Render](https://render.com) | Hosting | Only for the steps below |
 | [Neon](https://neon.tech) | Postgres that survives restarts | Recommended on hosts without a durable disk |
 
@@ -26,7 +27,7 @@ Docker](#run-without-docker) · [Host the website separately](#host-the-website-
 1. Fork the repository.
 2. In Render, choose **New**, then **Blueprint**, and select your fork.
 3. Enter the secrets when Render asks for them: `GROQ_API_KEY` and `SERPER_API_KEY`, and if you have them
-   `TAVILY_API_KEY` and `DATABASE_URL`. Leave the others empty.
+   `TAVILY_API_KEY`, `OPENALEX_API_KEY` and `DATABASE_URL`. Leave the others empty.
 4. Apply. Render builds the image and starts the service. `IP_HASH_SALT` is generated.
 
 The application is then at `https://<service>.onrender.com`. Render deploys again after every push to the branch.
@@ -51,8 +52,9 @@ curl -s $APP/api/health/ready    # one entry for each check
 ```
 
 `status` in the second answer is `ready` when everything works, `degraded` when the model provider or the search is not
-usable, and `unavailable` when the database, the configuration or the job runner fails. The `detail` of each check names
-the reason.
+usable or the last three requests to one of them failed, and `unavailable` when the database, the configuration or the
+job runner fails. The `detail` of each check names the reason, and `services` shows how the last requests of real runs
+went.
 
 Then start a run with the depth *Quick*, open a citation of the report, and start the same run again: the second one is
 answered from the cache.
@@ -76,12 +78,15 @@ git clone https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team.git
 cd Multi-Agent-Research-Team
 cp .env.example .env             # then enter GROQ_API_KEY and SERPER_API_KEY
 docker build -t multi-agent-research-team .
-docker run --rm -p 8000:8000 --env-file .env -v research-data:/app/data multi-agent-research-team
+docker run --rm -p 8000:8000 --env-file .env -e EPHEMERAL_DISK=false \
+  -v research-data:/app/data multi-agent-research-team
 ```
 
-The volume keeps the SQLite database between starts. The container runs as an unprivileged user (uid 10001), so a folder
-that you mount instead has to be writable for that user. Put a proxy with HTTPS in front of the container before you
-open it to others.
+The volume keeps the SQLite database between starts, and `EPHEMERAL_DISK=false` says so to the website, which otherwise
+warns that results go with a restart. The build needs BuildKit, the default builder of Docker since version 23. It
+installs the versions of `uv.lock`, which are the ones that CI tests. The container runs as an unprivileged user (uid
+10001), so a folder that you mount instead has to be writable for that user. Put a proxy with HTTPS in front of the
+container before you open it to others.
 
 ## Run without Docker
 
@@ -99,8 +104,9 @@ cd ..
 research-team-web                # http://localhost:8000
 ```
 
-The server finds `.env` and the built website in the folder of the repository. It creates the SQLite file in `data/` of
-the folder in which you start it. [CONTRIBUTING.md](../CONTRIBUTING.md) describes the setup for development.
+The server looks for `.env` in the folder in which you start it and above, and then in the folder of the repository. It
+creates the SQLite file in `data/` of the folder in which you start it. [CONTRIBUTING.md](../CONTRIBUTING.md) describes
+the setup for development.
 
 ## Host the website separately
 
@@ -113,9 +119,10 @@ sleeps.
 
 ## Settings
 
-The server and the command line read environment variables and the file `.env` in the folder of the repository. A
-variable of the environment wins over the file. [`.env.example`](../.env.example) is a template. A wrong value stops the
-server at the start with a message, or is shown by `/api/health/ready` if it concerns the engine.
+The server and the command line read environment variables and the file `.env`, which they look for in the working
+directory and above it, and then in the folder of the repository. A variable of the environment wins over the file.
+[`.env.example`](../.env.example) is a template. A wrong value stops the server at the start with a message, or is shown
+by `/api/health/ready` if it concerns the engine.
 
 ### Engine
 
@@ -124,6 +131,8 @@ server at the start with a message, or is shown by `/api/health/ready` if it con
 | `GROQ_API_KEY` | | Key for Groq, the default provider |
 | `SERPER_API_KEY`, `TAVILY_API_KEY` | | Keys for web search; at least one |
 | `SEARCH_PROVIDERS` | `serper,tavily` | Order in which the search providers are asked |
+| `OPENALEX_API_KEY` | | Free key for the search for papers. Without it the search is off. |
+| `NCBI_API_KEY` | | PubMed is read with or without it. A [key](https://eutilities.github.io/site/API_Key/usageandkey/) raises the limit from 3 to 10 requests a second. |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Model that selects evidence and writes |
 | `GROQ_TEMPERATURE` | `0.2` | Temperature of the Writer; all other requests use 0 |
 | `REASONING_EFFORT` | `low` | `low`, `medium` or `high` for models that reason |
@@ -140,7 +149,7 @@ server at the start with a message, or is shown by `/api/health/ready` if it con
 | --- | --- | --- |
 | `LLM_PROVIDER` | `groq` | `groq`, `gemini`, `openrouter`, `openai_compatible` or `ollama` |
 | `LLM_FALLBACK_PROVIDERS` | | Who takes over when a model has no quota left: `provider` or `provider:model`, separated by commas |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-2.5-flash` | Google Gemini |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Google Gemini |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | `meta-llama/llama-3.3-70b-instruct:free` | OpenRouter |
 | `OPENAI_COMPATIBLE_BASE_URL`, `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_MODEL` | | Any server with the chat API of OpenAI, such as LM Studio or vLLM |
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | `http://localhost:11434`, `llama3.1` | Ollama on your own computer |
@@ -160,9 +169,10 @@ another account.
 | `CORS_ORIGINS` | none | Other origins that may call the API |
 | `ENABLE_API_DOCS` | `true` | Interactive documentation at `/api/docs` |
 | `FRONTEND_DIST` | `frontend/dist` | Folder of the built website |
-| `ACCESS_LOG` | `true` | One log line for each request |
+| `LOG_FORMAT` | `text` | `json` writes one JSON object for each line, for a log service |
+| `ACCESS_LOG` | `true` | One log line for each request to the API |
 | `GRACEFUL_SHUTDOWN_SECONDS` | `5` | How long open connections may last after a stop signal |
-| `SHUTDOWN_DRAIN_SECONDS` | `25` | How long running runs may continue after that |
+| `SHUTDOWN_DRAIN_SECONDS` | `25` | How long active runs may go on after that |
 
 ### Limits
 
@@ -175,7 +185,7 @@ another account.
 | `GLOBAL_JOBS_PER_DAY` | `100` | Runs of all visitors; the Render blueprint sets 20 |
 | `PLANS_PER_IP_PER_HOUR`, `PLANS_PER_DAY` | `10`, `30` | Plans shown before a run, for one visitor and for all |
 | `API_REQUESTS_PER_IP_PER_MINUTE` | `300` | Requests to the API |
-| `MAX_EVENT_STREAMS_PER_IP` | `4` | Open progress streams |
+| `MAX_EVENT_STREAMS_PER_IP`, `MAX_EVENT_STREAMS` | `4`, `200` | Open progress streams of one visitor and of all. Without a stream the website asks for the status instead. |
 | `MAX_TOPIC_CHARS`, `MAX_INSTRUCTIONS_CHARS` | `300`, `1000` | Length of the input |
 | `MAX_REQUEST_BYTES` | `16384` | Size of a request |
 | `MAX_REPORT_CHARS` | `60000` | Size of a stored report |
@@ -185,10 +195,12 @@ another account.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `EPHEMERAL_DISK` | `false`; `true` in the Docker image | Whether the website warns that results in SQLite go with a restart |
 | `JOB_RETENTION_DAYS` | `7` | When runs without a workspace are deleted |
 | `WORKSPACE_RETENTION_DAYS` | `90` | When runs in a workspace are deleted, unless they are pinned |
 | `WORKSPACE_IDLE_DAYS` | `180` | When a workspace that nobody opens is deleted |
 | `MAX_PINNED_RUNS`, `MAX_PROJECTS` | `20`, `50` | For each workspace |
+| `MEMORY_DAYS` | `30` | Age of the findings that a run with a memory is offered |
 | `WORKSPACES_PER_IP` | `20` | New workspaces of one visitor per day |
 | `ALLOWED_MODELS` | the free Groq models | Models that visitors can choose |
 | `MODEL_PRICES` | none | Prices for the analytics in US dollars per million tokens, as `model=input/output` |
@@ -197,13 +209,13 @@ another account.
 
 **Updates.** Migrations of the database run when the new version starts. On Render, old and new instance run side by
 side for a short time. The old one starts nothing new and gets 30 seconds after the stop signal; the blueprint uses 5 of
-them for open connections and 20 for running runs. What is not finished then is continued by the new instance. That
-needs a database that both can reach.
+them for open connections and 20 for active runs. What is not finished then is resumed by the new instance. That needs a
+database that both can reach.
 
 **Limits of the model provider.** The engine reads the quota headers and waits before a request that would not fit. If a
 limit is hit anyway, the request waits up to `RATE_LIMIT_MAX_WAIT_SECONDS`. If the provider names a longer wait, as
 after a used-up day, the next model of `LLM_FALLBACK_PROVIDERS` takes over at once. Without one the run stops, and its
-owner can continue it later.
+owner can resume it later.
 
 **Search quota.** With one search key, every run ends with `no_sources` once the quota is used up. A second key prevents
 that.
@@ -211,13 +223,29 @@ that.
 **A model that is no longer served.** Readiness becomes `degraded`, and runs fail with `provider_unavailable`. Set
 `GROQ_MODEL` to a model that the provider still offers.
 
-**Logs.** The log of the application goes to the error output and the access log to the standard output. Addresses of
-clients are in neither. An error message on the website has a request id; search the log for it.
-
 **Backup.** All state is in the database. For SQLite it is the file in `DATABASE_URL`, for Postgres use the tools of its
 host.
 
 **Costs.** The default configuration uses free plans only and has nothing that can send a bill.
+
+### Logs
+
+Everything goes to the error output. `LOG_FORMAT=json` gives each line the fields `time`, `level`, `logger` and
+`message`, and `run_id`, `request_id` and `exception` where they apply. Four messages have more fields:
+
+| `message` | Further fields |
+| --- | --- |
+| `HTTP request` | `method`, `route`, `status`, `seconds` |
+| `model request` | `to` (provider and model), `purpose`, `outcome`, `seconds`, `prompt_tokens`, `completion_tokens` |
+| `search request` | `to` (provider), `outcome`, `seconds` |
+| `page request` | `to` (host), `outcome`, `seconds` |
+
+- `outcome` is `ok` or the name of the error. Each retry of a model request is a line of its own.
+- `request_id` is the number that a visitor sees in an error message. `run_id` has the first 8 characters of the id of a
+  run, which are enough to find its lines and too few to open it.
+- Requests for the website and health checks are logged only if they fail or with `LOG_LEVEL=DEBUG`.
+- Addresses of visitors, topics, search queries, keys and the text of pages and reports are not logged. Only the
+  traceback of an unexpected error can contain what the code was working on.
 
 ## The public demo
 

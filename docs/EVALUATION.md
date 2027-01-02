@@ -160,5 +160,8 @@ python -m evals report --run my-run     # print the tables
   `--reserve` changes this number.
 - `report --against gpt-oss-120b` adds the systems of an earlier run on the topics that both have.
 
+Leave `OPENALEX_API_KEY` empty for a measurement, or set it for all runs that you compare: with it the Planner is also
+asked whether papers help, and a run can read them. Articles on PubMed are always read through its official interface.
+
 The files hold reports, verdicts, and the titles and addresses of the sources. Text of other people's pages is not
 saved.
