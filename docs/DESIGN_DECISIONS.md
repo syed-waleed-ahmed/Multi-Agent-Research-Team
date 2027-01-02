@@ -8,9 +8,9 @@ was made or last changed; decisions without one are from November 2026.
 
 | Area | Decisions |
 | --- | --- |
-| Research engine | [D3](#d3-a-fixed-order-of-steps), [D9](#d9-a-custom-model-client-and-no-agent-framework), [D10](#d10-models-return-numbers-code-copies), [D12](#d12-gpt-oss-120b-as-the-default-model), [D15](#d15-no-report-without-sources), [D16](#d16-findings-before-writing), [D17](#d17-a-separate-fact-checker), [D18](#d18-passages-by-word-statistics), [D20](#d20-visitors-shape-the-content-not-the-powers) |
-| Search and pages | [D8](#d8-a-custom-search-client), [D13](#d13-the-server-reads-the-pages) |
-| Reliability | [D4](#d4-retries-for-single-requests), [D5](#d5-runs-are-stored-before-they-start), [D7](#d7-server-sent-events-for-progress), [D19](#d19-a-journal-for-each-run) |
+| Research engine | [D3](#d3-a-fixed-order-of-steps), [D9](#d9-a-custom-model-client-and-no-agent-framework), [D10](#d10-models-return-numbers-code-copies), [D12](#d12-gpt-oss-120b-as-the-default-model), [D15](#d15-no-report-without-sources), [D16](#d16-findings-before-writing), [D17](#d17-a-separate-fact-checker), [D18](#d18-passages-by-word-statistics), [D20](#d20-visitors-shape-the-content-not-the-powers), [D24](#d24-a-finished-run-is-continued-by-a-new-one), [D25](#d25-a-memory-that-adds-to-the-search) |
+| Search and pages | [D8](#d8-a-custom-search-client), [D13](#d13-the-server-reads-the-pages), [D23](#d23-papers-from-official-interfaces) |
+| Reliability | [D4](#d4-retries-for-single-requests), [D5](#d5-runs-are-stored-before-they-start), [D7](#d7-server-sent-events-for-progress), [D19](#d19-a-journal-for-each-run), [D26](#d26-what-a-stranger-sends-costs-little) |
 | Hosting and data | [D1](#d1-one-container), [D2](#d2-render-free-as-the-reference-host), [D6](#d6-sqlite-by-default-postgres-by-address), [D11](#d11-links-and-keys-instead-of-accounts) |
 | Measuring | [D14](#d14-evaluation-outside-the-package), [D21](#d21-figures-only-from-stored-runs) |
 | Interface | [D22](#d22-the-interface-of-the-workspace) |
@@ -79,7 +79,8 @@ Events are stored in the database, and the stream reads them from there.
 - **Alternatives:** WebSockets; messages in memory.
 - **Reason:** information flows in one direction, proxies let it pass, and a browser continues with `Last-Event-ID`
   after a lost connection, even on another instance.
-- **Price:** one small query per second for each open stream, and a limit for the number of streams.
+- **Price:** up to two small queries per second for each run that somebody follows, and a limit for the number of
+  streams.
 
 ## D8: A custom search client
 
@@ -181,8 +182,8 @@ Another agent with its own prompt judges the statements, and each gets one corre
 BM25 picks the passages of a page that fit a question. (2027-01-01)
 
 - **Alternatives:** embeddings and a vector database; a model that ranks passages.
-- **Reason:** a run has at most 16 pages and looks for sentences about one question. Word statistics do that without a
-  quota, a model to download or an index to keep.
+- **Reason:** a run has at most 16 pages and 6 papers and looks for sentences about one question. Word statistics do
+  that without a quota, a model to download or an index to keep.
 - **Price:** a passage that uses other words than the question can be missed.
 
 ## D19: A journal for each run
@@ -190,13 +191,14 @@ BM25 picks the passages of a page that fit a question. (2027-01-01)
 Answers, searches and pages are kept by the hash of their request. (2027-01-02)
 
 - **Alternatives:** save the state after each agent; start again.
-- **Reason:** a run that is started again asks the same things and finds them answered. It continues in the middle of an
+- **Reason:** a run that is started again asks the same things and finds them answered. It goes on in the middle of an
   agent, and the pipeline needs no second way to start.
 - **Price:** storage for stopped runs. Entries are compressed and deleted when the run succeeds, or after three days.
 
 ## D20: Visitors shape the content, not the powers
 
-Notes, additional Researchers, sites and the plan can be set. Tools, limits and the Fact-checker cannot. (2027-01-02)
+Notes, additional Researchers, sites, the memory and the plan can be set. Tools, limits and the Fact-checker cannot.
+(2027-01-02)
 
 - **Alternatives:** free definitions of agents with tools, models and an order of their own.
 - **Reason:** a run costs what its depth says, no setting can start anything, and "checked" means the same in every
@@ -232,3 +234,63 @@ That keeps the promise of D11: no address, no password, no mail. The price is th
 **Links that stay readable for everybody.** A run has the same address for its owner and for others; only its owner sees
 the buttons that change it. A share button with separate links would need rights and their revocation. The price is that
 a shared link cannot be withdrawn, except by deleting the run.
+
+## D23: Papers from official interfaces
+
+PubMed is read through the E-utilities of NCBI. A search in OpenAlex runs next to the web search if the plan asks for
+papers and the operator has a key. (2027-01-02)
+
+- **Alternatives:** open the pages of PubMed like any other; Semantic Scholar; papers instead of web pages; a search for
+  papers in every run.
+- **Reason:** PubMed answers a program that opens its pages with a check for bots, and its interface returns the same
+  abstract. NCBI [allows](https://pmc.ncbi.nlm.nih.gov/tools/developers/) automated access to PubMed Central only
+  through its interfaces. OpenAlex gives a free key to everybody, and its records are [in the public
+  domain](https://help.openalex.org/access/pricing/). The [licence](https://www.semanticscholar.org/product/api/license)
+  of Semantic Scholar cannot be passed on and asks for attribution, which does not suit a project that others host.
+  Papers come on top of the web pages, so a run never depends on them.
+- **Price:** findings from a paper rest on its abstract and not on the full text; the report and the evidence say so.
+  The Planner decides whether papers help, and the effect of this question on its plans has not been measured. Without a
+  key its prompt does not contain the question. OpenAlex looks for papers with all words of a query, so a long query can
+  find nothing.
+
+## D24: A finished run is continued by a new one
+
+Further questions start a new run with a copy of the findings of the finished one. (2027-01-02)
+
+- **Alternatives:** add a chapter to the old report; read the old pages again; refer to the old run instead of copying
+  its findings.
+- **Reason:** the old report stays as it was checked. The findings hold their quotes, so no page has to be read twice,
+  and the copy works after the old run is deleted. The new report is written and checked as a whole, so its summary
+  knows the new answers. The visitor gives the questions, because a run does only what its request says.
+- **Price:** the Writer and the Fact-checker work on a longer text, so a continued run uses more tokens than a new one
+  of the same depth. Findings that do not fit into the request of the Writer are left out. The evidence is stored twice
+  until the new run has finished.
+
+## D25: A memory that adds to the search
+
+With the memory switched on, each question is offered up to three findings of earlier runs of the same workspace. It is
+off by default. (2027-01-02)
+
+- **Alternatives:** answer from the memory and search less; embeddings and a vector database; a model that selects the
+  findings; a table of findings.
+- **Reason:** an old finding can be out of date, so the run makes the same searches with a memory as without one, and a
+  new finding counts more. Only findings behind a confirmed statement are offered. Word statistics (D18) select them
+  without a request. They are read from the stored runs, so a deleted run is forgotten at once. The switch is part of
+  the team settings, so each run states whether it had a memory.
+- **Price:** a longer request for the Writer, and one query for up to 50 stored reports when a run starts.
+
+## D26: What a stranger sends costs little
+
+Pages, visitors and providers can send anything. Three rules keep this from stopping the server. (2027-01-02)
+
+1. The work on a text grows with its length and no faster. Compressed pages are unpacked only as far as they are read.
+2. The time for a page ends by cutting its connection, because the timeouts of an HTTP client start again with each
+   byte.
+3. The events of a run are read once for everybody who follows it.
+
+- **Alternatives:** read pages in a separate process; a library that removes links from Markdown; a message broker for
+  the events.
+- **Reason:** one process with 512 MB serves all visitors, and Python runs one thread at a time. One page that is slow
+  to take apart would stop everybody.
+- **Price:** the limits for compressed data and the removal of links are code of this project. The tests compare the
+  second with a Markdown parser on random texts.

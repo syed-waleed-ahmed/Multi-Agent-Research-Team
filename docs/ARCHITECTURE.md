@@ -4,9 +4,9 @@ How the code is organised and what happens during a run, for developers who want
 [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) explains why it is built this way; the numbers in brackets, such as D3, refer
 to it.
 
-Contents: [Overview](#overview) · [A run](#a-run) · [From a page to a citation](#from-a-page-to-a-citation) ·
-[Engine](#engine) · [Web application](#web-application) · [Data](#data) · [Frontend](#frontend) · [Limits of the
-design](#limits-of-the-design) · [Extending it](#extending-it)
+Contents: [Overview](#overview) · [A run](#a-run) · [From a page to a citation](#from-a-page-to-a-citation) · [Building
+on earlier runs](#building-on-earlier-runs) · [Engine](#engine) · [Web application](#web-application) · [Data](#data) ·
+[Frontend](#frontend) · [Limits of the design](#limits-of-the-design) · [Extending it](#extending-it)
 
 ## Overview
 
@@ -22,8 +22,9 @@ flowchart LR
     cli --> engine
     jobs <--> db[(SQLite or Postgres)]
     engine -->|chat requests| llm[(Model provider)]
-    engine -->|queries| search[(Serper, Tavily)]
+    engine -->|queries| search[(Serper, Tavily, OpenAlex)]
     engine -->|guarded reader| pages[(Public web pages)]
+    engine -->|article numbers| ncbi[(PubMed)]
 ```
 
 The repository has three parts:
@@ -59,6 +60,9 @@ sequenceDiagram
     J->>E: run_research_workflow
     E->>M: Planner: questions and search queries
     E->>W: search all questions, read the best pages
+    opt the plan asks for papers
+        E->>W: search for papers and read them
+    end
     loop each question
         E->>M: Researcher: numbers of the sentences that answer it
     end
@@ -85,9 +89,13 @@ sequenceDiagram
 | Questions with a second search | 0 | 1 | 2 |
 | Searches at most | 2 | 5 | 8 |
 | Pages at most, with second searches | 4 | 10 | 16 |
+| Searches for papers, if the plan asks for them | 2 | 4 | 6 |
+| Papers at most, on top of the pages | 2 | 4 | 6 |
 
-For each question the Researcher sees up to 8,000 characters and returns up to 8 findings. The Fact-checker looks at up
-to 80 statements, and up to 18 are corrected.
+Papers are searched for only if the plan asks for them and the operator has a key for OpenAlex (D23). An article on
+PubMed or PubMed Central is always read as its abstract, through the interface of NCBI, also when a web search found it.
+A paper that PubMed or OpenAlex marks as retracted is not used. For each question the Researcher sees up to 8,000
+characters and returns up to 8 findings. The Fact-checker looks at up to 80 statements, and up to 18 are corrected.
 
 ### What happens when something fails
 
@@ -97,9 +105,10 @@ to 80 statements, and up to 18 are corrected.
 | A model has no quota left or does not answer | The next model of the list takes over for the rest of the run. |
 | The Planner gives no usable plan | The topic itself is the only question. |
 | A search fails or finds nothing | The next search provider is asked. |
+| A search for papers fails | The run goes on with the web pages. |
 | The Fact-checker gives no verdict | The writing model is asked; if that fails too, the statement is marked `(not checked)`. |
 | No page can be read, no finding is made, or no statement passes the check | The run ends with `no_sources`, without a report (D15). |
-| The server stops during a run | The next start continues it from its journal, up to three times (D19). |
+| The server stops during a run | The next start resumes it from its journal, up to three times (D19). |
 
 Cancellation and the time limit are checked before every request.
 
@@ -134,6 +143,27 @@ words and builds the link (D10). Three things follow:
 If a figure in a finding is not in its quotes, the words of the page replace the finding. In a citation, the address
 ends with a text fragment (`#:~:text=`), which makes the browser scroll to the quote.
 
+## Building on earlier runs
+
+Two functions let a run start with findings of earlier ones. Both are code only; no model decides what is taken over.
+
+**Continuing a finished run** (D24). The API copies the evidence of the finished run into the new one. The questions of
+the new plan come after the old questions, findings keep their numbers, and only the new questions are searched and
+read. The Writer then writes one report from old and new findings, and the Fact-checker checks every statement of it.
+
+**The memory of a workspace** (D25). Each question is offered up to three findings of the 50 newest finished runs. A
+finding has to be behind a confirmed statement and behind none that was removed or left unchecked, its page must have
+been read within `MEMORY_DAYS`, and it has to contain at least half of the main words of the search. The Researcher is
+not told about it.
+
+`earlier.py` then puts old and new findings together:
+
+- If this run read the page of an old finding again, the finding stays only if its words are still there.
+- New findings come first. The Writer gets at most 22,000 characters of findings when old ones are among them; old ones
+  that do not fit are left out.
+- An old finding shows the Writer the day on which its page was read, and a finding of today counts more.
+- A run with old findings and no new one ends with `no_sources`.
+
 ## Engine
 
 | Module in `src/research_team/` | Responsibility |
@@ -144,17 +174,21 @@ ends with a text fragment (`#:~:text=`), which makes the browser scroll to the q
 | `retrieval.py` | Parallel searches, merged rankings, kinds of sources, copies of the same text, passages by BM25 (D18) |
 | `pages.py` | Reads one public page with guards against internal addresses, and returns its visible text |
 | `search.py` | Serper and Tavily behind one interface; clean addresses |
+| `scholar.py` | Abstracts from PubMed and the search for papers in OpenAlex (D23) |
+| `earlier.py` | Findings of earlier runs: what is kept, offered and left out (D24, D25) |
 | `evidence.py` | Numbered sentences for a model, and findings from the numbers it returns |
 | `draft.py` | The report as a list of statements with the findings they cite |
 | `verification.py` | Check, correction and second check of the statements |
-| `assembly.py`, `report.py` | Links, references, methodology and the evidence for the API |
+| `assembly.py`, `report.py` | Links, references, methodology and the evidence for the API; counts who stands behind a statement |
+| `bibtex.py` | The cited pages as BibTeX |
 | `llm.py` | Client for OpenAI-compatible chat APIs; reads the quota headers and waits before a limit is hit (D9) |
 | `providers.py` | The known providers and their models; `CallGuard` with retries, backoff and cancellation |
 | `team.py` | What a visitor can change about the team (D20) |
 | `journal.py` | Answers, searches and pages of a run by the hash of the request (D19) |
+| `calls.py` | One log line for each outgoing request, and how the last ones to each provider went |
 | `progress.py` | The list of agents, the event types, cancellation and deadline |
 | `claims.py` | A second look at a finished report, for `--check-claims` and the evaluation |
-| `config.py`, `exceptions.py`, `logging_config.py`, `text.py` | Settings, error types, logging and text functions |
+| `config.py`, `exceptions.py`, `logging_config.py`, `text.py` | Settings, error types, logging and text functions, among them the removal of links and invisible characters |
 
 Searches and pages are fetched four at a time. Model requests go one after the other, because a free quota is measured
 per minute and parallel requests would only meet the limit earlier.
@@ -166,7 +200,8 @@ per minute and parallel requests would only meet the limit earlier.
 | `app.py`, `server.py` | Builds the application; the command `research-team-web` |
 | `settings.py` | Settings of the server from the environment |
 | `middleware.py` | Request ids, security headers, body size, requests per minute |
-| `routes.py` | Start, follow, continue and download runs; health, `/meta` and quotas |
+| `routes.py` | Start, follow, resume and download runs; health, `/meta` and quotas |
+| `live.py` | The events of a run, read once for everybody who follows it (D26) |
 | `team_routes.py`, `team_schemas.py` | Plan before a run, saved team settings |
 | `workspace_routes.py`, `workspaces.py` | Workspaces, projects and lists of runs |
 | `insight_routes.py`, `insights.py` | Sources and figures of a workspace (D21) |
@@ -177,8 +212,9 @@ per minute and parallel requests would only meet the limit earlier.
 | `ratelimit.py`, `health.py` | Address of the client and its limits; check of the model provider |
 
 A run is stored before it starts, so a restart cannot lose it. A worker thread carries it out and writes each event into
-the database. The event stream reads the events from there once per second (D7), which is why it can continue after a
-lost connection or on another instance.
+the database. An event stream looks for new events once per second (D7). All streams of a run share what was read, so
+the database is asked at most twice a second for each run, however many people follow it. Because the events come from
+the database, a stream can go on after a lost connection or on another instance.
 
 A running job sends a heartbeat every 15 seconds. If it stops for 90 seconds, another instance takes the run over. When
 the server shuts down, it starts no new runs, closes open connections, and gives running ones `SHUTDOWN_DRAIN_SECONDS`
@@ -222,6 +258,8 @@ erDiagram
 ```
 
 - `plan_previews` counts the plans shown before a run, for their quota.
+- A run that continues another one has two more columns: `continues` with the id, topic and day of the earlier run, and
+  `kept` with a copy of its evidence until the new run has finished.
 - `research_results.payload` has the form of `ResultOut` in the API.
 - `job_journal` is compressed. It is deleted when the run succeeds, and after three days otherwise.
 - Alembic migrations run when the server starts.
@@ -281,13 +319,16 @@ and each quote with its page. It stands beside the report on wide screens and is
 
 ## Limits of the design
 
-- **One instance.** The limits for requests per minute and for open streams are in memory. Everything else that counts
-  is in the database.
+- **One instance.** The limits for requests per minute and for open streams are in memory, and so is the history of the
+  providers. Everything else that counts is in the database.
 - **Threads, not processes.** Runs share the memory of the web server. The default is one run at a time, which fits a
-  host with 512 MB.
+  host with 512 MB. In the [load test](../CONTRIBUTING.md#how-the-tests-work) on a laptop (Ryzen 5 8645HS, SQLite,
+  2027-01-02), 100 followers of four runs took a quarter to a third of one processor core and 119 MB of memory. A small
+  host has less processor time; this was not measured there.
 - **Free quotas.** They bound how many runs are possible; [FREE_TIER_INFRASTRUCTURE.md](FREE_TIER_INFRASTRUCTURE.md) has
   the numbers.
-- **Text pages only.** PDF files and pages that need JavaScript cannot be read.
+- **Text pages only.** PDF files and pages that need JavaScript cannot be read. Of a paper on PubMed only the abstract
+  is read.
 
 ## Extending it
 
@@ -295,6 +336,8 @@ and each quote with its page. It stands beside the report on wide screens and is
   OpenAI-compatible chat API that can answer in JSON.
 - **Another search provider:** implement `SearchProvider.search()` in `search.py`, build it in `build_search_provider`,
   and add its key and name to `config.py`.
+- **Another search for papers:** the same interface, with `abstract` and `paper` set in each `SearchResult`; build it in
+  `build_paper_search` in `scholar.py`.
 - **Another agent:** add it to `AGENTS` in `progress.py`, its request to `roles.py` and its step to `ResearchRun.run` in
   `pipeline.py`. The page of a run takes the team from the API. The public pages describe it in
   `frontend/src/lib/team.ts`; a browser test compares both.
