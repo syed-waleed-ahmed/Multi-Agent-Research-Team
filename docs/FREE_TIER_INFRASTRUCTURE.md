@@ -153,5 +153,5 @@ Everything that the application contains is open source.
 | Server | FastAPI (MIT), Uvicorn (BSD-3-Clause), SQLAlchemy (MIT), Alembic (MIT), pg8000 (BSD-3-Clause) |
 | Website | React, React Router, react-markdown, remark-gfm and rehype-highlight (MIT), lucide-react (ISC), Libre Franklin and Literata (OFL-1.1) |
 
-Development uses pytest, Ruff, mypy, Vite, Tailwind CSS, TypeScript, ESLint, Vitest and Playwright. `pyproject.toml` and
-`frontend/package.json` name the versions.
+Development uses pytest, Ruff, mypy, Vite, Tailwind CSS, TypeScript, ESLint, Vitest, Playwright and axe-core.
+`pyproject.toml` and `frontend/package.json` name the versions.

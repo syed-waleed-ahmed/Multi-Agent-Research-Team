@@ -65,7 +65,10 @@ A pull request has to pass these checks. CI runs them on Python 3.12 with the ve
 of its name.
 
 The browser tests start the server with the command `python`. If that is not the Python of your virtual environment, set
-`E2E_PYTHON`, for example to `../.venv/Scripts/python` on Windows.
+`E2E_PYTHON`, for example to `../.venv/Scripts/python` on Windows. They also check every page with the rules of
+[axe](https://github.com/dequelabs/axe-core) for WCAG 2.1, levels A and AA, in both themes and in two widths.
+
+`npm run screenshots` in `frontend/` makes the pictures in `docs/screenshots/` with the same test server.
 
 CI also runs `tests/test_postgres.py` against Postgres 16, audits the dependencies and builds the Docker image. An
 action in a workflow has to be pinned to a full commit SHA. To run the Postgres tests, set `TEST_DATABASE_URL` to an
