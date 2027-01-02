@@ -40,6 +40,7 @@ from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
+from .calls import outgoing
 from .search import safe_url
 from .text import visible
 
@@ -134,6 +135,14 @@ class _TimeLimit:
                 socket.socket.shutdown(connection, socket.SHUT_RDWR)
 
 
+def _site(url: str) -> str:
+    """The host alone, for the log: the rest of an address can hold words of the topic."""
+    try:
+        return urlsplit(url).hostname or "?"
+    except ValueError:
+        return "?"
+
+
 class PageReader:
     """Reads public web pages as plain text; safe to share between threads."""
 
@@ -160,13 +169,22 @@ class PageReader:
 
     def read(self, url: str) -> Page:
         """The page behind ``url``; never raises for a page that cannot be read."""
+        with outgoing("page", _site(url), service=False) as call:
+            page = self._page(url)
+            call.outcome = page.error or call.outcome
+        return page
+
+    def _page(self, url: str) -> Page:
+        import httpx
+
         with _TimeLimit(self._max_seconds) as limit:
             try:
                 text = self._read(url, limit)
             except _Refused as exc:
                 return Page(url, error=str(exc))
             except Exception as exc:  # whatever an untrusted server managed to break
-                return Page(url, error="took too long" if limit.over else type(exc).__name__)
+                slow = limit.over or isinstance(exc, httpx.TimeoutException)
+                return Page(url, error="took too long" if slow else type(exc).__name__)
         return Page(url, text=text) if text else Page(url, error="no readable text")
 
     def _read(self, url: str, limit: _TimeLimit) -> str:

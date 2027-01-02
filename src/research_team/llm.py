@@ -28,6 +28,7 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from .calls import outgoing
 from .config import AppConfig
 from .exceptions import ResearchTeamError, UnusableAnswerError, WorkflowError
 from .journal import Journal
@@ -417,9 +418,13 @@ class ChatClient:
         started = time.perf_counter()
         outcome, usage = "ok", Usage()
         try:
-            response = self._post(body)
-            completion = self._read(response, started)
-            usage = completion.usage
+            with outgoing("model", key, purpose=purpose) as call:
+                response = self._post(body)
+                completion = self._read(response, started)
+                usage = completion.usage
+                call.details.update(
+                    prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens
+                )
             self._meter.update(key, response.headers, usage.completion_tokens)
             return completion
         except RequestError as exc:

@@ -509,10 +509,23 @@ class ReadinessCheck(BaseModel):
     detail: str
 
 
+class ServiceOut(BaseModel):
+    """How the last requests to a model or a search provider went, since the server started."""
+
+    kind: str = Field(..., description="model | search")
+    name: str
+    requests: int = Field(..., description="Requests that are remembered, at most 20")
+    failed: int
+    last_outcome: str = Field(..., description="'ok' or the name of the error")
+    seconds_ago: int
+    failing: bool = Field(..., description="The last three failed, within 15 minutes")
+
+
 class ReadinessOut(BaseModel):
     status: str = Field(..., description="ready | degraded | unavailable")
     version: str
     checks: list[ReadinessCheck]
+    services: list[ServiceOut] = Field(default_factory=list)
 
 
 class LimitsOut(BaseModel):

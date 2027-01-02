@@ -108,7 +108,7 @@ def test_failures_are_reported_not_raised():
         raise OSError("no such host")
 
     assert reader(lambda r: httpx.Response(403)).read("https://a.example.org/").error == "HTTP 403"
-    assert reader(broken).read("https://a.example.org/").error == "ConnectTimeout"
+    assert reader(broken).read("https://a.example.org/").error == "took too long"
     no_dns = PageReader(client=httpx.Client(), resolve=unknown)
     assert no_dns.read("https://a.example.org/").error == "host not found"
 

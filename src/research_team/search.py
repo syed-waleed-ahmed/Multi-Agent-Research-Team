@@ -30,6 +30,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import quote, urlsplit, urlunsplit
 
+from .calls import outgoing
 from .exceptions import ConfigError, RateLimitExceededError, WorkflowError
 from .logging_config import get_logger
 from .text import visible
@@ -182,34 +183,35 @@ class _HttpProvider:
         """
         import httpx
 
-        for last in (False, True):
-            try:
-                response = self._send(url, json, headers)
-            except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
-                if last:
+        with outgoing("search", self.name):
+            for last in (False, True):
+                try:
+                    response = self._send(url, json, headers)
+                except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+                    if last:
+                        raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
+                except httpx.HTTPError as exc:
                     raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
-            except httpx.HTTPError as exc:
-                raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
-            else:
-                if response.status_code < 500 or last:
-                    break
-            time.sleep(_RETRY_SECONDS)
+                else:
+                    if response.status_code < 500 or last:
+                        break
+                time.sleep(_RETRY_SECONDS)
 
-        if response.status_code == 429:
-            raise RateLimitExceededError(
-                f"{self.name} search rate limit reached.",
-                public_message="The web search provider's free quota or rate limit was reached.",
-            )
-        if response.status_code in (401, 403):
-            raise WorkflowError(
-                f"{self.name} search rejected the API key (HTTP {response.status_code})."
-            )
-        if response.status_code >= 400:
-            raise WorkflowError(f"{self.name} search failed with HTTP {response.status_code}.")
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise WorkflowError(f"{self.name} search returned invalid JSON.") from exc
+            if response.status_code == 429:
+                raise RateLimitExceededError(
+                    f"{self.name} search rate limit reached.",
+                    public_message="The web search provider's free quota or rate limit was reached.",
+                )
+            if response.status_code in (401, 403):
+                raise WorkflowError(
+                    f"{self.name} search rejected the API key (HTTP {response.status_code})."
+                )
+            if response.status_code >= 400:
+                raise WorkflowError(f"{self.name} search failed with HTTP {response.status_code}.")
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise WorkflowError(f"{self.name} search returned invalid JSON.") from exc
 
     def _items(self, payload: Any, key: str) -> list[dict[str, Any]]:
         """The results under ``key``; an answer of another shape is a failed search."""

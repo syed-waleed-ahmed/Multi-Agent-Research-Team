@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from .exceptions import WorkflowError
 from .journal import Journal
-from .logging_config import get_logger
+from .logging_config import get_logger, in_context
 from .pages import Page
 from .progress import RunControl
 from .search import SearchProvider, SearchResult, normalize_url
@@ -131,7 +131,7 @@ def search_all(
     if not queries:
         return []
     with ThreadPoolExecutor(min(WORKERS, len(queries)), thread_name_prefix="search") as pool:
-        return list(pool.map(search, queries))
+        return list(pool.map(in_context(search), queries))
 
 
 # --------------------------------------------------------------------------- #
@@ -434,7 +434,7 @@ def read_leads(
             if control is not None:
                 control.check()
             while following < len(leads) and len(found) + len(running) < wanted:
-                running[pool.submit(read, leads[following])] = following
+                running[pool.submit(in_context(read), leads[following])] = following
                 following += 1
             left = deadline - monotonic()
             if not running or left <= 0:

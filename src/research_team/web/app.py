@@ -75,10 +75,8 @@ def create_app(
     config_error: str | None = None
     if config is None:
         config, config_error = _load_engine_config()
-    if config is not None:
-        configure_logging(config.normalized_log_level)
-    else:
-        configure_logging("INFO")
+    level = config.normalized_log_level if config is not None else "INFO"
+    configure_logging(level, style=settings.log_format)
 
     db = Database(settings.database_url)
     resolved_config = config
@@ -158,6 +156,7 @@ def create_app(
         trusted_proxy_hops=settings.trusted_proxy_hops,
         client_ip_headers=settings.client_ip_headers,
         ip_salt=settings.ip_hash_salt,
+        log_requests=settings.access_log,
     )
 
     # --- error handling: stable envelopes, never leak internals --------------

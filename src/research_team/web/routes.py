@@ -37,6 +37,7 @@ import re
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -47,6 +48,7 @@ from sqlalchemy.orm import Session
 from starlette.types import Receive, Scope, Send
 
 from .. import __version__
+from ..calls import HISTORY
 from ..config import DEFAULT_GROQ_MODELS, AppConfig
 from ..pipeline import LIMITS
 from ..progress import AGENTS
@@ -76,6 +78,7 @@ from .schemas import (
     ReportStyle,
     ResearchCreate,
     ResultOut,
+    ServiceOut,
     StageOut,
     UsageOut,
 )
@@ -222,13 +225,18 @@ def readiness(request: Request, response: Response) -> ReadinessOut:
                 detail=f"configured: {', '.join(searches)} (not probed to save quota)",
             )
         )
+    services = [
+        ServiceOut(**{**asdict(known), "seconds_ago": int(known.seconds_ago)})
+        for known in HISTORY.states()
+    ]
     critical = {"database", "configuration", "job_runner"}
     if all(c.ok for c in checks if c.name in critical):
-        status = "ready" if all(c.ok for c in checks) else "degraded"
+        well = all(c.ok for c in checks) and not any(s.failing for s in services)
+        status = "ready" if well else "degraded"
     else:
         status = "unavailable"
         response.status_code = 503
-    return ReadinessOut(status=status, version=__version__, checks=checks)
+    return ReadinessOut(status=status, version=__version__, checks=checks, services=services)
 
 
 # --------------------------------------------------------------------------- #

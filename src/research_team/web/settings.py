@@ -81,6 +81,11 @@ class WebSettings:
     #: stopping them (keep below the host's SIGTERM-to-SIGKILL window).
     shutdown_drain_seconds: int = 25
 
+    # --- logs --------------------------------------------------------------
+    #: ``text`` for reading, ``json`` for a log service.
+    log_format: str = "text"
+    access_log: bool = True
+
     # --- request validation --------------------------------------------------
     max_topic_chars: int = 300
     max_instructions_chars: int = 1000
@@ -146,6 +151,8 @@ class WebSettings:
             errors.append("CLIENT_IP_HEADERS must be a comma-separated list of header names.")
         if "*" in self.cors_origins:
             errors.append("CORS_ORIGINS must list explicit origins; '*' is not allowed.")
+        if self.log_format not in {"text", "json"}:
+            errors.append("LOG_FORMAT must be text or json.")
         if not self.database_url.strip():
             errors.append("DATABASE_URL must not be empty.")
         if errors:
@@ -161,6 +168,8 @@ class WebSettings:
 
         return cls(
             database_url=env("DATABASE_URL", "").strip() or cls.database_url,
+            log_format=env("LOG_FORMAT", "").strip().lower() or cls.log_format,
+            access_log=parse_bool(env("ACCESS_LOG"), cls.access_log),
             cors_origins=parse_csv(env("CORS_ORIGINS")),
             trusted_proxy_hops=integer("TRUSTED_PROXY_HOPS"),
             client_ip_headers=tuple(name.lower() for name in parse_csv(env("CLIENT_IP_HEADERS"))),

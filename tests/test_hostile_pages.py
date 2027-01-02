@@ -16,6 +16,7 @@ import httpx
 import pytest
 from markdown_it import MarkdownIt
 
+from research_team.draft import Draft
 from research_team.evidence import as_data
 from research_team.pages import PageReader, html_to_text
 from research_team.retrieval import PassageIndex, Source, SourceKind, split_page
@@ -269,6 +270,22 @@ def test_no_mixture_of_markdown_leaves_a_link():
         other = without_links("".join(chance.choice(parts) for _ in range(4)))
         assert live_parts(f"{without_links(text)} {other}") == [], text
         assert live_parts(f"- {as_plain_markdown(text)}") == [], text
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "Read `this. And [x](//evil.example)` too.",
+        "| A | B |\n| --- | --- |\n| `x | [x](//evil.example)` |",
+        "| `A | [x](//evil.example)` |\n| --- | --- |\n| x | y |",
+    ],
+)
+def test_code_that_is_cut_in_two_hides_no_link(report):
+    draft = Draft.parse(report)
+    assert live_parts(draft.render(lambda cards: "")) == []
+
+    draft.statements[0].remove()
+    assert live_parts(draft.render(lambda cards: "")) == []
 
 
 @pytest.mark.parametrize(

@@ -46,7 +46,7 @@ from ..exceptions import (
     WorkflowTimeoutError,
 )
 from ..journal import Journal
-from ..logging_config import get_logger
+from ..logging_config import get_logger, run_id_var, short_id
 from ..progress import EventType, ProgressEvent, RunControl
 from ..workflow import ResearchOptions, ResearchResult, run_research_workflow
 from . import repository as repo
@@ -280,7 +280,7 @@ class JobManager:
             if job_id in self._submitted:
                 return
             self._submitted.add(job_id)
-        self._executor.submit(self._execute, job_id)
+        self._executor.submit(self._work, job_id)
 
     def cancel(self, job_id: str) -> None:
         """Cancel a queued job at once, or ask a running one to stop."""
@@ -322,6 +322,13 @@ class JobManager:
             self._submitted.discard(job_id)
             self._controls.pop(job_id, None)
 
+    def _work(self, job_id: str) -> None:
+        token = run_id_var.set(short_id(job_id))
+        try:
+            self._execute(job_id)
+        finally:
+            run_id_var.reset(token)
+
     def _execute(self, job_id: str) -> None:
         if self._stopping.is_set():
             self._forget(job_id)  # leave it queued for the next instance
@@ -347,7 +354,7 @@ class JobManager:
                     team=TeamIO(**(job.team or {})).to_engine(),
                 )
         except Exception:
-            log.exception("Job %s could not be claimed; the next sweep tries again", job_id)
+            log.exception("The run could not be claimed; the next sweep tries again")
             self._forget(job_id)
             return
 
@@ -371,7 +378,7 @@ class JobManager:
                     repo.save_result(session, job_id, result_payload(result))
                     save_sources(session, job_id, result.evidence)
             kept.clear()
-            log.info("Job %s succeeded in %.1fs", job_id, result.duration_seconds)
+            log.info("The run succeeded in %.1fs", result.duration_seconds)
         except BaseException as exc:  # every failure must be recorded
             status, code, message = _error_for(exc)
             if code == "cancelled" and job_id in self._interrupted:
@@ -381,9 +388,9 @@ class JobManager:
                     repo.resume_or_fail(session, job)
                 return
             if code in {"internal_error", "workflow_error", "invalid_request"}:
-                log.exception("Job %s failed (%s)", job_id, code)
+                log.exception("The run failed (%s)", code)
             else:
-                log.warning("Job %s ended: %s (%s)", job_id, code, exc)
+                log.warning("The run ended: %s (%s)", code, exc)
             event = "run_cancelled" if status is JobStatus.CANCELLED else "run_failed"
             with self.db.session() as session:
                 if repo.finish_job(
