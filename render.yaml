@@ -24,6 +24,8 @@ services:
         sync: false
       - key: TAVILY_API_KEY # optional fallback search provider
         sync: false
+      - key: OPENALEX_API_KEY # optional search for papers
+        sync: false
       - key: DATABASE_URL # optional but recommended (e.g. Neon free Postgres)
         sync: false
       - key: IP_HASH_SALT

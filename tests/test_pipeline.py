@@ -67,6 +67,7 @@ class Models:
         schema = body.get("response_format", {}).get("json_schema", {}).get("name", "")
         kind = {
             "_PlanAnswer": "plan",
+            "_PlanAnswerWithPapers": "plan",
             "_FindingsAnswer": "research",
             "_CodeAnswer": "code",
             "_CheckAnswer": "check",

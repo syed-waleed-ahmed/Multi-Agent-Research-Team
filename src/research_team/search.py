@@ -3,7 +3,8 @@
 Design notes
 ------------
 * **Provider abstraction.** :class:`SearchProvider` is a tiny protocol with two
-  HTTP implementations (Serper and Tavily). :class:`FallbackSearch` tries them in
+  HTTP implementations here (Serper and Tavily) and one for papers in
+  :mod:`research_team.scholar`. :class:`FallbackSearch` tries Serper and Tavily in
   order, so a run goes on when one provider's free quota is
   exhausted.
 * **No arbitrary outbound requests (SSRF).** The engine only ever calls the
@@ -25,13 +26,15 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
+from .calls import outgoing
 from .exceptions import ConfigError, RateLimitExceededError, WorkflowError
 from .logging_config import get_logger
+from .text import visible
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import httpx
@@ -53,6 +56,33 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Data model
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
+class Paper:
+    """What PubMed or a scholarly index states about a paper; what it leaves open is empty."""
+
+    title: str = ""
+    doi: str = ""
+    #: Persons, as "First Last" or "Last, First"; the last entry is "others" if there are more.
+    authors: tuple[str, ...] = ()
+    #: Authors that are a group, such as the organisation behind a trial.
+    groups: tuple[str, ...] = ()
+    year: str = ""
+    journal: str = ""
+    volume: str = ""
+    issue: str = ""
+    pages: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "authors": list(self.authors), "groups": list(self.groups)}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> Paper | None:
+        if not data:
+            return None
+        own: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in data.items()}
+        return cls(**own)
+
+
+@dataclass(frozen=True)
 class SearchResult:
     """One organic search result returned by a provider."""
 
@@ -62,13 +92,30 @@ class SearchResult:
     published: str | None = None
     provider: str = ""
     query: str = ""
+    #: The whole abstract of a paper, if the provider has it. It is then read instead of the page.
+    abstract: str = ""
+    paper: Paper | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        """The result as the API shows it, without the abstract and the details of a paper."""
+        own = ("title", "url", "snippet", "published", "provider", "query")
+        return {name: getattr(self, name) for name in own}
+
+    def to_record(self) -> dict[str, Any]:
+        """Everything, in a form that JSON keeps."""
+        return {
+            **self.to_dict(),
+            "abstract": self.abstract,
+            "paper": self.paper.to_dict() if self.paper else None,
+        }
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> SearchResult:
+        return cls(**{**record, "paper": Paper.from_dict(record.get("paper"))})
 
 
 class SearchProvider(Protocol):
-    """A web search backend."""
+    """A search backend, for the web or for papers."""
 
     name: str
 
@@ -79,8 +126,8 @@ class SearchProvider(Protocol):
 # Sanitisation helpers
 # --------------------------------------------------------------------------- #
 def clean_text(value: Any, limit: int) -> str:
-    """Collapse whitespace, drop control characters and truncate to ``limit``."""
-    text = _CONTROL_CHARS.sub("", str(value or ""))
+    """Collapse whitespace, drop what nobody can see and truncate to ``limit``."""
+    text = visible(_CONTROL_CHARS.sub("", str(value or "")))
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -95,12 +142,27 @@ def _without_tracking(query: str) -> str:
     return "&".join(part for part in query.split("&") if not _TRACKING.match(part))
 
 
+_ENDS_LINK = re.compile(r"[\s<>\"\\`|\x00-\x1f]")
+
+
+def _linkable(part: str) -> str:
+    """A part of an address as it can stand in a Markdown link."""
+    open_ = 0
+    for char in part:
+        open_ += (char == "(") - (char == ")")
+        if open_ < 0:
+            break
+    pattern = re.compile(rf"{_ENDS_LINK.pattern}|[()]") if open_ else _ENDS_LINK
+    return pattern.sub(lambda match: quote(match.group()), part)
+
+
 def safe_url(value: Any) -> str | None:
     """Return a normalised http(s) URL, or ``None`` for anything else.
 
     Rejects ``javascript:``, ``data:``, relative and credential-bearing URLs so
     that a result can be rendered as a link without enabling script injection. Parameters
-    that only track visitors are dropped.
+    that only track visitors are dropped, and characters that would end a link in Markdown
+    are encoded: the owner of a page chooses its address, and a report links to it.
     """
     raw = str(value or "").strip()
     if not raw or len(raw) > 2048:
@@ -113,8 +175,10 @@ def safe_url(value: Any) -> str | None:
         return None
     if parts.username or parts.password:
         return None
-    query = _without_tracking(parts.query)
-    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, query, ""))
+    if _ENDS_LINK.search(parts.netloc) or "(" in parts.netloc or ")" in parts.netloc:
+        return None
+    path, query = (_linkable(part) for part in (parts.path, _without_tracking(parts.query)))
+    return urlunsplit((parts.scheme, parts.netloc.lower(), path, query, ""))
 
 
 def normalize_url(url: str) -> str:
@@ -137,7 +201,9 @@ def normalize_url(url: str) -> str:
 _RETRY_SECONDS = 1.0
 
 
-class _HttpProvider:
+class HttpProvider:
+    """What the providers share: one request, one repetition, and errors with a clear reason."""
+
     name = "http"
 
     def __init__(self, api_key: str, *, timeout: float = 15.0, client: httpx.Client | None = None):
@@ -147,16 +213,19 @@ class _HttpProvider:
         self._timeout = timeout
         self._client = client
 
-    def _send(self, url: str, json: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
+    def _send(self, method: str, url: str, **content: Any) -> httpx.Response:
         import httpx
 
         if self._client is not None:
-            return self._client.post(url, json=json, headers=headers, timeout=self._timeout)
+            return self._client.request(method, url, timeout=self._timeout, **content)
         # follow_redirects=False: never let a provider bounce us elsewhere.
         with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
-            return client.post(url, json=json, headers=headers)
+            return client.request(method, url, **content)
 
     def _post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> Any:
+        return self._ask("POST", url, json=json, headers=headers)
+
+    def _ask(self, method: str, url: str, **content: Any) -> Any:
         """Send a search; once more after a failure that is over in a moment.
 
         A lost search is a question without an answer in the report, so it is worth a second.
@@ -164,34 +233,35 @@ class _HttpProvider:
         """
         import httpx
 
-        for last in (False, True):
-            try:
-                response = self._send(url, json, headers)
-            except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
-                if last:
+        with outgoing("search", self.name):
+            for last in (False, True):
+                try:
+                    response = self._send(method, url, **content)
+                except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+                    if last:
+                        raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
+                except httpx.HTTPError as exc:
                     raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
-            except httpx.HTTPError as exc:
-                raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
-            else:
-                if response.status_code < 500 or last:
-                    break
-            time.sleep(_RETRY_SECONDS)
+                else:
+                    if response.status_code < 500 or last:
+                        break
+                time.sleep(_RETRY_SECONDS)
 
-        if response.status_code == 429:
-            raise RateLimitExceededError(
-                f"{self.name} search rate limit reached.",
-                public_message="The web search provider's free quota or rate limit was reached.",
-            )
-        if response.status_code in (401, 403):
-            raise WorkflowError(
-                f"{self.name} search rejected the API key (HTTP {response.status_code})."
-            )
-        if response.status_code >= 400:
-            raise WorkflowError(f"{self.name} search failed with HTTP {response.status_code}.")
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise WorkflowError(f"{self.name} search returned invalid JSON.") from exc
+            if response.status_code == 429:
+                raise RateLimitExceededError(
+                    f"{self.name} search rate limit reached.",
+                    public_message="The web search provider's free quota or rate limit was reached.",
+                )
+            if response.status_code in (401, 403):
+                raise WorkflowError(
+                    f"{self.name} search rejected the API key (HTTP {response.status_code})."
+                )
+            if response.status_code >= 400:
+                raise WorkflowError(f"{self.name} search failed with HTTP {response.status_code}.")
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise WorkflowError(f"{self.name} search returned invalid JSON.") from exc
 
     def _items(self, payload: Any, key: str) -> list[dict[str, Any]]:
         """The results under ``key``; an answer of another shape is a failed search."""
@@ -201,7 +271,7 @@ class _HttpProvider:
         return [item for item in items if isinstance(item, dict)]
 
 
-class SerperSearch(_HttpProvider):
+class SerperSearch(HttpProvider):
     """Google results via https://serper.dev (free signup credits, no card)."""
 
     name = "serper"
@@ -253,7 +323,7 @@ class SerperSearch(_HttpProvider):
         return target
 
 
-class TavilySearch(_HttpProvider):
+class TavilySearch(HttpProvider):
     """Results via https://tavily.com (free monthly credits, no card)."""
 
     name = "tavily"

@@ -117,7 +117,10 @@ class Models:
         )
 
     def plan(self, prompt: str) -> dict[str, Any]:
-        return {"questions": PLAN, "code_example_helps": "[code]" in self.topic}
+        return {
+            "questions": PLAN,
+            "code_example_helps": "[code]" in self.topic,
+        }
 
     def research(self, prompt: str) -> dict[str, Any]:
         question = _between(prompt, "question")
@@ -242,6 +245,10 @@ def scripted_runner(
         reader=Reader(),
         team=team,
         journal=journal,
+        plan=options.plan,
+        settings=options.team,
+        continues=options.continues,
+        memory=options.memory,
     )
     return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
 

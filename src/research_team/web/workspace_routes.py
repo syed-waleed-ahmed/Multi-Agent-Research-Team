@@ -137,7 +137,7 @@ def claim_runs(body: RunClaim, request: Request, access: RequiredWorkspace) -> C
 # --------------------------------------------------------------------------- #
 def _run_out(session: Session, job: ResearchJob) -> RunOut:
     return RunOut(
-        **job_out(session, job),
+        **job_out(session, job, own=True),
         project_id=job.project_id,
         pinned=job.pinned,
         expires_at=None if job.pinned else repo.utc(job.expires_at),

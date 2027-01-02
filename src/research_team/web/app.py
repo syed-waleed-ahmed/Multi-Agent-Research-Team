@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +29,10 @@ from .db import Database
 from .health import ProviderHealth
 from .insight_routes import router as insight_router
 from .jobs import JobManager, Runner
+from .live import LiveEvents
 from .middleware import SecurityMiddleware, error_response
 from .ratelimit import ConcurrencyLimiter, SlidingWindowLimiter
-from .routes import health_router, router
+from .routes import health_router, read_news, router
 from .settings import WebSettings
 from .state import ApiError, Planner, WebState
 from .team_routes import router as team_router
@@ -75,12 +77,10 @@ def create_app(
     config_error: str | None = None
     if config is None:
         config, config_error = _load_engine_config()
-    if config is not None:
-        configure_logging(config.normalized_log_level)
-    else:
-        configure_logging("INFO")
+    level = config.normalized_log_level if config is not None else "INFO"
+    configure_logging(level, style=settings.log_format)
 
-    db = Database(settings.database_url)
+    db = Database(settings.database_url, ephemeral_disk=settings.ephemeral_disk)
     resolved_config = config
 
     def _config() -> AppConfig:
@@ -98,7 +98,10 @@ def create_app(
         settings=settings,
         db=db,
         jobs=jobs,
-        streams=ConcurrencyLimiter(settings.max_event_streams_per_ip),
+        streams=ConcurrencyLimiter(
+            settings.max_event_streams_per_ip, total=settings.max_event_streams
+        ),
+        live=LiveEvents(partial(read_news, db)),
         provider_health=ProviderHealth(),
         planner=planner,
         config=config,
@@ -158,6 +161,7 @@ def create_app(
         trusted_proxy_hops=settings.trusted_proxy_hops,
         client_ip_headers=settings.client_ip_headers,
         ip_salt=settings.ip_hash_salt,
+        log_requests=settings.access_log,
     )
 
     # --- error handling: stable envelopes, never leak internals --------------
@@ -213,9 +217,13 @@ def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:
     def _spa(path: str) -> Response:
         if path.startswith("api/") or path == "api":
             return error_response(404, "not_found", "Not found.")
-        candidate = (root / path).resolve()
-        # Path traversal guard: only files inside the build directory are served.
-        if path and candidate.is_file() and candidate.is_relative_to(root):
+        try:
+            candidate = (root / path).resolve()
+            # Path traversal guard: only files inside the build directory are served.
+            found = bool(path) and candidate.is_relative_to(root) and candidate.is_file()
+        except (OSError, ValueError):  # a name that no file can have, such as a very long one
+            found = False
+        if found:
             headers: dict[str, Any] = {}
             if candidate.parent.name == "assets":
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"

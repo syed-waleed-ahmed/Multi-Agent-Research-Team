@@ -20,7 +20,9 @@ SOURCE = SearchResult(
 )
 
 EVIDENCE = {
-    "questions": [{"text": "What is it?", "query": "q", "asked_by": "", "gap": ""}],
+    "questions": [
+        {"text": "What is it?", "query": "q", "asked_by": "", "gap": "", "asked_on": None}
+    ],
     "sources": [
         {
             "number": 1,
@@ -29,6 +31,10 @@ EVIDENCE = {
             "kind": "documentation",
             "published": None,
             "problem": "",
+            "accessed": "2026-12-30",
+            "reused": False,
+            "abstract": False,
+            "paper": None,
         }
     ],
     "findings": [
@@ -36,7 +42,16 @@ EVIDENCE = {
             "id": 1,
             "question": 0,
             "statement": "It is a guide.",
-            "quotes": [{"url": SOURCE.url, "text": "A guide.", "link": f"{SOURCE.url}#:~:text=A"}],
+            "quotes": [
+                {
+                    "url": SOURCE.url,
+                    "text": "A guide.",
+                    "link": f"{SOURCE.url}#:~:text=A",
+                    "before": "",
+                    "after": "It is short.",
+                }
+            ],
+            "found_on": None,
         }
     ],
     "statements": [
@@ -47,6 +62,8 @@ EVIDENCE = {
             "findings": [1],
             "before": "",
             "problem": "",
+            "origins": ["example.org"],
+            "labels": ["single_source"],
         }
     ],
 }

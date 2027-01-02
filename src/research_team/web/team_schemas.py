@@ -9,7 +9,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 
 from ..roles import Plan, Question
 from ..team import CodeChoice, Researcher, TeamSettings
-from ..text import sanitize_user_text
+from ..text import sanitize_user_text, visible
 
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
 
@@ -28,7 +28,7 @@ def _as_site(value: str) -> str:
     except UnicodeError:
         host = ""
     if len(host) > 253 or not _DOMAIN.fullmatch(host):
-        raise ValueError(f"'{value[:60]}' is not the address of a site, like example.org")
+        raise ValueError(f"'{visible(value[:60])}' is not the address of a site, like example.org")
     return host
 
 
@@ -65,6 +65,10 @@ class TeamIO(BaseModel):
         default_factory=list, max_length=10, description="Use pages of these sites only."
     )
     blocked_sites: list[Site] = Field(default_factory=list, max_length=20)
+    memory: bool = Field(
+        default=False,
+        description="Offer findings of earlier runs of the workspace next to the web search.",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> TeamIO:
@@ -86,6 +90,7 @@ class TeamIO(BaseModel):
             code=self.code,
             only_sites=tuple(dict.fromkeys(self.only_sites)),
             blocked_sites=tuple(dict.fromkeys(self.blocked_sites)),
+            memory=self.memory,
         )
 
 
@@ -108,10 +113,11 @@ class PlanIO(BaseModel):
 
     questions: list[PlanQuestionIO] = Field(..., min_length=1, max_length=6)
     code: bool = Field(default=False, description="Whether the report gets a code example.")
+    papers: bool = Field(default=False, description="Whether papers are searched for too.")
 
     def to_engine(self) -> Plan:
         questions = (Question(one.text, one.query, one.asked_by) for one in self.questions)
-        return Plan(tuple(questions), self.code)
+        return Plan(tuple(questions), self.code, self.papers)
 
     @classmethod
     def of(cls, plan: Plan) -> PlanIO:
@@ -121,4 +127,5 @@ class PlanIO(BaseModel):
                 for one in plan.questions
             ],
             code=plan.code,
+            papers=plan.papers,
         )

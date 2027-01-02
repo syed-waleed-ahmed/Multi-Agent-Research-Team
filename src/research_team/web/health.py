@@ -6,7 +6,8 @@ configured model is still served — catching a retired model *before* users
 hit errors (Groq retired its Llama 3.x chat models in 2026).
 
 Web-search providers are reported as "configured" without a live probe,
-because every Serper/Tavily request consumes free quota.
+because every Serper/Tavily request consumes free quota. How the requests of real runs
+went is in :mod:`research_team.calls`.
 """
 
 from __future__ import annotations
@@ -42,13 +43,21 @@ class ProviderHealth:
         self._lock = threading.Lock()
 
     def check(self, config: AppConfig, model: str) -> CheckResult:
-        with self._lock:
-            if self._cached and time.monotonic() - self._cached[0] < self.ttl:
-                return self._cached[1]
-        result = self._probe(config, model)
-        with self._lock:
-            self._cached = (time.monotonic(), result)
-        return result
+        known = self._cached
+        if known and time.monotonic() - known[0] < self.ttl:
+            return known[1]
+        # One request asks the provider. The others take the answer from before, or wait if
+        # there is none yet.
+        if not self._lock.acquire(blocking=known is None):
+            assert known is not None
+            return known[1]
+        try:
+            if self._cached is known:
+                self._cached = (time.monotonic(), self._probe(config, model))
+            assert self._cached is not None
+            return self._cached[1]
+        finally:
+            self._lock.release()
 
     def _probe(self, config: AppConfig, model: str) -> CheckResult:
         provider = config.llm_provider

@@ -12,6 +12,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from research_team.exceptions import ConfigError
 from research_team.web import repository as repo
@@ -40,6 +41,24 @@ def test_postgres_urls_use_pg8000_and_tls():
 
 def test_sqlite_urls_pass_through():
     assert normalize_database_url("sqlite:///./data/x.db") == ("sqlite:///./data/x.db", {})
+
+
+def test_data_is_lasting_unless_the_disk_or_the_database_is_not(tmp_path):
+    file = f"sqlite:///{(tmp_path / 'x.db').as_posix()}"
+
+    assert Database(file).persistence == "persistent"
+    assert Database(file, ephemeral_disk=True).persistence == "ephemeral"
+    assert Database("sqlite://").persistence == "ephemeral"
+
+
+def test_the_error_of_a_statement_does_not_name_its_values():
+    """It goes to the log, and the values are topics, notes and ids of runs."""
+    db = Database("sqlite://")
+    with pytest.raises(OperationalError) as error, db.session() as session:
+        session.execute(text("SELECT * FROM nothing WHERE topic = :topic"), {"topic": "secret"})
+
+    assert "nothing" in str(error.value)
+    assert "secret" not in str(error.value)
 
 
 def schema_differences(db: Database) -> list[object]:
@@ -89,6 +108,7 @@ def test_the_workspace_migration_keeps_every_run_with_its_report_and_events(tmp_
     with db.session() as session:
         job = repo.get_job(session, "old")
         assert (job.topic, job.pinned, job.workspace_id, job.stats) == ("T", False, None, None)
+        assert (job.continues, job.kept) == (None, None)
         assert repo.get_result(session, "old").payload == {"a": 1}
         assert [event.type for event in repo.list_events(session, "old")] == ["queued"]
     db.dispose()

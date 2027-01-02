@@ -57,6 +57,8 @@ class WebSettings:
     """Immutable configuration for the HTTP API and job runner."""
 
     database_url: str = "sqlite:///./data/research.db"
+    #: The disk is gone after a restart, as in a container without a volume.
+    ephemeral_disk: bool = False
     #: Browser origins allowed to call the API cross-origin. Empty = same-origin only.
     cors_origins: tuple[str, ...] = ()
     #: Number of reverse proxies in front of the app whose X-Forwarded-For can be trusted.
@@ -77,9 +79,16 @@ class WebSettings:
     workspace_idle_days: int = 180
     max_pinned_runs: int = 20
     max_projects: int = 50
+    #: The memory of a workspace offers findings whose page was read within this time.
+    memory_days: int = 30
     #: On shutdown, let running jobs finish for up to this many seconds before
     #: stopping them (keep below the host's SIGTERM-to-SIGKILL window).
     shutdown_drain_seconds: int = 25
+
+    # --- logs --------------------------------------------------------------
+    #: ``text`` for reading, ``json`` for a log service.
+    log_format: str = "text"
+    access_log: bool = True
 
     # --- request validation --------------------------------------------------
     max_topic_chars: int = 300
@@ -93,6 +102,8 @@ class WebSettings:
     global_jobs_per_day: int = 100
     api_requests_per_ip_per_minute: int = 300
     max_event_streams_per_ip: int = 4
+    #: In all; each one costs memory. Without a stream the website asks for the status.
+    max_event_streams: int = 200
     #: New workspaces that one visitor can create in a day.
     workspaces_per_ip: int = 20
     #: Plans that can be looked at without starting a run; each is one small model request.
@@ -123,10 +134,12 @@ class WebSettings:
             "GLOBAL_JOBS_PER_DAY": self.global_jobs_per_day,
             "API_REQUESTS_PER_IP_PER_MINUTE": self.api_requests_per_ip_per_minute,
             "MAX_EVENT_STREAMS_PER_IP": self.max_event_streams_per_ip,
+            "MAX_EVENT_STREAMS": self.max_event_streams,
             "JOB_RETENTION_DAYS": self.job_retention_days,
             "WORKSPACE_RETENTION_DAYS": self.workspace_retention_days,
             "WORKSPACE_IDLE_DAYS": self.workspace_idle_days,
             "MAX_PROJECTS": self.max_projects,
+            "MEMORY_DAYS": self.memory_days,
             "WORKSPACES_PER_IP": self.workspaces_per_ip,
             "PLANS_PER_IP_PER_HOUR": self.plans_per_ip_per_hour,
             "PLANS_PER_DAY": self.plans_per_day,
@@ -146,6 +159,8 @@ class WebSettings:
             errors.append("CLIENT_IP_HEADERS must be a comma-separated list of header names.")
         if "*" in self.cors_origins:
             errors.append("CORS_ORIGINS must list explicit origins; '*' is not allowed.")
+        if self.log_format not in {"text", "json"}:
+            errors.append("LOG_FORMAT must be text or json.")
         if not self.database_url.strip():
             errors.append("DATABASE_URL must not be empty.")
         if errors:
@@ -161,6 +176,9 @@ class WebSettings:
 
         return cls(
             database_url=env("DATABASE_URL", "").strip() or cls.database_url,
+            log_format=env("LOG_FORMAT", "").strip().lower() or cls.log_format,
+            access_log=parse_bool(env("ACCESS_LOG"), cls.access_log),
+            ephemeral_disk=parse_bool(env("EPHEMERAL_DISK"), cls.ephemeral_disk),
             cors_origins=parse_csv(env("CORS_ORIGINS")),
             trusted_proxy_hops=integer("TRUSTED_PROXY_HOPS"),
             client_ip_headers=tuple(name.lower() for name in parse_csv(env("CLIENT_IP_HEADERS"))),
@@ -173,6 +191,7 @@ class WebSettings:
             workspace_idle_days=integer("WORKSPACE_IDLE_DAYS"),
             max_pinned_runs=integer("MAX_PINNED_RUNS"),
             max_projects=integer("MAX_PROJECTS"),
+            memory_days=integer("MEMORY_DAYS"),
             shutdown_drain_seconds=integer("SHUTDOWN_DRAIN_SECONDS"),
             max_topic_chars=integer("MAX_TOPIC_CHARS"),
             max_instructions_chars=integer("MAX_INSTRUCTIONS_CHARS"),
@@ -183,6 +202,7 @@ class WebSettings:
             global_jobs_per_day=integer("GLOBAL_JOBS_PER_DAY"),
             api_requests_per_ip_per_minute=integer("API_REQUESTS_PER_IP_PER_MINUTE"),
             max_event_streams_per_ip=integer("MAX_EVENT_STREAMS_PER_IP"),
+            max_event_streams=integer("MAX_EVENT_STREAMS"),
             workspaces_per_ip=integer("WORKSPACES_PER_IP"),
             plans_per_ip_per_hour=integer("PLANS_PER_IP_PER_HOUR"),
             plans_per_day=integer("PLANS_PER_DAY"),

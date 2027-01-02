@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+from unittest import mock
+
 import pytest
 
 from research_team.config import (
@@ -9,6 +12,7 @@ from research_team.config import (
     DEFAULT_SYNTHESIS_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
     AppConfig,
+    load_environment,
 )
 from research_team.exceptions import ConfigError
 
@@ -28,6 +32,16 @@ def test_from_env_uses_defaults_for_optional_values(monkeypatch, clean_env):
     assert cfg.llm_provider == "groq"
     assert cfg.fallback_providers == ()
     assert cfg.search_providers == ("serper", "tavily")
+    assert (cfg.openalex_api_key, cfg.ncbi_api_key) == ("", "")
+
+
+def test_the_keys_for_papers_are_read(monkeypatch, clean_env):
+    for name in ("GROQ_API_KEY", "SERPER_API_KEY", "OPENALEX_API_KEY", "NCBI_API_KEY"):
+        monkeypatch.setenv(name, f" {name.lower()} ")
+
+    cfg = AppConfig.from_env(load_dotenv_file=False)
+
+    assert (cfg.openalex_api_key, cfg.ncbi_api_key) == ("openalex_api_key", "ncbi_api_key")
 
 
 def test_from_env_reads_overrides(monkeypatch, clean_env):
@@ -136,3 +150,17 @@ def test_with_overrides_without_changes_returns_same_instance(base_config):
 def test_with_overrides_revalidates(base_config):
     with pytest.raises(ConfigError):
         base_config.with_overrides(temperature=9.0)
+
+
+def test_the_env_file_of_the_working_directory_is_found(monkeypatch, tmp_path):
+    """An installed package lies far away from the folder that somebody works in."""
+    (tmp_path / ".env").write_text("GEMINI_MODEL=from-the-file\nGROQ_MODEL=from-the-file\n")
+    (tmp_path / "below").mkdir()
+    monkeypatch.chdir(tmp_path / "below")
+
+    with mock.patch.dict(os.environ, {"GROQ_MODEL": "from-the-environment"}):
+        os.environ.pop("GEMINI_MODEL", None)
+        load_environment()
+        found = os.environ["GEMINI_MODEL"], os.environ["GROQ_MODEL"]
+
+    assert found == ("from-the-file", "from-the-environment")

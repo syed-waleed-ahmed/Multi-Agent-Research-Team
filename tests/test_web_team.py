@@ -13,6 +13,7 @@ from research_team.exceptions import ProviderUnavailableError, RateLimitExceeded
 from research_team.roles import Plan, Question
 from research_team.team import Researcher
 from research_team.web.models import PlanPreview, ResearchJob
+from research_team.web.team_schemas import PlanIO
 from tests.test_workspaces import RESEARCH, finished, new_key, start
 from tests.web_helpers import FakeRunner, make_app, wait_for_status
 
@@ -51,7 +52,7 @@ def test_a_plan_can_be_seen_changed_and_given_to_the_run():
     planner, runner = FakePlanner(), FakeRunner()
     with app_with(planner, runner) as client:
         plan = client.post(PLAN, json={"topic": "A topic", "depth": "quick"}).json()
-        assert plan == {"questions": [QUESTION], "code": False}
+        assert plan == {"questions": [QUESTION], "code": False, "papers": False}
 
         plan["questions"][0]["text"] = "What is it <b>really</b>?"
         job_id = finished(client, "A topic", {}, plan=plan)
@@ -63,13 +64,25 @@ def test_a_plan_can_be_seen_changed_and_given_to_the_run():
     assert planner.calls[0][1].depth == "quick"
 
 
+def test_a_plan_from_before_papers_still_loads_and_the_choice_reaches_the_run():
+    older = {"questions": [QUESTION], "code": True}
+    assert PlanIO(**older).to_engine() == Plan((Question("What is it?", "what it is"),), True)
+
+    runner = FakeRunner()
+    with app_with(FakePlanner(), runner) as client:
+        finished(client, "A topic", {}, plan={**older, "papers": True})
+
+    assert runner.calls[0]["options"].plan.papers is True
+
+
 def test_the_team_of_a_request_shapes_its_plan():
     planner = FakePlanner()
     team = {"researchers": [SKEPTIC], "code": "always", "planner_note": "Ask about costs."}
     with app_with(planner) as client:
         plan = client.post(PLAN, json={"topic": "A topic", "team": team}).json()
 
-    assert plan == {"questions": [{**QUESTION, "asked_by": "Skeptic"}], "code": True}
+    questions = [{**QUESTION, "asked_by": "Skeptic"}]
+    assert plan == {"questions": questions, "code": True, "papers": False}
     assert planner.calls[0][1].team.planner_note == "Ask about costs."
 
 

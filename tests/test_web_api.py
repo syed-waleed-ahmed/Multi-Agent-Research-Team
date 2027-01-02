@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import threading
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +17,7 @@ from research_team.exceptions import (
     ProviderUnavailableError,
     RateLimitExceededError,
 )
+from research_team.report import CitationCheck
 from research_team.web import repository as repo
 from research_team.web.app import create_app
 from research_team.web.health import CheckResult, ProviderHealth
@@ -100,7 +102,12 @@ def test_meta_exposes_models_and_limits(client):
         "openai/gpt-oss-20b",
     ]
     assert body["depths"] == ["quick", "standard", "deep"]
-    assert body["depth_limits"][1] == {"id": "standard", "questions": 4, "pages": 10}
+    assert body["depth_limits"][1] == {
+        "id": "standard",
+        "questions": 4,
+        "pages": 10,
+        "papers": 0,
+    }
     assert body["limits"]["max_topic_chars"] == 300
     assert body["persistence"] == "ephemeral"
     assert body["search_providers"] == ["serper"]
@@ -261,6 +268,70 @@ def test_downloads(client):
     as_json = client.get(f"/api/v1/research/{job['id']}/download?format=json")
     assert as_json.json()["job_id"] == job["id"]
     assert client.get(f"/api/v1/research/{job['id']}/download?format=exe").status_code == 422
+
+
+def test_the_cited_pages_can_be_downloaded_as_bibtex(client):
+    job = _create(client).json()
+    wait_for_status(client, job["id"], {"succeeded"})
+
+    answer = client.get(f"/api/v1/research/{job['id']}/download?format=bib")
+
+    assert answer.headers["content-type"] == "application/x-bibtex; charset=utf-8"
+    assert answer.headers["content-disposition"].endswith('.bib"')
+    assert answer.text.startswith("@misc{example-")
+    assert "url = {https://docs.example.org/guide}" in answer.text
+    assert "urldate = {2026-12-30}" in answer.text  # the day the page was read
+
+
+def test_bibtex_has_the_cited_pages_in_their_order_and_no_others(monkeypatch):
+    def source(number: int | None, name: str) -> dict:
+        address = f"https://{name}.example/"
+        return {**EVIDENCE["sources"][0], "number": number, "url": address, "title": name}
+
+    pages = [source(2, "second"), source(None, "unused"), source(1, "first")]
+    monkeypatch.setitem(EVIDENCE, "sources", pages)
+    with TestClient(make_app()) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        text = client.get(f"/api/v1/research/{job['id']}/download?format=bib").text
+
+    assert text.index("first.example") < text.index("second.example")
+    assert "unused" not in text
+
+
+def test_bibtex_of_a_run_from_before_version_3(monkeypatch):
+    """Such a run has no evidence, but its links were compared with its sources."""
+    run = FakeRunner.__call__
+
+    def older(self, *args, **options):
+        links = CitationCheck(matched=["https://docs.example.org/guide"])
+        return replace(run(self, *args, **options), evidence={}, citation_check=links)
+
+    monkeypatch.setattr(FakeRunner, "__call__", older)
+    with TestClient(make_app()) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        text = client.get(f"/api/v1/research/{job['id']}/download?format=bib").text
+
+    assert "title = {{Docs}}" in text
+    assert f"urldate = {{{job['created_at'][:10]}}}" in text
+
+
+def test_evidence_from_before_papers_and_labels_still_loads(monkeypatch):
+    older = {
+        "sources": {"accessed": None, "abstract": False, "paper": None},
+        "statements": {"origins": [], "labels": []},
+    }
+    for part, added in older.items():
+        entries = [{k: v for k, v in one.items() if k not in added} for one in EVIDENCE[part]]
+        monkeypatch.setitem(EVIDENCE, part, entries)
+    with TestClient(make_app()) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        evidence = client.get(f"/api/v1/research/{job['id']}/result").json()["evidence"]
+
+    for part, added in older.items():
+        assert evidence[part] == [{**one, **added} for one in EVIDENCE[part]]
 
 
 def test_result_not_ready_returns_409():

@@ -28,12 +28,14 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from .calls import outgoing
 from .config import AppConfig
 from .exceptions import ResearchTeamError, UnusableAnswerError, WorkflowError
 from .journal import Journal
 from .logging_config import get_logger
 from .progress import EventType, ProgressEvent, RunControl, emit
 from .providers import CallGuard, ProviderSpec, is_reasoning_model, request_timeout
+from .text import visible
 
 log = get_logger("llm")
 
@@ -416,9 +418,13 @@ class ChatClient:
         started = time.perf_counter()
         outcome, usage = "ok", Usage()
         try:
-            response = self._post(body)
-            completion = self._read(response, started)
-            usage = completion.usage
+            with outgoing("model", key, purpose=purpose) as call:
+                response = self._post(body)
+                completion = self._read(response, started)
+                usage = completion.usage
+                call.details.update(
+                    prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens
+                )
             self._meter.update(key, response.headers, usage.completion_tokens)
             return completion
         except RequestError as exc:
@@ -483,7 +489,7 @@ class ChatClient:
                 code = error.get("code")
                 status = code if isinstance(code, int) else 502
                 raise _failure(status, str(error.get("message", "")), response)
-            text = choice["message"].get("content") or ""
+            text = visible(choice["message"].get("content") or "").replace("\x00", "")
             usage = data.get("usage") or {}
             cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
             return Completion(

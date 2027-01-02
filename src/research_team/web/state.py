@@ -24,6 +24,7 @@ from . import workspaces as store
 from .db import Database
 from .health import ProviderHealth
 from .jobs import JobManager
+from .live import LiveEvents
 from .models import ResearchJob, Workspace
 from .ratelimit import ConcurrencyLimiter, client_ip, hash_client
 from .repository import utcnow
@@ -63,6 +64,7 @@ class WebState:
     db: Database
     jobs: JobManager
     streams: ConcurrencyLimiter
+    live: LiveEvents
     provider_health: ProviderHealth
     planner: Planner
     config: AppConfig | None

@@ -6,8 +6,8 @@ Reads these variables from the environment or a local ``.env`` file:
   PaaS hosts set it);
 * ``FORWARDED_ALLOW_IPS`` (default ``127.0.0.1``): proxies trusted for
   ``X-Forwarded-Proto``;
-* ``LOG_LEVEL`` (default ``info``) and ``ACCESS_LOG`` (default ``true``: one log
-  line per request);
+* ``LOG_LEVEL`` (default ``info``) and ``LOG_FORMAT`` (``text`` or ``json``), for
+  Uvicorn's own lines as for those of the app;
 * ``GRACEFUL_SHUTDOWN_SECONDS`` (default ``5``): how long open connections, such
   as live progress streams, may stay open after SIGTERM before the app's own job
   drain runs. Browsers reconnect event streams automatically.
@@ -15,20 +15,27 @@ Reads these variables from the environment or a local ``.env`` file:
 
 from __future__ import annotations
 
-import copy
 import os
 from typing import Any
 
-from ..config import load_environment, parse_bool, parse_int
+from ..config import load_environment, parse_int
 
 
-def _log_config() -> dict[str, Any]:
-    """Uvicorn's log settings with an access log that leaves out the client's address."""
-    from uvicorn.config import LOGGING_CONFIG
+def _log_config(style: str) -> dict[str, Any]:
+    """Uvicorn's lines in the form of the app's.
 
-    config = copy.deepcopy(LOGGING_CONFIG)
-    config["formatters"]["access"]["fmt"] = '%(levelprefix)s "%(request_line)s" %(status_code)s'
-    return config
+    Its access log stays off: it writes the client's address and the whole path, which holds
+    the secret link of a run. The app logs its requests itself (``ACCESS_LOG``).
+    """
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "default": {"()": "research_team.logging_config.formatter_for", "style": style}
+        },
+        "handlers": {"default": {"class": "logging.StreamHandler", "formatter": "default"}},
+        "loggers": {"uvicorn": {"handlers": ["default"], "level": "INFO", "propagate": False}},
+    }
 
 
 def main() -> None:
@@ -46,9 +53,9 @@ def main() -> None:
         timeout_graceful_shutdown=parse_int(
             env("GRACEFUL_SHUTDOWN_SECONDS"), 5, "GRACEFUL_SHUTDOWN_SECONDS"
         ),
-        log_config=_log_config(),
+        log_config=_log_config(env("LOG_FORMAT", "").strip().lower()),
         log_level=(env("LOG_LEVEL", "").strip() or "info").lower(),
-        access_log=parse_bool(env("ACCESS_LOG"), True),
+        access_log=False,
         server_header=False,
     )
 

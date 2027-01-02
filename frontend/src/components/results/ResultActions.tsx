@@ -1,4 +1,4 @@
-import { Braces, Check, Copy, FileDown, Printer } from "lucide-react";
+import { BookMarked, Braces, Check, Copy, FileDown, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
@@ -42,6 +42,10 @@ export function ResultActions({ jobId, reportMarkdown }: ResultActionsProps) {
       <a href={api.downloadUrl(jobId, "json")} download className={buttonClasses("secondary", "sm")}>
         <Braces aria-hidden="true" className="size-4" />
         Download JSON
+      </a>
+      <a href={api.downloadUrl(jobId, "bib")} download className={buttonClasses("secondary", "sm")}>
+        <BookMarked aria-hidden="true" className="size-4" />
+        Download BibTeX
       </a>
       <Button variant="secondary" size="sm" onClick={() => window.print()}>
         <Printer aria-hidden="true" className="size-4" />

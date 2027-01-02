@@ -243,6 +243,8 @@ def finish_job(
     job.stats = stats
     job.error_code = error_code
     job.error_message = (error_message or "")[:1000] or None
+    if job.continues and not can_resume(job):
+        job.kept = None  # what this run took over is in its own evidence now
     if status is not JobStatus.SUCCEEDED:
         terminal = (
             StageStatus.CANCELLED.value
@@ -293,7 +295,7 @@ def _add_usage(known: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[
 
 
 def can_resume(job: ResearchJob) -> bool:
-    """Whether a run that stopped can be continued."""
+    """Whether a run that stopped can go on."""
     return (
         job.status in (JobStatus.FAILED.value, JobStatus.CANCELLED.value)
         and job.error_code in _RESUMABLE
@@ -415,6 +417,8 @@ def delete_jobs(session: Session, job_ids: Sequence[str], now: datetime | None =
             stats=None,
             plan=None,
             team=None,
+            continues=None,
+            kept=None,
             expires_at=now,
         )
     )
@@ -445,7 +449,7 @@ def add_event(
 
 
 def list_events(
-    session: Session, job_id: str, after_id: int = 0, limit: int = 200
+    session: Session, job_id: str, after_id: int = 0, limit: int | None = None
 ) -> Sequence[JobEvent]:
     return session.scalars(
         select(JobEvent)

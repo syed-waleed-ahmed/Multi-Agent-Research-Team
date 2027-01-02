@@ -86,6 +86,12 @@ class ResearchCreate(BaseModel):
     team: TeamIO | None = Field(
         default=None, description="What is different about the team; not taken from elsewhere."
     )
+    continues: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Id of a finished run of the workspace whose findings are kept. `plan` then "
+        "holds the further questions, and the report answers both.",
+    )
 
 
 class PlanRequest(BaseModel):
@@ -140,6 +146,8 @@ class ProjectChange(BaseModel):
 
 
 class RunToken(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     owner_token: str
 
@@ -199,6 +207,18 @@ class JobError(BaseModel):
     message: str
 
 
+class ContinuedRun(BaseModel):
+    """The earlier run that a run continues."""
+
+    id: str | None = Field(
+        ...,
+        description="Null when it was deleted, and for everyone outside the workspace: an id "
+        "opens the report.",
+    )
+    topic: str
+    finished_on: str = Field(..., description="Day, like `2027-01-02`.")
+
+
 class JobOut(BaseModel):
     """Public view of a research job."""
 
@@ -217,7 +237,10 @@ class JobOut(BaseModel):
     cached: bool = Field(default=False, description="True when served from a recent identical run.")
     result_available: bool = False
     resumable: bool = Field(
-        default=False, description="Whether `POST /research/{id}/resume` can continue it."
+        default=False, description="Whether `POST /research/{id}/resume` lets it go on."
+    )
+    continues: ContinuedRun | None = Field(
+        default=None, description="The finished run whose findings this one started with."
     )
 
 
@@ -397,6 +420,25 @@ class QuestionOut(BaseModel):
     asked_by: str = Field(default="", description="The visitor's own Researcher, if any.")
     query: str = Field(..., description="The search made for this question.")
     gap: str = Field(..., description="What the pages did not answer; empty if nothing is open.")
+    asked_on: str | None = Field(
+        default=None, description="Day of the earlier run it comes from; null for this run."
+    )
+
+
+class PaperOut(BaseModel):
+    """What PubMed or OpenAlex states about a paper; empty where they state nothing."""
+
+    title: str
+    doi: str
+    authors: list[str] = Field(
+        ..., description='"First Last" or "Last, First"; ends with "others" if there are more.'
+    )
+    groups: list[str] = Field(..., description="Authors that are a group and not a person.")
+    year: str
+    journal: str
+    volume: str
+    issue: str
+    pages: str
 
 
 class PageOut(BaseModel):
@@ -405,17 +447,25 @@ class PageOut(BaseModel):
     title: str
     kind: str | None = Field(
         ...,
-        description=f"{_values(SourceKind)}; judged by the address alone. Null if the page "
-        "was not read.",
+        description=f"{_values(SourceKind)}; judged by the address, or paper if OpenAlex "
+        "lists it. Null if the page was not read.",
     )
     published: str | None = None
     problem: str = Field(..., description="Why the page could not be read; empty if it was.")
+    accessed: str | None = Field(
+        default=None, description="Day on which it was read; null if that was not noted."
+    )
+    reused: bool = Field(default=False, description="An earlier run read it, and this one did not.")
+    abstract: bool = Field(default=False, description="Only the abstract of a paper was read.")
+    paper: PaperOut | None = None
 
 
 class QuoteOut(BaseModel):
     url: str
     text: str = Field(..., description="Copied from the page, never written by a model.")
     link: str = Field(..., description="Address that makes the browser scroll to the quote.")
+    before: str = Field(default="", description="The sentence before it on the page.")
+    after: str = Field(default="", description="The sentence after it.")
 
 
 class FindingOut(BaseModel):
@@ -425,6 +475,9 @@ class FindingOut(BaseModel):
     )
     statement: str
     quotes: list[QuoteOut]
+    found_on: str | None = Field(
+        default=None, description="Day of the earlier run that found it; null for this run."
+    )
 
 
 class StatementOut(BaseModel):
@@ -434,6 +487,14 @@ class StatementOut(BaseModel):
     findings: list[int] = Field(..., description="Ids of the findings it cites.")
     before: str = Field(..., description="Wording before it was corrected; empty if unchanged.")
     problem: str = Field(..., description="What the fact-checker objected to.")
+    origins: list[str] = Field(
+        default_factory=list,
+        description="Who stands behind it: the sites of its pages, or single papers.",
+    )
+    labels: list[str] = Field(
+        default_factory=list,
+        description="single_source | forum_or_blog; only in the summary and the key findings.",
+    )
 
 
 class EvidenceOut(BaseModel):
@@ -509,10 +570,23 @@ class ReadinessCheck(BaseModel):
     detail: str
 
 
+class ServiceOut(BaseModel):
+    """How the last requests to a model or a search provider went, since the server started."""
+
+    kind: str = Field(..., description="model | search")
+    name: str
+    requests: int = Field(..., description="Requests that are remembered, at most 20")
+    failed: int
+    last_outcome: str = Field(..., description="'ok' or the name of the error")
+    seconds_ago: int
+    failing: bool = Field(..., description="The last three failed, within 15 minutes")
+
+
 class ReadinessOut(BaseModel):
     status: str = Field(..., description="ready | degraded | unavailable")
     version: str
     checks: list[ReadinessCheck]
+    services: list[ServiceOut] = Field(default_factory=list)
 
 
 class LimitsOut(BaseModel):
@@ -545,6 +619,7 @@ class DepthOut(BaseModel):
     id: Depth
     questions: int
     pages: int
+    papers: int = Field(..., description="Papers on top of the pages; 0 without a search for them.")
 
 
 class MetaOut(BaseModel):

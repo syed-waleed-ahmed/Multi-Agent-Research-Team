@@ -6,16 +6,17 @@ Written as raw ASGI (not ``BaseHTTPMiddleware``) so that streaming responses
 
 from __future__ import annotations
 
-import contextvars
+import logging
 import re
 import secrets
+import time
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from ..logging_config import get_logger
+from ..logging_config import get_logger, log_event, request_id_var
 from .ratelimit import SlidingWindowLimiter, client_ip, hash_client
 
 log = get_logger("web")
@@ -25,9 +26,6 @@ Message = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
-
-#: The current request's ID, available to log records and error handlers.
-request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _BODY_TOO_LARGE = "The request body is too large."
@@ -83,6 +81,7 @@ class SecurityMiddleware:
         trusted_proxy_hops: int,
         ip_salt: str,
         client_ip_headers: tuple[str, ...] = (),
+        log_requests: bool = True,
     ) -> None:
         self.app = app
         self.max_body_bytes = max_body_bytes
@@ -90,6 +89,7 @@ class SecurityMiddleware:
         self.trusted_proxy_hops = trusted_proxy_hops
         self.ip_salt = ip_salt
         self.client_ip_headers = client_ip_headers
+        self.log_requests = log_requests
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -104,7 +104,8 @@ class SecurityMiddleware:
         path: str = scope.get("path", "")
         is_https = scope.get("scheme") == "https" or _header(scope, b"x-forwarded-proto") == "https"
         received = 0
-        response_started = False
+        status = 0
+        started = time.perf_counter()
 
         async def limited_receive() -> Message:
             nonlocal received
@@ -116,9 +117,9 @@ class SecurityMiddleware:
             return message
 
         async def send_with_headers(message: Message) -> None:
-            nonlocal response_started
+            nonlocal status
             if message["type"] == "http.response.start":
-                response_started = True
+                status = message["status"]
                 headers = list(message.get("headers") or [])
                 headers += _security_headers(path, request_id, is_https)
                 message["headers"] = headers
@@ -130,16 +131,21 @@ class SecurityMiddleware:
         except Exception:
             # Answered here because the app runs a handler for ``Exception`` outside this
             # middleware, where the request ID and the headers are missing.
-            if response_started:
+            if status:
                 raise
-            log.exception("Unhandled error (request %s)", request_id)
+            log.exception("Unhandled error")
             response = error_response(500, "internal_error", "An unexpected server error occurred.")
             await response(scope, receive, send_with_headers)
         finally:
+            if self.log_requests:
+                _log_request(scope, path, status, time.perf_counter() - started)
             request_id_var.reset(token)
 
     def _refusal(self, scope: Scope, path: str) -> JSONResponse | None:
         """The answer to a request that must not reach the app, if there is one."""
+        if "\x00" in path or b"%00" in scope.get("query_string", b""):
+            # Neither a file nor a database takes this character; nobody types it.
+            return error_response(400, "invalid_request", "The address contains a null character.")
         length = _header(scope, b"content-length")
         if length and length.isdecimal() and int(length) > self.max_body_bytes:
             return error_response(413, "payload_too_large", _BODY_TOO_LARGE)
@@ -157,6 +163,27 @@ class SecurityMiddleware:
                     429, "too_many_requests", "Too many requests. Please slow down.", retry_after
                 )
         return None
+
+
+def _log_request(scope: Scope, path: str, status: int, seconds: float) -> None:
+    """One line for an answered request.
+
+    It names the route and not the address, which holds the id of a run or the words that
+    somebody searched for.
+    """
+    route = getattr(scope.get("route"), "path", "")
+    if not path.startswith("/api/"):
+        route = "website"
+    quiet = route == "website" or path.startswith("/api/health")
+    log_event(
+        log,
+        logging.DEBUG if quiet and status < 400 else logging.INFO,
+        "HTTP request",
+        method=scope.get("method"),
+        route=route or "none",
+        status=status,
+        seconds=round(seconds, 3),
+    )
 
 
 def _peer(scope: Scope) -> str | None:
