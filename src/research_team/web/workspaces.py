@@ -17,11 +17,15 @@ from sqlalchemy import ColumnElement, Integer, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..earlier import KnownFinding, reusable_findings
 from .models import JobEvent, Project, ResearchJob, ResearchResultRow, RunSource, Workspace
 from .repository import ACTIVE_STATUSES, delete_jobs, utc, utcnow
+from .schemas import JobStatus
 
 #: How often the last use of a workspace is written down.
 _SEEN_EVERY = timedelta(days=1)
+#: Finished runs whose findings a new one is offered at most, the newest ones.
+_REMEMBERED_RUNS = 50
 
 
 # --------------------------------------------------------------------------- #
@@ -267,8 +271,8 @@ def claim_runs(
 def copy_run(session: Session, source: ResearchJob, **fields: Any) -> ResearchJob:
     """A run of its own with the result of ``source``, for a request that was just answered."""
     copied = (
-        "status topic instructions depth report_style model plan team cache_key stages stats "
-        "started_at finished_at"
+        "status topic instructions depth report_style model plan team continues cache_key "
+        "stages stats started_at finished_at"
     ).split()
     job = ResearchJob(
         **{name: getattr(source, name) for name in copied},
@@ -299,6 +303,44 @@ def copy_run(session: Session, source: ResearchJob, **fields: Any) -> ResearchJo
         )
     session.flush()
     return job
+
+
+def _is_open() -> ColumnElement[bool]:
+    """What an expired run is not: it is hidden before the janitor deletes it."""
+    return ResearchJob.pinned.is_(True) | (ResearchJob.expires_at > utcnow())
+
+
+def find_run(session: Session, workspace_id: str, job_id: str) -> ResearchJob | None:
+    """A run of the workspace that can be opened."""
+    return session.scalars(
+        select(ResearchJob).where(
+            ResearchJob.id == job_id, ResearchJob.workspace_id == workspace_id, _is_open()
+        )
+    ).first()
+
+
+def known_findings(session: Session, workspace_id: str, since: datetime) -> list[KnownFinding]:
+    """What the finished runs of a workspace found since then, the newest run first."""
+    evidence = ResearchResultRow.payload["evidence"]
+    runs = session.execute(
+        select(ResearchJob.finished_at, evidence)
+        .join(ResearchResultRow, ResearchResultRow.job_id == ResearchJob.id)
+        .where(
+            ResearchJob.workspace_id == workspace_id,
+            ResearchJob.status == JobStatus.SUCCEEDED.value,
+            ResearchJob.finished_at >= since,
+            _is_open(),
+        )
+        .order_by(ResearchJob.finished_at.desc(), ResearchJob.id)
+        .limit(_REMEMBERED_RUNS)
+    )
+    day = since.date().isoformat()
+    return [
+        finding
+        for finished_at, found in runs
+        if found  # a run from before version 3 has none
+        for finding in reusable_findings(found, utc(finished_at).date().isoformat(), since=day)
+    ]
 
 
 def delete_runs(session: Session, jobs: Sequence[ResearchJob]) -> list[str]:

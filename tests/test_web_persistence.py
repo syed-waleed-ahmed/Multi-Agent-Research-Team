@@ -89,6 +89,7 @@ def test_the_workspace_migration_keeps_every_run_with_its_report_and_events(tmp_
     with db.session() as session:
         job = repo.get_job(session, "old")
         assert (job.topic, job.pinned, job.workspace_id, job.stats) == ("T", False, None, None)
+        assert (job.continues, job.kept) == (None, None)
         assert repo.get_result(session, "old").payload == {"a": 1}
         assert [event.type for event in repo.list_events(session, "old")] == ["queued"]
     db.dispose()

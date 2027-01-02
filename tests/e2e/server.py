@@ -242,6 +242,10 @@ def scripted_runner(
         reader=Reader(),
         team=team,
         journal=journal,
+        plan=options.plan,
+        settings=options.team,
+        continues=options.continues,
+        memory=options.memory,
     )
     return complete(run, options, on_progress=on_progress, max_report_chars=max_report_chars)
 

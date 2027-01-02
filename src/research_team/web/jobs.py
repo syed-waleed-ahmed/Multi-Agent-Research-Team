@@ -32,10 +32,12 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from ..config import AppConfig
+from ..earlier import EarlierRun
 from ..exceptions import (
     ConfigError,
     NoSourcesError,
@@ -158,13 +160,15 @@ def run_stats(result: ResearchResult) -> dict[str, Any]:
     evidence = result.evidence or {}
     outcomes = Counter(statement["outcome"] for statement in evidence.get("statements", ()))
     pages = evidence.get("sources", ())
+    # Pages behind findings of earlier runs were read by those.
+    own = [page for page in pages if not page.get("read_on")]
     return {
         "duration_seconds": round(result.duration_seconds, 2),
         "tokens": result.total_tokens,
         "statements": dict(outcomes),
-        "pages_read": sum(not page["problem"] for page in pages),
+        "pages_read": sum(not page["problem"] for page in own),
         "pages_failed": sum(bool(page["problem"]) for page in pages),
-        "pages_cited": sum(page["number"] is not None for page in pages),
+        "pages_cited": sum(page["number"] is not None for page in own),
         "open_questions": sum(bool(q["gap"]) for q in evidence.get("questions", ())),
     }
 
@@ -337,7 +341,8 @@ class JobManager:
                     return  # cancelled, or already taken by another instance
                 job = repo.get_job(session, job_id)
                 assert job is not None
-                topic, resumes = job.topic, job.resumes
+                topic, resumes, workspace_id = job.topic, job.resumes, job.workspace_id
+                continues, evidence = job.continues, job.kept if job.continues else None
                 options = ResearchOptions(
                     depth=job.depth,
                     report_style=job.report_style,
@@ -355,6 +360,14 @@ class JobManager:
         kept = repo.DatabaseJournal(self.db, job_id)
         try:
             config = self._config_factory()
+            if continues and evidence:
+                earlier = EarlierRun.of(continues["topic"], continues["finished_on"], evidence)
+                options = replace(options, continues=earlier)
+            if workspace_id and options.team.memory:
+                since = repo.utcnow() - timedelta(days=self.settings.memory_days)
+                with self.db.session() as session:
+                    known = store.known_findings(session, workspace_id, since)
+                options = replace(options, memory=known)
             result = self._runner(
                 topic,
                 config,

@@ -243,6 +243,8 @@ def finish_job(
     job.stats = stats
     job.error_code = error_code
     job.error_message = (error_message or "")[:1000] or None
+    if job.continues and not can_resume(job):
+        job.kept = None  # what this run took over is in its own evidence now
     if status is not JobStatus.SUCCEEDED:
         terminal = (
             StageStatus.CANCELLED.value
@@ -415,6 +417,8 @@ def delete_jobs(session: Session, job_ids: Sequence[str], now: datetime | None =
             stats=None,
             plan=None,
             team=None,
+            continues=None,
+            kept=None,
             expires_at=now,
         )
     )
