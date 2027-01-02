@@ -3,7 +3,8 @@
 Design notes
 ------------
 * **Provider abstraction.** :class:`SearchProvider` is a tiny protocol with two
-  HTTP implementations (Serper and Tavily). :class:`FallbackSearch` tries them in
+  HTTP implementations here (Serper and Tavily) and one for papers in
+  :mod:`research_team.scholar`. :class:`FallbackSearch` tries Serper and Tavily in
   order, so a run goes on when one provider's free quota is
   exhausted.
 * **No arbitrary outbound requests (SSRF).** The engine only ever calls the
@@ -25,7 +26,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -53,6 +54,33 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Data model
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
+class Paper:
+    """What PubMed or a scholarly index states about a paper; what it leaves open is empty."""
+
+    title: str = ""
+    doi: str = ""
+    #: Persons, as "First Last" or "Last, First"; the last entry is "others" if there are more.
+    authors: tuple[str, ...] = ()
+    #: Authors that are a group, such as the organisation behind a trial.
+    groups: tuple[str, ...] = ()
+    year: str = ""
+    journal: str = ""
+    volume: str = ""
+    issue: str = ""
+    pages: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "authors": list(self.authors), "groups": list(self.groups)}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> Paper | None:
+        if not data:
+            return None
+        own: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in data.items()}
+        return cls(**own)
+
+
+@dataclass(frozen=True)
 class SearchResult:
     """One organic search result returned by a provider."""
 
@@ -62,13 +90,30 @@ class SearchResult:
     published: str | None = None
     provider: str = ""
     query: str = ""
+    #: The whole abstract of a paper, if the provider has it. It is then read instead of the page.
+    abstract: str = ""
+    paper: Paper | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        """The result as the API shows it, without the abstract and the details of a paper."""
+        own = ("title", "url", "snippet", "published", "provider", "query")
+        return {name: getattr(self, name) for name in own}
+
+    def to_record(self) -> dict[str, Any]:
+        """Everything, in a form that JSON keeps."""
+        return {
+            **self.to_dict(),
+            "abstract": self.abstract,
+            "paper": self.paper.to_dict() if self.paper else None,
+        }
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> SearchResult:
+        return cls(**{**record, "paper": Paper.from_dict(record.get("paper"))})
 
 
 class SearchProvider(Protocol):
-    """A web search backend."""
+    """A search backend, for the web or for papers."""
 
     name: str
 
@@ -137,7 +182,9 @@ def normalize_url(url: str) -> str:
 _RETRY_SECONDS = 1.0
 
 
-class _HttpProvider:
+class HttpProvider:
+    """What the providers share: one request, one repetition, and errors with a clear reason."""
+
     name = "http"
 
     def __init__(self, api_key: str, *, timeout: float = 15.0, client: httpx.Client | None = None):
@@ -147,16 +194,19 @@ class _HttpProvider:
         self._timeout = timeout
         self._client = client
 
-    def _send(self, url: str, json: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
+    def _send(self, method: str, url: str, **content: Any) -> httpx.Response:
         import httpx
 
         if self._client is not None:
-            return self._client.post(url, json=json, headers=headers, timeout=self._timeout)
+            return self._client.request(method, url, timeout=self._timeout, **content)
         # follow_redirects=False: never let a provider bounce us elsewhere.
         with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
-            return client.post(url, json=json, headers=headers)
+            return client.request(method, url, **content)
 
     def _post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> Any:
+        return self._ask("POST", url, json=json, headers=headers)
+
+    def _ask(self, method: str, url: str, **content: Any) -> Any:
         """Send a search; once more after a failure that is over in a moment.
 
         A lost search is a question without an answer in the report, so it is worth a second.
@@ -166,7 +216,7 @@ class _HttpProvider:
 
         for last in (False, True):
             try:
-                response = self._send(url, json, headers)
+                response = self._send(method, url, **content)
             except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
                 if last:
                     raise WorkflowError(f"{self.name} search request failed: {exc}") from exc
@@ -201,7 +251,7 @@ class _HttpProvider:
         return [item for item in items if isinstance(item, dict)]
 
 
-class SerperSearch(_HttpProvider):
+class SerperSearch(HttpProvider):
     """Google results via https://serper.dev (free signup credits, no card)."""
 
     name = "serper"
@@ -253,7 +303,7 @@ class SerperSearch(_HttpProvider):
         return target
 
 
-class TavilySearch(_HttpProvider):
+class TavilySearch(HttpProvider):
     """Results via https://tavily.com (free monthly credits, no card)."""
 
     name = "tavily"

@@ -31,7 +31,7 @@ from html.parser import HTMLParser
 from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 
-from .search import safe_url
+from .search import Paper, safe_url
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import httpx
@@ -58,6 +58,12 @@ class Page:
     url: str
     text: str = ""
     error: str = ""
+    #: Whether the text is the abstract of a paper and not all that the page says.
+    abstract: bool = False
+    #: What is known about the paper on this page.
+    paper: Paper | None = None
+    #: The day it was read, as an ISO date; empty means now.
+    accessed: str = ""
 
     @property
     def ok(self) -> bool:

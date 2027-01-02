@@ -117,7 +117,11 @@ class Models:
         )
 
     def plan(self, prompt: str) -> dict[str, Any]:
-        return {"questions": PLAN, "code_example_helps": "[code]" in self.topic}
+        return {
+            "questions": PLAN,
+            "code_example_helps": "[code]" in self.topic,
+            "papers_help": False,
+        }
 
     def research(self, prompt: str) -> dict[str, Any]:
         question = _between(prompt, "question")

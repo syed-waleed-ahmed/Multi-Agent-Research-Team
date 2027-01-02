@@ -22,7 +22,7 @@ from research_team.evidence import Card, Quote
 from research_team.pipeline import Research
 from research_team.retrieval import Source, SourceKind
 from research_team.roles import CodeExample, Plan, Question
-from research_team.search import SearchResult
+from research_team.search import Paper, SearchResult
 from research_team.verification import CheckedStatement, Outcome, Verification
 
 
@@ -159,6 +159,22 @@ def test_the_evidence_as_data_connects_statements_findings_and_pages():
     }
 
 
+def test_the_evidence_says_what_was_read_of_a_paper():
+    found = research()
+    details = Paper(title="Trial", doi="10.1/x", authors=("Wu, L",), year="2020")
+    result = SearchResult("Trial", "https://doi.org/10.1/x", "", paper=details)
+    found.sources.append(Source(result, SourceKind.PAPER, ("It fell.",), True, "2027-01-01"))
+
+    data = evidence_data(found, Bibliography())
+
+    assert json.loads(json.dumps(data)) == data
+    page_of_guide, paper = data["sources"][1], data["sources"][2]
+    assert (page_of_guide["abstract"], page_of_guide["paper"]) == (False, None)
+    assert (paper["abstract"], paper["accessed"]) == (True, "2027-01-01")
+    assert (paper["paper"]["doi"], paper["paper"]["authors"]) == ("10.1/x", ["Wu, L"])
+    assert paper["paper"]["journal"] == ""
+
+
 def test_cited_pages_come_first_in_the_source_list():
     books = Bibliography()
     books.cite([quote(A, 0)])
@@ -177,6 +193,28 @@ def test_the_methodology_counts_what_happened():
     assert "2 statements compared with their sources: 1 supported, 0 corrected, 1 removed" in text
     assert "- **Not checked:** 1 statements" in text
     assert "1. What is the default? (`default`)" in text
+
+
+def test_the_methodology_credits_where_papers_come_from():
+    found = research()
+    assert "papers" not in write_methodology(
+        found, models=["m"], search_provider="serper", paper_provider="openalex", stage_durations={}
+    )
+
+    found.paper_queries = ["default", "release"]
+    for url in ("https://pubmed.ncbi.nlm.nih.gov/1/", "https://doi.org/10.1/x"):
+        found.sources.append(
+            Source(SearchResult("T", url, ""), SourceKind.PAPER, ("It fell.",), True)
+        )
+    text = write_methodology(
+        found, models=["m"], search_provider="serper", paper_provider="openalex", stage_durations={}
+    )
+
+    assert "- **Searches for papers:** 2 with openalex (openalex.org, data under CC0)" in text
+    assert (
+        "- **Read as an abstract only:** 2 of these pages; PubMed: courtesy of the U.S. National "
+        "Library of Medicine" in text
+    )
 
 
 @pytest.mark.parametrize(

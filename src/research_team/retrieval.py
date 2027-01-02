@@ -17,7 +17,8 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import date
 from enum import Enum
 from itertools import zip_longest
 from time import monotonic
@@ -29,7 +30,7 @@ from .journal import Journal
 from .logging_config import get_logger
 from .pages import Page
 from .progress import RunControl
-from .search import SearchProvider, SearchResult, normalize_url
+from .search import Paper, SearchProvider, SearchResult, normalize_url
 from .text import STOPWORDS, sentences, words
 
 log = get_logger("retrieval")
@@ -75,6 +76,10 @@ class Source:
     result: SearchResult
     kind: SourceKind
     sentences: tuple[str, ...]
+    #: Whether only the abstract of a paper was read.
+    abstract: bool = False
+    #: The day it was read, as an ISO date.
+    accessed: str = ""
 
     @property
     def url(self) -> str:
@@ -122,7 +127,7 @@ def search_all(
         try:
             results = provider.search(query, num_results=num_results)
         except WorkflowError as exc:
-            log.warning("Web search failed for %r: %s", query, exc)
+            log.warning("Search failed for %r: %s", query, exc)
             results = None
         if on_search is not None:
             on_search(query, -1 if results is None else len(results))
@@ -157,18 +162,18 @@ def merge_rankings(rankings: Iterable[Sequence[SearchResult] | None]) -> list[Le
                 scores[key] = scores.get(key, 0.0) + 1 / (_RANK_CONSTANT + rank)
     leads = []
     for key, result in first.items():
-        kind = source_kind(result.url)
+        kind = SourceKind.PAPER if result.paper else source_kind(result.url)
         leads.append(Lead(result, scores[key] * _WEIGHTS.get(kind, 1.0), kind))
     return sorted(leads, key=lambda lead: -lead.score)
 
 
 def reading_order(
-    questions: Sequence[Sequence[Lead]], *, per_site: int = 2, read: Iterable[str] = ()
+    questions: Sequence[Sequence[Lead]], *, per_site: int | None = 2, read: Iterable[str] = ()
 ) -> list[Lead]:
     """The pages to read, best first, with the questions taking turns.
 
     At most ``per_site`` pages come from one site, counting the addresses in ``read``,
-    which are not read again.
+    which are not read again. ``None`` sets no such limit.
     """
     done = {normalize_url(url): site_of(url) for url in read}
     seen, sites = set(done), Counter(done.values())
@@ -177,7 +182,7 @@ def reading_order(
     def fresh(leads: Sequence[Lead]) -> Iterable[Lead]:
         for lead in leads:
             key, site = normalize_url(lead.result.url), site_of(lead.result.url)
-            if key not in seen and sites[site] < per_site:
+            if key not in seen and (per_site is None or sites[site] < per_site):
                 seen.add(key)
                 sites[site] += 1
                 yield lead
@@ -308,15 +313,21 @@ class SiteSearch:
     _MAX_NAMED = 8
 
     def __init__(
-        self, provider: SearchProvider, only: Sequence[str] = (), blocked: Sequence[str] = ()
+        self,
+        provider: SearchProvider,
+        only: Sequence[str] = (),
+        blocked: Sequence[str] = (),
+        *,
+        tell: bool = True,
     ) -> None:
+        """``tell=False`` is for an engine that would take the filter for words to find."""
         self.name = provider.name
         self._provider = provider
         self._only = tuple(only)
         self._blocked = tuple(blocked)
         wanted = " OR ".join(f"site:{site}" for site in self._only[: self._MAX_NAMED])
         unwanted = " ".join(f"-site:{site}" for site in self._blocked[: self._MAX_NAMED])
-        self._suffix = f" {wanted}" if wanted else f" {unwanted}"
+        self._suffix = f" {wanted or unwanted}" if tell else ""
 
     def _is_wanted(self, url: str) -> bool:
         if any(is_on_site(url, site) for site in self._blocked):
@@ -329,20 +340,24 @@ class SiteSearch:
 
 
 class JournaledSearch:
-    """A search provider that does not send a search again that has a result."""
+    """A search provider that does not send a search again that has a result.
 
-    def __init__(self, provider: SearchProvider, journal: Journal) -> None:
+    ``kind`` tells the providers of a run apart: two of them can get the same query.
+    """
+
+    def __init__(self, provider: SearchProvider, journal: Journal, kind: str = "search") -> None:
         self.name = provider.name
         self._provider = provider
         self._journal = journal
+        self._kind = kind
 
     def search(self, query: str, *, num_results: int) -> list[SearchResult]:
-        key = self._journal.key("search", [query, num_results])
+        key = self._journal.key(self._kind, [query, num_results])
         kept = self._journal.get(key)
         if kept is not None:
-            return [SearchResult(**result) for result in kept]
+            return [SearchResult.from_record(result) for result in kept]
         results = self._provider.search(query, num_results=num_results)
-        self._journal.put(key, [result.to_dict() for result in results])
+        self._journal.put(key, [result.to_record() for result in results])
         return results
 
 
@@ -361,10 +376,12 @@ class JournaledReader:
         key = self._journal.key("page", url)
         kept = self._journal.get(key)
         if kept is not None:
-            return Page(**kept)
+            return Page(**{**kept, "paper": Paper.from_dict(kept.get("paper"))})
         page = self._reader.read(url)
+        page = replace(page, accessed=page.accessed or date.today().isoformat())
         if len(page.text) <= _MAX_KEPT_CHARS:
-            self._journal.put(key, {"url": page.url, "text": page.text, "error": page.error})
+            paper = page.paper.to_dict() if page.paper else None
+            self._journal.put(key, {**asdict(page), "paper": paper})
         return page
 
 
@@ -398,11 +415,13 @@ def read_leads(
     control: RunControl | None = None,
     on_read: Callable[[SearchResult, str], None] | None = None,
     seconds: float = READ_SECONDS,
+    known: Sequence[Source] = (),
 ) -> Reading:
     """Read pages in the given order until ``wanted`` of them gave text.
 
     A page that cannot be read is replaced by the next one. ``on_read`` gets each page
-    as it arrives, with the reason if it gave nothing.
+    as it arrives, with the reason if it gave nothing. A copy of a page in ``known`` is
+    left out like a copy among the new ones.
     """
     deadline = monotonic() + seconds
     found: dict[int, Source] = {}
@@ -410,12 +429,20 @@ def read_leads(
     running: dict[Future[Source | str], int] = {}
 
     def read(lead: Lead) -> Source | str:
-        page = reader.read(lead.result.url)
+        result = lead.result
+        if result.abstract:
+            page = Page(result.url, text=result.abstract, abstract=True)
+        else:
+            page = reader.read(result.url)
         if not page.ok:
             return page.error
         if len(page.text) < MIN_PAGE_CHARS:
             return "hardly any text"
-        return Source(lead.result, lead.kind, split_page(page.text))
+        if page.paper and not result.paper:
+            published = result.published or page.paper.year or None
+            result = replace(result, paper=page.paper, published=published)
+        accessed = page.accessed or date.today().isoformat()
+        return Source(result, lead.kind, split_page(page.text), page.abstract, accessed)
 
     def settle(index: int, outcome: Source | str) -> None:
         if isinstance(outcome, str):
@@ -449,7 +476,7 @@ def read_leads(
 
     sources: list[Source] = []
     for index, source in sorted(found.items()):
-        original = next((other for other in sources if _is_copy(source, other)), None)
+        original = next((o for o in (*known, *sources) if _is_copy(source, o)), None)
         if original is None:
             sources.append(source)
         else:

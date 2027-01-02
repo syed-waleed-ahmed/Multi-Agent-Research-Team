@@ -254,6 +254,7 @@ def _result(
         research,
         models=list(dict.fromkeys(attempt.model for attempt in run.team.attempts)),
         search_provider=run.search.name,
+        paper_provider=run.papers.name if run.papers else "",
         stage_durations=run.stage_durations,
         settings=run.settings,
         given_plan=run.given_plan is not None,

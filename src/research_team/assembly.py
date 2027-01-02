@@ -15,7 +15,7 @@ from urllib.parse import quote, urldefrag
 from .evidence import Quote
 from .pipeline import Research
 from .report import source_title
-from .retrieval import SourceKind
+from .retrieval import SourceKind, is_on_site
 from .search import SearchResult, normalize_url
 from .team import TeamSettings
 from .text import without_links
@@ -180,6 +180,9 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": source.kind.value,
             "published": source.result.published,
             "problem": "",
+            "accessed": source.accessed or None,
+            "abstract": source.abstract,
+            "paper": source.result.paper.to_dict() if source.result.paper else None,
         }
         for source in research.sources
     ]
@@ -260,11 +263,29 @@ def _describe_settings(settings: TeamSettings, given_plan: bool) -> list[str]:
     return lines
 
 
+def _describe_papers(research: Research, paper_provider: str) -> list[str]:
+    """Where papers came from, with the credit that their providers ask for."""
+    lines = []
+    if research.paper_queries:
+        credit = " (openalex.org, data under CC0)" if paper_provider == "openalex" else ""
+        lines.append(
+            f"- **Searches for papers:** {len(research.paper_queries)} with "
+            f"{paper_provider}{credit}"
+        )
+    abstracts = [source.url for source in research.sources if source.abstract]
+    if abstracts:
+        pubmed = any(is_on_site(url, "ncbi.nlm.nih.gov") for url in abstracts)
+        credit = "; PubMed: courtesy of the U.S. National Library of Medicine" if pubmed else ""
+        lines.append(f"- **Read as an abstract only:** {len(abstracts)} of these pages{credit}")
+    return lines
+
+
 def write_methodology(
     research: Research,
     *,
     models: Sequence[str],
     search_provider: str,
+    paper_provider: str = "",
     stage_durations: dict[str, float],
     settings: TeamSettings | None = None,
     given_plan: bool = False,
@@ -284,6 +305,7 @@ def write_methodology(
         f"- **Models:** {', '.join(f'`{model}`' for model in models)}",
         f"- **Web searches:** {len(research.queries)} with {search_provider}",
         f"- **Pages:** {len(research.sources)} of {tried} could be read",
+        *_describe_papers(research, paper_provider),
         f"- **Findings:** {len(research.cards)}, each with the sentences it was taken from",
         f"- **Check:** {checked} statements compared with their sources: "
         f"{count(Outcome.SUPPORTED)} supported, {count(Outcome.CORRECTED)} corrected, "

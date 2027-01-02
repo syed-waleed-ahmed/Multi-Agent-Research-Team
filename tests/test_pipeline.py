@@ -47,6 +47,7 @@ class Models:
                     {"question": "How does IVFFlat compare?", "search_query": "ivfflat memory"},
                 ],
                 "code_example_helps": False,
+                "papers_help": False,
             },
             "research": research,
             "code": {
@@ -462,6 +463,7 @@ def test_the_cost_of_a_run_is_bounded(depth):
             for i in range(50)
         ],
         "code_example_helps": True,
+        "papers_help": False,
     }
     draft = "\n".join(f"- Statement number {i} [E1]." for i in range(500))
 

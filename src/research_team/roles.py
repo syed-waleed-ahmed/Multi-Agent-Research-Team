@@ -62,6 +62,7 @@ class _PlannedQuestion(_Answer):
 class _PlanAnswer(_Answer):
     questions: list[_PlannedQuestion]
     code_example_helps: bool
+    papers_help: bool
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,8 @@ class Plan:
     questions: tuple[Question, ...]
     #: Whether a short code example would help the reader of this topic.
     code: bool = False
+    #: Whether to look for papers too, and not only for web pages.
+    papers: bool = False
 
 
 PLANNER_PROMPT = (
@@ -92,6 +95,8 @@ PLANNER_PROMPT = (
     "into a search engine. Name the product, standard, law or person, and the exact terms the "
     "original source uses. Leave out words such as explained, guide or best practices.\n"
     "- code_example_helps is true only if the reader wants to program or configure something.\n"
+    "- papers_help is true only if scientific studies are a main source on the topic, as in "
+    "medicine.\n"
     "- Today is {today}.\n"
     "{views}\n"
     "{notice}"
@@ -149,7 +154,7 @@ def plan_research(
             questions.setdefault(query.lower(), Question(text, query, name))
     if not questions:
         return topic_as_plan(topic)
-    return Plan(tuple(questions.values())[:count], answer.code_example_helps)
+    return Plan(tuple(questions.values())[:count], answer.code_example_helps, answer.papers_help)
 
 
 # --------------------------------------------------------------------------- #

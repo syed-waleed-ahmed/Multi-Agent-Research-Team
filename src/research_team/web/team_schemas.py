@@ -108,10 +108,11 @@ class PlanIO(BaseModel):
 
     questions: list[PlanQuestionIO] = Field(..., min_length=1, max_length=6)
     code: bool = Field(default=False, description="Whether the report gets a code example.")
+    papers: bool = Field(default=False, description="Whether papers are searched for too.")
 
     def to_engine(self) -> Plan:
         questions = (Question(one.text, one.query, one.asked_by) for one in self.questions)
-        return Plan(tuple(questions), self.code)
+        return Plan(tuple(questions), self.code, self.papers)
 
     @classmethod
     def of(cls, plan: Plan) -> PlanIO:
@@ -121,4 +122,5 @@ class PlanIO(BaseModel):
                 for one in plan.questions
             ],
             code=plan.code,
+            papers=plan.papers,
         )

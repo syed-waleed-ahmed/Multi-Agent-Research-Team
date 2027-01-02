@@ -270,7 +270,12 @@ def meta(request: Request) -> MetaOut:
         search_providers=list(config.configured_search_providers) if config else [],
         depths=list(Depth),
         depth_limits=[
-            DepthOut(id=Depth(name), questions=limits.questions, pages=limits.most_pages)
+            DepthOut(
+                id=Depth(name),
+                questions=limits.questions,
+                pages=limits.most_pages,
+                papers=limits.papers if config and config.openalex_api_key else 0,
+            )
             for name, limits in LIMITS.items()
         ],
         report_styles=list(ReportStyle),

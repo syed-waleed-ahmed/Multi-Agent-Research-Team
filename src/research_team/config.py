@@ -96,6 +96,10 @@ class AppConfig:
     ollama_model: str = DEFAULT_OLLAMA_MODEL
     tavily_api_key: str = ""
     search_providers: tuple[str, ...] = SUPPORTED_SEARCH_PROVIDERS
+    #: Turns on the search for papers that runs next to the web search when the plan asks for it.
+    openalex_api_key: str = ""
+    #: Optional: PubMed is read without one too, at 3 instead of 10 requests a second.
+    ncbi_api_key: str = ""
 
     def __post_init__(self) -> None:
         self._validate()
@@ -239,6 +243,8 @@ class AppConfig:
             search_providers=(
                 parse_csv(env("SEARCH_PROVIDERS", "").lower()) or SUPPORTED_SEARCH_PROVIDERS
             ),
+            openalex_api_key=env("OPENALEX_API_KEY", "").strip(),
+            ncbi_api_key=env("NCBI_API_KEY", "").strip(),
         )
 
 

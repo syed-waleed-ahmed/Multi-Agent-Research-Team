@@ -399,17 +399,36 @@ class QuestionOut(BaseModel):
     gap: str = Field(..., description="What the pages did not answer; empty if nothing is open.")
 
 
+class PaperOut(BaseModel):
+    """What PubMed or OpenAlex states about a paper; empty where they state nothing."""
+
+    title: str
+    doi: str
+    authors: list[str] = Field(
+        ..., description='"First Last" or "Last, First"; ends with "others" if there are more.'
+    )
+    groups: list[str] = Field(..., description="Authors that are a group and not a person.")
+    year: str
+    journal: str
+    volume: str
+    issue: str
+    pages: str
+
+
 class PageOut(BaseModel):
     number: int | None = Field(..., description="Its number in the report; null if not cited.")
     url: str
     title: str
     kind: str | None = Field(
         ...,
-        description=f"{_values(SourceKind)}; judged by the address alone. Null if the page "
-        "was not read.",
+        description=f"{_values(SourceKind)}; judged by the address, or paper if OpenAlex "
+        "lists it. Null if the page was not read.",
     )
     published: str | None = None
     problem: str = Field(..., description="Why the page could not be read; empty if it was.")
+    accessed: str | None = Field(default=None, description="The day it was read.")
+    abstract: bool = Field(default=False, description="Only the abstract of a paper was read.")
+    paper: PaperOut | None = None
 
 
 class QuoteOut(BaseModel):
@@ -545,6 +564,7 @@ class DepthOut(BaseModel):
     id: Depth
     questions: int
     pages: int
+    papers: int = Field(..., description="Papers on top of the pages; 0 without a search for them.")
 
 
 class MetaOut(BaseModel):
