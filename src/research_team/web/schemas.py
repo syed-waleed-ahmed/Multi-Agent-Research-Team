@@ -86,6 +86,12 @@ class ResearchCreate(BaseModel):
     team: TeamIO | None = Field(
         default=None, description="What is different about the team; not taken from elsewhere."
     )
+    continues: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Id of a finished run of the workspace whose findings are kept. `plan` then "
+        "holds the further questions, and the report answers both.",
+    )
 
 
 class PlanRequest(BaseModel):
@@ -201,6 +207,18 @@ class JobError(BaseModel):
     message: str
 
 
+class ContinuedRun(BaseModel):
+    """The earlier run that a run continues."""
+
+    id: str | None = Field(
+        ...,
+        description="Null when it was deleted, and for everyone outside the workspace: an id "
+        "opens the report.",
+    )
+    topic: str
+    finished_on: str = Field(..., description="Day, like `2027-01-02`.")
+
+
 class JobOut(BaseModel):
     """Public view of a research job."""
 
@@ -219,7 +237,10 @@ class JobOut(BaseModel):
     cached: bool = Field(default=False, description="True when served from a recent identical run.")
     result_available: bool = False
     resumable: bool = Field(
-        default=False, description="Whether `POST /research/{id}/resume` can continue it."
+        default=False, description="Whether `POST /research/{id}/resume` lets it go on."
+    )
+    continues: ContinuedRun | None = Field(
+        default=None, description="The finished run whose findings this one started with."
     )
 
 
@@ -399,6 +420,9 @@ class QuestionOut(BaseModel):
     asked_by: str = Field(default="", description="The visitor's own Researcher, if any.")
     query: str = Field(..., description="The search made for this question.")
     gap: str = Field(..., description="What the pages did not answer; empty if nothing is open.")
+    asked_on: str | None = Field(
+        default=None, description="Day of the earlier run it comes from; null for this run."
+    )
 
 
 class PageOut(BaseModel):
@@ -412,12 +436,18 @@ class PageOut(BaseModel):
     )
     published: str | None = None
     problem: str = Field(..., description="Why the page could not be read; empty if it was.")
+    accessed: str | None = Field(
+        default=None, description="Day on which it was read; null if that was not noted."
+    )
+    reused: bool = Field(default=False, description="An earlier run read it, and this one did not.")
 
 
 class QuoteOut(BaseModel):
     url: str
     text: str = Field(..., description="Copied from the page, never written by a model.")
     link: str = Field(..., description="Address that makes the browser scroll to the quote.")
+    before: str = Field(default="", description="The sentence before it on the page.")
+    after: str = Field(default="", description="The sentence after it.")
 
 
 class FindingOut(BaseModel):
@@ -427,6 +457,9 @@ class FindingOut(BaseModel):
     )
     statement: str
     quotes: list[QuoteOut]
+    found_on: str | None = Field(
+        default=None, description="Day of the earlier run that found it; null for this run."
+    )
 
 
 class StatementOut(BaseModel):

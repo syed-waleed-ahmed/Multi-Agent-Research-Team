@@ -65,6 +65,10 @@ class TeamIO(BaseModel):
         default_factory=list, max_length=10, description="Use pages of these sites only."
     )
     blocked_sites: list[Site] = Field(default_factory=list, max_length=20)
+    memory: bool = Field(
+        default=False,
+        description="Offer findings of earlier runs of the workspace next to the web search.",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> TeamIO:
@@ -86,6 +90,7 @@ class TeamIO(BaseModel):
             code=self.code,
             only_sites=tuple(dict.fromkeys(self.only_sites)),
             blocked_sites=tuple(dict.fromkeys(self.blocked_sites)),
+            memory=self.memory,
         )
 
 

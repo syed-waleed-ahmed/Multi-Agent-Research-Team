@@ -8,11 +8,13 @@ for the steps and :mod:`research_team.assembly` for the text around the report.
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from .assembly import (
     Bibliography,
+    earlier_pages,
     evidence_data,
     insert_example,
     source_list,
@@ -22,6 +24,7 @@ from .assembly import (
     write_open_questions,
 )
 from .config import AppConfig, get_config
+from .earlier import EarlierRun, KnownFinding
 from .journal import Journal
 from .logging_config import get_logger
 from .pipeline import LIMITS, Research, ResearchRun
@@ -57,12 +60,18 @@ class ResearchOptions:
     #: The questions to answer; ``None`` leaves them to the Planner.
     plan: Plan | None = None
     team: TeamSettings = field(default_factory=TeamSettings)
+    #: A finished run whose findings are kept; ``plan`` then holds the further questions.
+    continues: EarlierRun | None = None
+    #: Findings of earlier runs to offer to the questions if ``team.memory`` is on.
+    memory: Sequence[KnownFinding] = ()
 
     def validate(self) -> None:
         if self.depth not in DEPTHS:
             raise ValueError(f"depth must be one of {', '.join(DEPTHS)}.")
         if self.report_style not in REPORT_STYLES:
             raise ValueError(f"report_style must be one of {', '.join(REPORT_STYLES)}.")
+        if self.continues is not None and self.plan is None:
+            raise ValueError("a run that continues another one needs a plan with its questions.")
 
 
 @dataclass(frozen=True)
@@ -166,6 +175,8 @@ def _prepare(topic: str, config: AppConfig, options: ResearchOptions, **more: An
         model=options.model,
         plan=options.plan,
         settings=options.team,
+        continues=options.continues,
+        memory=options.memory,
         **more,
     )
 
@@ -245,7 +256,8 @@ def _result(
     )
     example = write_example(research, bibliography) if research.example else ""
     body, truncated = enforce_max_length(insert_example(body, example), max_report_chars)
-    kinds = {normalize_url(source.url): source.kind for source in research.sources}
+    pages = [*earlier_pages(research), *research.sources]
+    kinds = {normalize_url(source.url): source.kind for source in pages}
     parts = (body.rstrip(), write_open_questions(research), bibliography.references(kinds))
     report = "\n\n".join(filter(None, parts))
 
@@ -257,6 +269,7 @@ def _result(
         stage_durations=run.stage_durations,
         settings=run.settings,
         given_plan=run.given_plan is not None,
+        continues=run.continues,
     )
     usage = run.team.usage
     return ResearchResult(

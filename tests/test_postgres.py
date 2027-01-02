@@ -89,6 +89,30 @@ def test_full_api_lifecycle_on_postgres():
             assert "event: end" in "".join(stream.iter_text())
 
 
+def test_building_on_earlier_runs_on_postgres():
+    key = {"X-Workspace-Key": secrets.token_urlsafe(32)}
+    research, runner = "/api/v1/research", FakeRunner()
+    question = {"text": "What else is there?", "query": "what else"}
+    with TestClient(make_app(runner, database_url=DATABASE_URL)) as client:
+
+        def run(**body: object) -> str:
+            body = {"topic": f"Postgres {secrets.token_hex(4)}", **body}
+            job_id = client.post(research, json=body, headers=key).json()["id"]
+            wait_for_status(client, job_id, {"succeeded"})
+            return str(job_id)
+
+        first = run()
+        second = run(continues=first, plan={"questions": [question]}, team={"memory": True})
+
+        options = runner.calls[1]["options"]
+        assert [card.statement for card in options.continues.cards] == ["It is a guide."]
+        assert [finding.question for finding in options.memory] == ["What is it?"]
+        assert client.delete(f"{research}/{first}", headers=key).status_code == 204
+        shown = client.get(f"{research}/{second}", headers=key).json()["continues"]
+        assert shown["id"] is None and shown["topic"].startswith("Postgres")
+        assert client.delete("/api/v1/workspace", headers=key).status_code == 204
+
+
 def test_a_workspace_on_postgres():
     key = {"X-Workspace-Key": secrets.token_urlsafe(32)}
     research = "/api/v1/research"

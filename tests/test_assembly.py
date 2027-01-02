@@ -156,7 +156,15 @@ def test_the_evidence_as_data_connects_statements_findings_and_pages():
         "query": "release",
         "asked_by": "",
         "gap": "release notes",
+        "asked_on": None,
     }
+    # The sentences next to a quote are kept for a run that builds on this one.
+    assert (found["quotes"][0]["before"], found["quotes"][0]["after"]) == (
+        "",
+        "Higher values are slower.",
+    )
+    assert found["found_on"] is None
+    assert {(source["accessed"], source["reused"]) for source in data["sources"]} == {(None, False)}
 
 
 def test_cited_pages_come_first_in_the_source_list():

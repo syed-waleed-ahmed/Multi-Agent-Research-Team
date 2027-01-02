@@ -110,7 +110,12 @@ class ResearchJob(Base):
     #: A plan that was reviewed before the run, and what is different about its team.
     plan: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     team: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    #: How often it was continued after a failure or a restart of the server.
+    #: The finished run that this one continues: its id, topic and last day.
+    continues: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    #: The evidence of that run as it was when this one started, until this one has finished.
+    #: It is large, so it is only loaded by the worker.
+    kept: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, deferred=True)
+    #: How often it went on after a failure or a restart of the server.
     resumes: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     #: Figures of a finished run, for lists and statistics (see ``jobs.run_stats``).
     stats: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

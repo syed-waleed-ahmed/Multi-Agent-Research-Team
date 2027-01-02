@@ -79,6 +79,8 @@ class WebSettings:
     workspace_idle_days: int = 180
     max_pinned_runs: int = 20
     max_projects: int = 50
+    #: The memory of a workspace offers findings whose page was read within this time.
+    memory_days: int = 30
     #: On shutdown, let running jobs finish for up to this many seconds before
     #: stopping them (keep below the host's SIGTERM-to-SIGKILL window).
     shutdown_drain_seconds: int = 25
@@ -137,6 +139,7 @@ class WebSettings:
             "WORKSPACE_RETENTION_DAYS": self.workspace_retention_days,
             "WORKSPACE_IDLE_DAYS": self.workspace_idle_days,
             "MAX_PROJECTS": self.max_projects,
+            "MEMORY_DAYS": self.memory_days,
             "WORKSPACES_PER_IP": self.workspaces_per_ip,
             "PLANS_PER_IP_PER_HOUR": self.plans_per_ip_per_hour,
             "PLANS_PER_DAY": self.plans_per_day,
@@ -188,6 +191,7 @@ class WebSettings:
             workspace_idle_days=integer("WORKSPACE_IDLE_DAYS"),
             max_pinned_runs=integer("MAX_PINNED_RUNS"),
             max_projects=integer("MAX_PROJECTS"),
+            memory_days=integer("MEMORY_DAYS"),
             shutdown_drain_seconds=integer("SHUTDOWN_DRAIN_SECONDS"),
             max_topic_chars=integer("MAX_TOPIC_CHARS"),
             max_instructions_chars=integer("MAX_INSTRUCTIONS_CHARS"),

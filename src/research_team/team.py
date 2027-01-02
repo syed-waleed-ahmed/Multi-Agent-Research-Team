@@ -1,7 +1,7 @@
 """How a visitor may shape the team for a run.
 
 Can be set: what the agents pay attention to, whose questions are asked, which sites are
-used, and whether the report gets a code example. Cannot be set: tools, because no agent
+used, whether the report gets a code example, and whether findings of earlier runs count. Cannot be set: tools, because no agent
 has any; the steps and the limits of a run; and the Fact-checker, whose verdict has to mean
 the same in every report.
 """
@@ -36,6 +36,8 @@ class TeamSettings:
     #: Only pages of these sites are used; empty means all.
     only_sites: tuple[str, ...] = ()
     blocked_sites: tuple[str, ...] = ()
+    #: Offer findings of earlier runs to the questions of this one.
+    memory: bool = False
 
     def researcher(self, name: str) -> Researcher | None:
         return next((one for one in self.researchers if one.name == name), None)

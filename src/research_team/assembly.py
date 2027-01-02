@@ -12,10 +12,11 @@ from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote, urldefrag
 
+from .earlier import EarlierRun
 from .evidence import Quote
 from .pipeline import Research
 from .report import source_title
-from .retrieval import SourceKind
+from .retrieval import Source, SourceKind
 from .search import SearchResult, normalize_url
 from .team import TeamSettings
 from .text import without_links
@@ -138,6 +139,17 @@ def write_open_questions(research: Research) -> str:
     )
 
 
+def earlier_pages(research: Research) -> list[Source]:
+    """The pages behind the findings that this run took over and did not read again."""
+    read = {normalize_url(source.url) for source in research.sources}
+    pages: dict[str, Source] = {}
+    for card in (research.verification.cards or {c.number: c for c in research.cards}).values():
+        for source in card.sources:
+            if source.kept and normalize_url(source.url) not in read:
+                pages.setdefault(normalize_url(source.url), source)
+    return list(pages.values())
+
+
 def source_list(research: Research, bibliography: Bibliography) -> list[SearchResult]:
     """The pages that were read: the cited ones in the order of their numbers, then the rest."""
     cited = {normalize_url(source.url) for source in bibliography.sources}
@@ -153,7 +165,8 @@ def write_evidence(research: Research) -> str:
         for card in research.cards:
             if card.question != position:
                 continue
-            lines.append(f"- {without_links(card.statement)}")
+            since = f" (found on {card.found_on})" if card.found_on else ""
+            lines.append(f"- {without_links(card.statement)}{since}")
             for cited in card.quotes:
                 link = quote_link(cited.source.url, [cited])
                 lines.append(
@@ -180,8 +193,25 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": source.kind.value,
             "published": source.result.published,
             "problem": "",
+            "accessed": source.accessed or None,
+            "reused": False,
         }
         for source in research.sources
+    ]
+    problems = {normalize_url(result.url): problem for result, problem in research.unread}
+    earlier = {normalize_url(source.url): source for source in earlier_pages(research)}
+    sources += [
+        {
+            "number": numbers.get(address),
+            "url": source.url,
+            "title": source.title,
+            "kind": source.kind.value,
+            "published": source.result.published,
+            "problem": problems.get(address, ""),
+            "accessed": source.accessed,
+            "reused": True,
+        }
+        for address, source in earlier.items()
     ]
     sources += [
         {
@@ -191,8 +221,11 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": None,
             "published": result.published,
             "problem": problem,
+            "accessed": None,
+            "reused": False,
         }
         for result, problem in research.unread
+        if normalize_url(result.url) not in earlier
     ]
     cards = research.verification.cards or {card.number: card for card in research.cards}
     return {
@@ -202,6 +235,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
                 "query": question.query,
                 "asked_by": question.asked_by,
                 "gap": research.gaps.get(position, ""),
+                "asked_on": question.asked_on or None,
             }
             for position, question in enumerate(research.plan.questions)
         ],
@@ -216,9 +250,12 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
                         "url": cited.source.url,
                         "text": cited.text,
                         "link": quote_link(cited.source.url, [cited]),
+                        "before": "".join(cited.source.sentences[: cited.start][-1:]),
+                        "after": "".join(cited.source.sentences[cited.end :][:1]),
                     }
                     for cited in card.quotes
                 ],
+                "found_on": card.found_on or None,
             }
             for card in cards.values()
         ],
@@ -260,6 +297,30 @@ def _describe_settings(settings: TeamSettings, given_plan: bool) -> list[str]:
     return lines
 
 
+def _describe_earlier(
+    research: Research, continues: EarlierRun | None, settings: TeamSettings
+) -> list[str]:
+    """What comes from earlier runs, and from when it is."""
+    lines = []
+    if continues:
+        lines.append(
+            f"- **Continues:** the report of {continues.day} on “{without_links(continues.topic)}”. "
+            "Its findings were kept, and the whole report was written and checked anew"
+        )
+    if settings.memory:
+        lines.append("- **Memory:** findings of earlier runs were offered to the questions")
+    cards = [card for card in research.cards if card.found_on]
+    if cards:
+        days = ", ".join(sorted({card.found_on for card in cards}))
+        old = sum(bool(card.unseen_since) for card in cards)
+        pages = f"The pages of {old} of them were not" if old else "Their pages were"
+        lines.append(
+            f"- **From earlier runs:** {len(cards)} of the findings, made on {days}. "
+            f"{pages} read again"
+        )
+    return lines
+
+
 def write_methodology(
     research: Research,
     *,
@@ -268,6 +329,7 @@ def write_methodology(
     stage_durations: dict[str, float],
     settings: TeamSettings | None = None,
     given_plan: bool = False,
+    continues: EarlierRun | None = None,
 ) -> str:
     """How the report came about, from what the engine recorded."""
     verification = research.verification
@@ -296,10 +358,13 @@ def write_methodology(
     if stage_durations:
         timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
         lines.append(f"- **Time:** {timing}")
-    lines += _describe_settings(settings or TeamSettings(), given_plan)
+    settings = settings or TeamSettings()
+    lines += _describe_earlier(research, continues, settings)
+    lines += _describe_settings(settings, given_plan)
     lines += ["", "**Questions and searches**", ""]
     lines += [
         f"{i}. {without_links(q.text)} (`{_in_code(q.query)}`)"
+        + (f", asked on {q.asked_on}" if q.asked_on else "")
         for i, q in enumerate(research.plan.questions, 1)
     ]
     lines += [

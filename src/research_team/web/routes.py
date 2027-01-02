@@ -18,7 +18,7 @@ Versioned resource endpoints (``/api/v1``):
 * ``GET  /research/{id}/log``          — the same events at once, as JSON
 * ``GET  /research/{id}/result``       — final result (409 until it succeeds)
 * ``POST /research/{id}/cancel``       — cancel (requires ``X-Owner-Token``)
-* ``POST /research/{id}/resume``       — continue a run that stopped (the same)
+* ``POST /research/{id}/resume``       — go on with a run that stopped (the same)
 * ``GET  /research/{id}/download``     — Markdown or JSON download
 
 Access model: job ids are unguessable (128-bit random), so a job URL acts as a
@@ -60,6 +60,7 @@ from .live import POLL_SECONDS, News
 from .models import JobEvent, ResearchJob, ResearchResultRow
 from .schemas import (
     AgentOut,
+    ContinuedRun,
     Depth,
     DepthOut,
     ErrorResponse,
@@ -85,7 +86,15 @@ from .schemas import (
     UsageOut,
 )
 from .settings import WebSettings
-from .state import ApiError, OptionalWorkspace, WebState, client_hash, get_state, sha256
+from .state import (
+    ApiError,
+    OptionalWorkspace,
+    WebState,
+    WorkspaceAccess,
+    client_hash,
+    get_state,
+    sha256,
+)
 from .team_schemas import PlanIO, TeamIO
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -115,7 +124,19 @@ def available_models(config: AppConfig | None, settings: WebSettings) -> list[Mo
     return [ModelOut(id=model, provider=provider, default=model == default) for model in ids]
 
 
-def job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict[str, Any]:
+def _continued(session: Session, job: ResearchJob, own: bool) -> ContinuedRun | None:
+    """The run that this one continues. Its id opens it, so a shared report does not tell it."""
+    if not job.continues:
+        return None
+    run_id, workspace_id = job.continues["id"], job.workspace_id if own else None
+    there = workspace_id and store.find_run(session, workspace_id, run_id)
+    return ContinuedRun(**{**job.continues, "id": run_id if there else None})
+
+
+def job_out(
+    session: Session, job: ResearchJob, *, cached: bool = False, own: bool = False
+) -> dict[str, Any]:
+    """A run for the API; ``own`` says that it is for whoever may manage it."""
     has_result = job.status == JobStatus.SUCCEEDED.value
     return {
         "id": job.id,
@@ -142,6 +163,7 @@ def job_out(session: Session, job: ResearchJob, *, cached: bool = False) -> dict
         "cached": cached or job.copied_from is not None,
         "result_available": has_result,
         "resumable": repo.can_resume(job),
+        "continues": _continued(session, job, own),
     }
 
 
@@ -159,10 +181,12 @@ def find_job(session: Session, job_id: str) -> ResearchJob:
     return job
 
 
-def _load_job(state: WebState, job_id: str) -> tuple[ResearchJob, dict[str, Any]]:
+def _load_job(
+    state: WebState, job_id: str, *, own: bool = False
+) -> tuple[ResearchJob, dict[str, Any]]:
     with state.db.session() as session:
         job = find_job(session, job_id)
-        return job, job_out(session, job)
+        return job, job_out(session, job, own=own)
 
 
 def _resume_after(after: int, last_event_id: str | None) -> int:
@@ -357,12 +381,21 @@ def _check_plan(plan: PlanIO, team: TeamIO | None, depth: Depth) -> None:
         )
 
 
-def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) -> dict[str, Any]:
+def _validate_request(
+    body: ResearchCreate, state: WebState, config: AppConfig, access: WorkspaceAccess
+) -> dict[str, Any]:
     settings = state.settings
     topic = clean_topic(body.topic, settings)
     instructions = clean_instructions(body.instructions, settings)
     if body.plan:
         _check_plan(body.plan, body.team, body.depth)
+    earlier = bool(body.continues or (body.team and body.team.memory))
+    if earlier and not access.given:
+        raise ApiError(
+            401, "workspace_required", "Building on earlier runs needs the key of their workspace."
+        )
+    if body.continues and not body.plan:
+        raise ApiError(422, "plan_required", "Please say which further questions to research.")
     plan = body.plan.model_dump(mode="json") if body.plan else None
     changed = body.team is not None and not body.team.is_standard
     team = body.team.model_dump(mode="json") if body.team and changed else None
@@ -381,6 +414,9 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
         "plan": plan,
         "team": team,
     }
+    if earlier:
+        # It rests on runs of this workspace, so no other one may get a copy of it.
+        normalized["earlier"] = {"workspace": access.key_hash, "continues": body.continues}
     return {
         "topic": topic,
         "instructions": instructions,
@@ -390,6 +426,31 @@ def _validate_request(body: ResearchCreate, state: WebState, config: AppConfig) 
         "plan": plan,
         "team": team,
         "cache_key": sha256(json.dumps(normalized, sort_keys=True)),
+    }
+
+
+def _run_to_continue(session: Session, workspace_id: str | None, run_id: str) -> dict[str, Any]:
+    """What a new run takes over from a finished one of its workspace, as it is now."""
+    run = store.find_run(session, workspace_id, run_id) if workspace_id else None
+    if run is None:
+        raise ApiError(404, "not_found", "There is no such run in your workspace.")
+    if run.status in repo.ACTIVE_STATUSES:
+        raise ApiError(409, "not_ready", "That run is still at work. Wait until it has finished.")
+    row = repo.get_result(session, run.id)
+    if row is None or run.finished_at is None:
+        raise ApiError(409, "not_ready", f"That run {run.status}, so there is no report to go on.")
+    evidence = row.payload.get("evidence")
+    if not evidence:
+        raise ApiError(
+            409,
+            "no_evidence",
+            "That report is from before version 3, which did not keep what it rests on. "
+            "Start a new run instead.",
+        )
+    day = repo.utc(run.finished_at).date().isoformat()
+    return {
+        "continues": {"id": run.id, "topic": run.topic, "finished_on": day},
+        "kept": evidence,
     }
 
 
@@ -442,6 +503,9 @@ def _check_queue(session: Session, settings: WebSettings) -> None:
         200: {"model": JobCreated, "description": "Existing or cached job returned"},
         **route_errors(
             {
+                401: "The request needs the key of a workspace",
+                404: "No such project or run in the workspace",
+                409: "The run to continue has no findings (yet)",
                 413: "Request body too large",
                 422: "Invalid request",
                 503: "Server busy or not configured",
@@ -459,7 +523,7 @@ def create_research(
     state = get_state(request)
     config = state.require_config()
     settings = state.settings
-    fields = _validate_request(body, state, config)
+    fields = _validate_request(body, state, config, access)
     client = access.client
     if body.project_id and not access.given:
         raise ApiError(401, "workspace_required", "A project needs the key of its workspace.")
@@ -484,8 +548,10 @@ def create_research(
         ) or repo.find_active_duplicate(session, client, fields["cache_key"], workspace_id)
         if existing is not None:
             response.status_code = 200
-            return JobCreated(**job_out(session, existing))
+            return JobCreated(**job_out(session, existing, own=True))
 
+        if body.continues:
+            fields |= _run_to_continue(session, workspace_id, body.continues)
         owner_token = secrets.token_urlsafe(24)
         own = {
             "id": secrets.token_hex(16),
@@ -503,7 +569,7 @@ def create_research(
             if cached is not None:
                 response.status_code = 200
                 if not access.given or (workspace_id and cached.workspace_id == workspace_id):
-                    return JobCreated(**job_out(session, cached, cached=True))
+                    return JobCreated(**job_out(session, cached, cached=True, own=access.given))
                 # A workspace gets a copy that it can keep or delete.
                 own["workspace_id"] = access.open(session, settings).id
                 copy = store.copy_run(session, cached, **own)
@@ -514,7 +580,7 @@ def create_research(
             own["workspace_id"] = access.open(session, settings).id
         job = repo.create_job(session, **own, **fields)
         repo.add_event(session, job.id, "queued", None, "Research job queued", {})
-        payload = job_out(session, job)
+        payload = job_out(session, job, own=True)
 
     state.jobs.submit(payload["id"])
     response.headers["Location"] = f"/api/v1/research/{payload['id']}"
@@ -533,7 +599,7 @@ def get_research(job_id: str, request: Request, access: OptionalWorkspace) -> Jo
         row = repo.get_result(session, job_id) if job.status == JobStatus.SUCCEEDED.value else None
         own = access.may_manage(session, job, None)
         return JobDetail(
-            **job_out(session, job),
+            **job_out(session, job, own=own),
             result=_result_out(job, row) if row else None,
             own=OwnRun(
                 project_id=job.project_id,
@@ -551,9 +617,10 @@ def get_research(job_id: str, request: Request, access: OptionalWorkspace) -> Jo
     summary="Lightweight job status for polling",
     responses=route_errors(_JOB_ERRORS),
 )
-def get_status(job_id: str, request: Request) -> JobOut:
-    _, out = _load_job(get_state(request), job_id)
-    return JobOut(**out)
+def get_status(job_id: str, request: Request, access: OptionalWorkspace) -> JobOut:
+    with get_state(request).db.session() as session:
+        job = find_job(session, job_id)
+        return JobOut(**job_out(session, job, own=access.may_manage(session, job, None)))
 
 
 @router.get(
@@ -595,7 +662,7 @@ def cancel_research(
     if JobStatus(job.status).is_terminal:
         raise ApiError(409, "already_finished", f"The job already {job.status}.")
     state.jobs.cancel(job_id)
-    _, out = _load_job(state, job_id)
+    _, out = _load_job(state, job_id, own=True)
     return JobOut(**out)
 
 
@@ -603,12 +670,12 @@ def cancel_research(
     "/research/{job_id}/resume",
     status_code=202,
     response_model=JobOut,
-    summary="Continue a run that failed or was cancelled",
+    summary="Go on with a run that failed or was cancelled",
     responses=route_errors(
         {
             **_JOB_ERRORS,
             403: "Not the caller's run",
-            409: "The run cannot be continued",
+            409: "The run cannot go on",
             503: "Server busy or not configured",
         }
     ),
@@ -624,12 +691,12 @@ def resume_research(
     with state.jobs.create_lock, state.db.session() as session:
         job = find_job(session, job_id)
         if not access.may_manage(session, job, owner_token):
-            raise ApiError(403, "forbidden", "Only the creator of this run can continue it.")
+            raise ApiError(403, "forbidden", "Only the creator of this run can resume it.")
         if not repo.can_resume(job):
-            raise ApiError(409, "not_resumable", "This run cannot be continued. Start a new one.")
+            raise ApiError(409, "not_resumable", "This run cannot go on. Start a new one.")
         _check_queue(session, state.settings)
         repo.resume_job(session, job, "The run goes on where it stopped")
-        out = JobOut(**job_out(session, job))
+        out = JobOut(**job_out(session, job, own=True))
     state.jobs.submit(job_id)
     return out
 
