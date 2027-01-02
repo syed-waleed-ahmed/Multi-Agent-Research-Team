@@ -175,6 +175,60 @@ def test_the_evidence_says_what_was_read_of_a_paper():
     assert paper["paper"]["journal"] == ""
 
 
+def labels_of(*statements: CheckedStatement) -> list[list[str]]:
+    """What the evidence says about statements that cite the cards of ``sources``."""
+    site = [page(f"https://{name}.a.example/", "It is 40.") for name in ("docs", "www2")]
+    forum, blog = (
+        Source(SearchResult("T", url, ""), kind, ("It is 40.",))
+        for url, kind in (
+            ("https://reddit.com/r/x", SourceKind.FORUM),
+            ("https://someone.medium.com/x", SourceKind.BLOG),
+        )
+    )
+    sources = [*site, B, forum, blog]
+    cards = {n: Card(n, 0, "It is 40.", (quote(s, 0),)) for n, s in enumerate(sources, start=1)}
+    found = Research(sources=sources, verification=Verification(list(statements), cards))
+    return [one["labels"] for one in evidence_data(found, Bibliography())["statements"]]
+
+
+@pytest.mark.parametrize(
+    ("cards", "labels"),
+    [
+        ((1,), ["single_source"]),
+        ((1, 2), ["single_source"]),  # two pages of one site
+        ((1, 3), []),
+        ((4,), ["single_source", "forum_or_blog"]),
+        ((4, 5), ["forum_or_blog"]),
+        ((3, 5), []),
+        ((), []),
+        ((99,), []),
+    ],
+)
+def test_a_statement_says_if_one_source_or_only_a_forum_stands_behind_it(cards, labels):
+    statement = CheckedStatement("It is 40.", Outcome.SUPPORTED, cards, "Key findings")
+
+    assert labels_of(statement) == [labels]
+
+
+def test_only_the_message_of_a_report_gets_labels():
+    sections = ["Zusammenfassung", "Index types", "Key Findings", "Limits"]
+    kept = [CheckedStatement("It is 40.", Outcome.SUPPORTED, (1,), name) for name in sections]
+    removed = CheckedStatement("It is 41.", Outcome.REMOVED, (1,), "Key Findings")
+
+    # The first section is the summary in every outline, also in another language.
+    assert labels_of(*kept, removed) == [["single_source"], [], ["single_source"], [], []]
+
+
+def test_every_statement_says_who_stands_behind_it():
+    data = evidence_data(research(), Bibliography())
+
+    assert [one["origins"] for one in data["statements"]] == [
+        ["a.example"],
+        ["b.example"],
+        ["b.example"],
+    ]
+
+
 def test_cited_pages_come_first_in_the_source_list():
     books = Bibliography()
     books.cite([quote(A, 0)])

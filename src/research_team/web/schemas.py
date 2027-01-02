@@ -453,6 +453,14 @@ class StatementOut(BaseModel):
     findings: list[int] = Field(..., description="Ids of the findings it cites.")
     before: str = Field(..., description="Wording before it was corrected; empty if unchanged.")
     problem: str = Field(..., description="What the fact-checker objected to.")
+    origins: list[str] = Field(
+        default_factory=list,
+        description="Who stands behind it: the sites of its pages, or single papers.",
+    )
+    labels: list[str] = Field(
+        default_factory=list,
+        description="single_source | forum_or_blog; only in the summary and the key findings.",
+    )
 
 
 class EvidenceOut(BaseModel):

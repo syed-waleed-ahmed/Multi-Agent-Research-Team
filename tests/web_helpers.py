@@ -50,6 +50,8 @@ EVIDENCE = {
             "findings": [1],
             "before": "",
             "problem": "",
+            "origins": ["example.org"],
+            "labels": ["single_source"],
         }
     ],
 }

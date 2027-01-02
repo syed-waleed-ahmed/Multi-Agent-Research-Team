@@ -268,6 +268,23 @@ def test_downloads(client):
     assert client.get(f"/api/v1/research/{job['id']}/download?format=exe").status_code == 422
 
 
+def test_evidence_from_before_papers_and_labels_still_loads(monkeypatch):
+    older = {
+        "sources": {"accessed": None, "abstract": False, "paper": None},
+        "statements": {"origins": [], "labels": []},
+    }
+    for part, added in older.items():
+        entries = [{k: v for k, v in one.items() if k not in added} for one in EVIDENCE[part]]
+        monkeypatch.setitem(EVIDENCE, part, entries)
+    with TestClient(make_app()) as client:
+        job = _create(client).json()
+        wait_for_status(client, job["id"], {"succeeded"})
+        evidence = client.get(f"/api/v1/research/{job['id']}/result").json()["evidence"]
+
+    for part, added in older.items():
+        assert evidence[part] == [{**one, **added} for one in EVIDENCE[part]]
+
+
 def test_result_not_ready_returns_409():
     gate = threading.Event()
     with TestClient(make_app(FakeRunner(gate=gate))) as client:

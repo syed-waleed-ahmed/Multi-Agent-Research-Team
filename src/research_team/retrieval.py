@@ -278,6 +278,24 @@ def site_of(url: str) -> str:
     return ".".join(labels[-3 if country else -2 :])
 
 
+# Archives keep the papers of many publishers, so there each paper stands for itself.
+_ARCHIVES = {"arxiv.org", "doi.org", "pmc.ncbi.nlm.nih.gov", "pubmed.ncbi.nlm.nih.gov"}
+
+
+def origin_of(source: Source) -> str:
+    """What counts as one source: everything on a site, or a single paper in an archive."""
+    paper = source.result.paper
+    if paper and paper.doi:
+        return f"doi.org/{paper.doi.lower()}"
+    host = _host(source.url)
+    if host not in _ARCHIVES:
+        return site_of(source.url)
+    path = urlsplit(source.url).path.strip("/").lower()
+    if host == "arxiv.org":  # a paper has a page and a PDF, for each of its versions
+        path = re.sub(r"v\d+$", "", path.rpartition("/")[2].removesuffix(".pdf"))
+    return f"{host}/{path}"
+
+
 # --------------------------------------------------------------------------- #
 # Reading
 # --------------------------------------------------------------------------- #

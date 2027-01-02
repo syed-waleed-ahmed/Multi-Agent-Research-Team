@@ -15,11 +15,11 @@ from urllib.parse import quote, urldefrag
 from .evidence import Quote
 from .pipeline import Research
 from .report import source_title
-from .retrieval import SourceKind, is_on_site
+from .retrieval import SourceKind, is_on_site, origin_of
 from .search import SearchResult, normalize_url
 from .team import TeamSettings
 from .text import without_links
-from .verification import Outcome
+from .verification import CheckedStatement, Outcome
 
 #: Words of a quote that start and end its text fragment.
 _FRAGMENT_WORDS = 5
@@ -166,6 +166,42 @@ def write_evidence(research: Research) -> str:
     return "\n\n".join(parts)
 
 
+# Sections that a reader takes the message of a report from. The first section is one too,
+# whatever it is called: every outline starts with a summary.
+_MESSAGE = re.compile(r"\b(?:summary|key findings|overview)\b", re.I)
+_INFORMAL = {SourceKind.BLOG, SourceKind.FORUM}
+
+
+def _standing(research: Research) -> list[tuple[list[str], list[str]]]:
+    """For each statement, who stands behind it and what a reader should know about that.
+
+    Counted from the pages it cites; no model judges anything here. Only statements that
+    carry the message of the report get a label, and none that were taken out.
+    """
+    statements = research.verification.statements
+    cards = research.verification.cards
+    first = next((s.section for s in statements if s.outcome is not Outcome.REMOVED), "")
+
+    def describe(statement: CheckedStatement) -> tuple[list[str], list[str]]:
+        sources = [
+            source
+            for number in statement.cards
+            if number in cards
+            for source in cards[number].sources
+        ]
+        origins = list(dict.fromkeys(map(origin_of, sources)))
+        labels = []
+        in_message = statement.section == first or _MESSAGE.search(statement.section)
+        if origins and in_message and statement.outcome is not Outcome.REMOVED:
+            if len(origins) == 1:
+                labels.append("single_source")
+            if all(source.kind in _INFORMAL for source in sources):
+                labels.append("forum_or_blog")
+        return origins, labels
+
+    return [describe(statement) for statement in statements]
+
+
 def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, Any]:
     """Plan, pages, findings and checked statements, for whoever shows or checks them."""
     numbers = {
@@ -233,8 +269,12 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
                 "findings": list(statement.cards),
                 "before": statement.before,
                 "problem": statement.problem,
+                "origins": origins,
+                "labels": labels,
             }
-            for statement in research.verification.statements
+            for statement, (origins, labels) in zip(
+                research.verification.statements, _standing(research), strict=True
+            )
         ],
     }
 
