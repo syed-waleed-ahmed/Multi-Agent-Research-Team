@@ -317,6 +317,8 @@ def _is_open() -> ColumnElement[bool]:
 
 def find_run(session: Session, workspace_id: str, job_id: str) -> ResearchJob | None:
     """A run of the workspace that can be opened."""
+    if not _ID.fullmatch(job_id):  # it comes from the caller, and may hold anything
+        return None
     return session.scalars(
         select(ResearchJob).where(
             ResearchJob.id == job_id, ResearchJob.workspace_id == workspace_id, _is_open()

@@ -167,6 +167,7 @@ def test_a_forwarded_address_is_ignored_unless_a_proxy_is_named():
         b'{"topic": "\xff\xfe"}',
         '{"topic": "abc \\ud800"}',
         '{"topic": "abc", "project_id": "\\u0000"}',
+        '{"topic": "abc", "continues": "\\u0000", "plan": {"questions": [{"text": "abc", "query": "a"}]}}',
         "",
     ],
 )
