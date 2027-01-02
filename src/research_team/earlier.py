@@ -63,7 +63,8 @@ class KnownQuote:
             page,
             _KINDS.get(self.kind) or source_kind(self.url),
             tuple(filter(None, (self.before, self.text, self.after))),
-            self.read_on,
+            read_on=self.read_on,
+            kept=True,
         )
         start = 1 if self.before else 0
         return Quote(source, start, start + 1, self.text)

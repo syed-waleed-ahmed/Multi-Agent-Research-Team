@@ -32,6 +32,7 @@ EVIDENCE = {
             "published": None,
             "problem": "",
             "read_on": None,
+            "reused": False,
         }
     ],
     "findings": [

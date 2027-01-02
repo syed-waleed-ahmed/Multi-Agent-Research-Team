@@ -75,9 +75,11 @@ class Source:
     result: SearchResult
     kind: SourceKind
     sentences: tuple[str, ...]
-    #: Day on which an earlier run read it; empty if this run did. It then holds only the
-    #: sentences that were kept (see :mod:`research_team.earlier`).
+    #: The day it was read, as an ISO date; empty if that was not noted.
     read_on: str = ""
+    #: Whether an earlier run read it and this one did not. It then holds only the sentences
+    #: that were kept (see :mod:`research_team.earlier`).
+    kept: bool = False
 
     @property
     def url(self) -> str:

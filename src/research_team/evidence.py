@@ -48,8 +48,7 @@ class Card:
     @property
     def read_on(self) -> str:
         """The day since which nobody looked at its pages; empty if this run read them."""
-        days = (quote.source.read_on for quote in self.quotes)
-        return min(filter(None, days), default="")
+        return min((s.read_on for s in self.sources if s.kept), default="")
 
     @property
     def sources(self) -> tuple[Source, ...]:

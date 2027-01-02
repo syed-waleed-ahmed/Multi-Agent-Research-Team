@@ -192,7 +192,8 @@ def test_evidence_without_the_fields_for_earlier_runs_is_enough(client, runner):
     key = new_key()
     first = finished(client, "A topic", key)
     older = copy.deepcopy(EVIDENCE)
-    del older["questions"][0]["asked_on"], older["sources"][0]["read_on"]
+    del older["questions"][0]["asked_on"]
+    del older["sources"][0]["read_on"], older["sources"][0]["reused"]
     (found,) = older["findings"]
     del found["found_on"], found["quotes"][0]["before"], found["quotes"][0]["after"]
     change_evidence(client, first, older)
@@ -444,8 +445,8 @@ def test_a_remembered_finding_is_marked_in_the_report_and_in_the_log():
         result = client.get(f"{RESEARCH}/{job_id}/result").json()
         found = {f["id"]: f["found_on"] for f in result["evidence"]["findings"]}
         assert found == {1: day, 2: None, 3: None}
-        pages = {s["url"]: s["read_on"] for s in result["evidence"]["sources"]}
-        assert pages[elsewhere] == day and pages[GUIDE] is None
+        pages = {s["url"]: (s["read_on"], s["reused"]) for s in result["evidence"]["sources"]}
+        assert pages[elsewhere] == (day, True) and pages[GUIDE] == (None, False)
         assert f"made on {day}" in result["methodology_markdown"]
         assert f", found on {day})" in user(engine.models, "write", 1)
         log = client.get(f"{RESEARCH}/{job_id}/log").json()

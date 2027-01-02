@@ -145,7 +145,7 @@ def earlier_pages(research: Research) -> list[Source]:
     pages: dict[str, Source] = {}
     for card in (research.verification.cards or {c.number: c for c in research.cards}).values():
         for source in card.sources:
-            if source.read_on and normalize_url(source.url) not in read:
+            if source.kept and normalize_url(source.url) not in read:
                 pages.setdefault(normalize_url(source.url), source)
     return list(pages.values())
 
@@ -193,7 +193,8 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "kind": source.kind.value,
             "published": source.result.published,
             "problem": "",
-            "read_on": None,
+            "read_on": source.read_on or None,
+            "reused": False,
         }
         for source in research.sources
     ]
@@ -208,6 +209,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "published": source.result.published,
             "problem": problems.get(address, ""),
             "read_on": source.read_on,
+            "reused": True,
         }
         for address, source in earlier.items()
     ]
@@ -220,6 +222,7 @@ def evidence_data(research: Research, bibliography: Bibliography) -> dict[str, A
             "published": result.published,
             "problem": problem,
             "read_on": None,
+            "reused": False,
         }
         for result, problem in research.unread
         if normalize_url(result.url) not in earlier

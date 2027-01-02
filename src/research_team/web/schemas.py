@@ -435,8 +435,9 @@ class PageOut(BaseModel):
     published: str | None = None
     problem: str = Field(..., description="Why the page could not be read; empty if it was.")
     read_on: str | None = Field(
-        default=None, description="Day on which an earlier run read it; null if this one did."
+        default=None, description="Day on which it was read; null if that was not noted."
     )
+    reused: bool = Field(default=False, description="An earlier run read it, and this one did not.")
 
 
 class QuoteOut(BaseModel):

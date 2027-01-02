@@ -161,7 +161,7 @@ def run_stats(result: ResearchResult) -> dict[str, Any]:
     outcomes = Counter(statement["outcome"] for statement in evidence.get("statements", ()))
     pages = evidence.get("sources", ())
     # Pages behind findings of earlier runs were read by those.
-    own = [page for page in pages if not page.get("read_on")]
+    own = [page for page in pages if not page.get("reused")]
     return {
         "duration_seconds": round(result.duration_seconds, 2),
         "tokens": result.total_tokens,

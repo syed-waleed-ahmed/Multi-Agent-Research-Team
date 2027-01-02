@@ -358,8 +358,10 @@ export interface PageOut {
   published: string | null;
   /** Why the page could not be read; empty if it was. */
   problem: string;
-  /** Day on which an earlier run read it; nothing if this run did. */
+  /** Day on which it was read; nothing if that was not noted. */
   read_on?: string | null;
+  /** An earlier run read it, and this one did not. */
+  reused?: boolean;
 }
 
 export interface QuoteOut {

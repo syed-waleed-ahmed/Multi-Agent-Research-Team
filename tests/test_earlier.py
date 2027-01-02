@@ -104,10 +104,10 @@ def test_the_evidence_says_what_comes_from_the_earlier_run(evidence):
         (2, 1, DAY),
         (3, 2, None),
     }
-    assert {(s["url"], s["number"], s["read_on"]) for s in found["sources"]} == {
-        (GUIDE, 1, DAY),
-        (BLOG, None, DAY),
-        (RECALL, 2, None),
+    assert {(s["url"], s["number"], s["read_on"], s["reused"]) for s in found["sources"]} == {
+        (GUIDE, 1, DAY, True),
+        (BLOG, None, DAY, True),
+        (RECALL, 2, None, False),
     }
     old = next(f for f in found["findings"] if f["id"] == 1)
     assert old["quotes"] == evidence["findings"][0]["quotes"]
@@ -172,7 +172,7 @@ def test_a_page_that_is_read_again_decides_about_its_old_quotes(evidence):
     assert 1 in kept and 2 not in kept  # the words of the second one are no longer there
     assert kept[1]["found_on"] == DAY  # where it is from, although its page is of today
     assert kept[1]["quotes"][0]["before"] == "News first."
-    assert {s["read_on"] for s in result.evidence["sources"]} == {None}
+    assert not any(source["reused"] for source in result.evidence["sources"])
     assert ", found on" not in user(models, "write")
     done = [e.data for e in events if e.type is EventType.STAGE_COMPLETED and "left_out" in e.data]
     assert [(data["reused"], data["left_out"]) for data in done] == [(1, 1)]

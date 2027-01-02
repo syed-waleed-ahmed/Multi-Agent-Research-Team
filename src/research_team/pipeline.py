@@ -428,7 +428,7 @@ class ResearchRun:
             kept.append(card)
         research.cards = [*new, *kept]
         # A correction may use their sentences too.
-        pages = (source for card in kept for source in card.sources if source.read_on)
+        pages = (source for card in kept for source in card.sources if source.kept)
         research.index.add(dict.fromkeys(pages))
         return {"reused": len(kept), "left_out": len(old) - len(kept)}
 

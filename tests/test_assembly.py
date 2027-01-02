@@ -164,7 +164,7 @@ def test_the_evidence_as_data_connects_statements_findings_and_pages():
         "Higher values are slower.",
     )
     assert found["found_on"] is None
-    assert {source["read_on"] for source in data["sources"]} == {None}
+    assert {(source["read_on"], source["reused"]) for source in data["sources"]} == {(None, False)}
 
 
 def test_cited_pages_come_first_in_the_source_list():
