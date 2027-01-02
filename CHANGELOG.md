@@ -2,70 +2,128 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic
+Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Research can be kept, continued and shaped, without an account.
+Research can be kept, continued and shaped without an account. The website is new, and a run can also search for papers.
 
 ### Added
 
-- Workspaces: a random key, made in the browser, opens the runs, projects and settings that belong to it. The server
-  stores only its hash. Runs in a workspace stay for 90 days, pinned ones for as long as they are pinned, and everything
-  can be deleted at once.
-- Projects with an objective and default settings for their runs.
-- A list of runs with search and filters, and the deletion of a run.
-- The plan can be seen and changed before a run (`POST /api/v1/plan`).
-- Team settings for a run: notes for the Planner, the Researcher and the Writer, up to three own Researchers, a code
+- **Workspaces.** A random key, made in the browser, opens the runs, projects and settings that belong to it, and the
+  server stores only its hash. Runs in a workspace stay for 90 days, and pinned runs do not expire. Everything can be
+  deleted at once. A workspace that nobody opens for 180 days is deleted with its runs.
+- **A new website for the workspace**, with pages for runs, projects, sources, comparison, analytics, the team and
+  settings. Next to a report, the evidence inspector shows the quotes and the verdict of the selected statement. The key
+  can be saved as a recovery file. Runs from the list that the browser kept until now are moved into the workspace if
+  their token is known.
+- **Further questions for a finished run** (`continues` in `POST /api/v1/research`). A new run keeps the findings of the
+  earlier one, researches only the new questions, and writes and checks one report from both. The earlier report does
+  not change.
+- **Papers.** With a free `OPENALEX_API_KEY`, a run also searches OpenAlex if its plan asks for papers (`papers`).
+  Papers are read in addition to the web pages, and a failed search for papers does not affect the run.
+- **PubMed.** Articles on PubMed and PubMed Central are read through the official interface of the NCBI. Before, they
+  could not be read. An article that PubMed or OpenAlex marks as retracted is left out. `NCBI_API_KEY` is optional and
+  only raises the rate limit.
+- **Plan preview.** The plan can be seen and changed before a run (`POST /api/v1/plan`). `PLANS_PER_IP_PER_HOUR` and
+  `PLANS_PER_DAY` limit it.
+- **Team settings for a run:** notes for the Planner, the Researcher and the Writer, up to three own Researchers, a code
   example always or never, and sites to use or to leave out. The methodology of the report names them.
-- A run that failed or was cancelled can go on where it stopped, without repeating a model request, a search or a page.
+- **A memory for the runs of a workspace**, off by default (`memory` in the team settings). Each question is offered up
+  to three confirmed findings of earlier runs in addition to the same web search. The report says on which day their
+  pages were read. `MEMORY_DAYS` limits their age.
+- Projects with an objective and default settings for their runs.
+- A list of runs with search and filters. A run can be pinned, moved to a project and deleted.
+- A run that failed or was cancelled can be resumed where it stopped, without repeating a model request, a search or a
+  page (`POST /api/v1/research/{id}/resume`).
 - The sources of all runs in a workspace, with the reports that cite them, and figures about its runs, agents, models
   and checks. Costs are shown only if the operator enters prices (`MODEL_PRICES`).
-- `GET /api/v1/research/{id}/log`: all events of a run as JSON.
+- The cited pages as BibTeX (`GET /api/v1/research/{id}/download?format=bib`), with authors, journal, year and DOI where
+  they are known.
+- The evidence of a report names the website or the paper behind each statement (`origins`). It labels statements of the
+  summary and the key findings that rest on a single one or only on forums and blogs (`labels`).
+- The evidence also holds the sentences around each quote (`before`, `after`), the day on which a page was read
+  (`accessed`), what is known about a paper (`paper`), and whether only its abstract was read (`abstract`). `asked_on`,
+  `found_on` and `reused` mark what comes from an earlier run.
+- `GET /api/v1/research/{id}/log`: all events of a run as JSON. The event types `findings` and `findings_reused` are
+  new.
+- `LOG_FORMAT=json` writes the log as JSON. Each request to a model, a search provider or a page has one line with its
+  outcome and its time.
+- `GET /api/health/ready` says how the last requests to the model, search and paper providers went (`services`).
+- `MAX_EVENT_STREAMS` limits the open live views of all visitors together.
+- `EPHEMERAL_DISK` tells the website whether results are lost with a restart. The Docker image sets it to `true`.
+- A load test, `python -m tests.load`.
+- New documents: a comparison with other research systems (`docs/LANDSCAPE.md`), a roadmap (`docs/ROADMAP.md`) and an
+  index (`docs/README.md`).
 
 ### Changed
 
-- A run that a restart of the server ends goes on by itself, at most three times. It used to fail as `interrupted`.
+- A run that a restart of the server interrupts is resumed by itself, at most three times. Before, it failed with the
+  error `interrupted`.
 - Deleted and expired runs count against the quota of their day.
+- The Docker image installs the versions in `uv.lock`, which are the ones that CI tests. Before, it installed the newest
+  ones on the day of the build.
+- The live view of a run reads the database once for everybody who follows it.
+- The default of `GEMINI_MODEL` is `gemini-3.5-flash-lite`.
+- An installed package finds the `.env` file in the working directory.
+- `GET /api/v1/research/{id}/status` accepts `X-Workspace-Key`.
+- `--check-claims` and the evaluation read PubMed through the official interface too.
+- All documents are rewritten, and the limits of the providers are those of 2 January 2027.
+
+### Removed
+
+- `requirements.txt`. `pyproject.toml` names the dependencies, and `uv.lock` holds their tested versions.
+
+### Fixed
+
+- The website no longer says that results are temporary whenever the server uses SQLite. `EPHEMERAL_DISK` decides.
+- `CODE_OF_CONDUCT.md` holds the complete text of the Contributor Covenant 2.1.
+
+### Security
+
+- The log no longer contains search words, the text of statements or whole run ids. A whole id is the link to a run.
+- Many requests to `GET /api/health/ready` at the same time cause one request to the model provider and not one each.
 
 ## [3.0.0] - in preparation
 
-The research engine is new. Agents used to write from search excerpts; now they read the pages, and every statement is
-checked before the report is delivered.
+The research engine is new. Before, the agents wrote from the excerpts of the search results. Now they read the pages,
+and every statement is checked before the report is delivered.
 
 ### Added
 
-- Five agents in a fixed order: a Planner, a Researcher, a Coder that works only when the plan asks for it, a Writer
-  and a Fact-checker. The Writer sees findings with quotes, never a whole page.
-- The Fact-checker compares every statement with the sentences it cites. What does not hold is corrected once or
-  removed, and what could not be checked is marked in the report.
+- Five agents in a fixed order: a Planner, a Researcher, a Coder that works only when the plan asks for it, a Writer and
+  a Fact-checker. The Writer sees findings with quotes and never a whole page.
+- The Fact-checker compares every statement with the sentences it cites. A statement that does not hold is corrected
+  once or removed, and one that could not be checked is marked in the report.
 - Citations open the page at the quoted words, in browsers that support text fragments.
-- A report ends with the questions that the pages did not answer, taken from the Researcher's notes.
-- Evidence tab in the web app and `evidence` in the API: each statement with its outcome, its quotes, what was changed
-  and why, the planned questions, and what the pages did not answer.
+- A report ends with the questions that the pages did not answer. They come from the Researcher's notes.
+- The evidence behind a report, as a tab in the web app and as `evidence` in the API. It holds each statement with its
+  outcome, its quotes, what was changed and why, the planned questions, and what the pages did not answer.
 - `GET /api/v1/meta` describes the agents (`agents`) and what each depth may use (`depth_limits`).
-- New event types `stage_skipped`, `page_read` and `quota_wait`, the stage status `skipped`, and the counter `pages`.
-- The engine reads the provider's quota headers and waits before a request that would not fit.
+- The event types `stage_skipped`, `page_read` and `quota_wait`, the stage status `skipped` and the counter `pages`.
+- The engine reads the quota headers of the provider and waits before a request that would not fit.
 - Development topics for the evaluation (`evals/dev_topics.json`, `--set dev`). Prompts are tuned on them, so that the
   12 test topics stay unseen until the final measurement.
 - `python -m evals report --against <run>` compares a run with earlier ones.
 
 ### Changed
 
-- **The server opens web pages.** It reads pages that the search returned, through a reader that accepts public
-  addresses only; [SECURITY.md](SECURITY.md) has the details. Versions 1 and 2 never did.
+- **The server opens web pages.** It reads pages that the search returned, through a reader that accepts only public
+  addresses. Versions 1 and 2 never opened a page. [SECURITY.md](SECURITY.md) has the details.
 - The stages of a run are `planning`, `research`, `coding`, `writing` and `checking`. Runs made with version 2 keep
   their stages and still open.
-- The depths mean questions and pages: 2 and 4 for `quick`, 4 and up to 10 for `standard`, 6 and up to 16 for `deep`.
-- On Groq a run uses two models: the configured one selects evidence and writes, `openai/gpt-oss-20b` plans and checks.
-- `--max-tokens` and `SYNTHESIS_MAX_TOKENS` limit the report alone, by default to 5,000 tokens. `--timeout` is the limit
-  for one model request.
-- `run_research_workflow`, `ResearchOptions` and `ResearchResult` are in `research_team.workflow`; importing them from
+- The depth sets the number of questions and pages: 2 and 4 for `quick`, 4 and up to 10 for `standard`, 6 and up to 16
+  for `deep`.
+- On Groq a run uses two models. The configured one selects evidence and writes, and `openai/gpt-oss-20b` plans and
+  checks.
+- `--max-tokens` and `SYNTHESIS_MAX_TOKENS` limit only the report, by default to 5,000 tokens. `--timeout` limits a
+  single model request.
+- `run_research_workflow`, `ResearchOptions` and `ResearchResult` are in `research_team.workflow`. Importing them from
   `research_team` works as before.
 - A failed run says whether the search found nothing, no page could be read, or the pages did not answer.
-- Links to sources no longer carry tracking parameters such as `utm_source` and `srsltid`, and two addresses that
-  differ only in them count as one page.
+- Links to sources carry no tracking parameters such as `utm_source` and `srsltid`. Two addresses that differ only in
+  them count as one page.
 
 ### Removed
 
@@ -73,19 +131,27 @@ checked before the report is delivered.
   needs 74 MB of memory after its start instead of 346 MB.
 - `--max-rpm`, `GROQ_MAX_TOKENS`, `MAX_RPM` and the factories `build_llm` and `build_search_tool`, which belonged to
   CrewAI. The variables are ignored.
-- `constraints/security.txt`: the packages it held back are no longer installed.
+- `constraints/security.txt`. The packages that it held back are no longer installed.
 
 ### Fixed
 
 - A search that fails because of a lost connection or an error of the provider is sent once more.
-- Links, images and HTML that a model writes, or that stand in the title of a page, can no longer be clicked in a
-  report. Only the links that code builds from the sources work.
-- `--check-claims` reads a page as a visitor sees it: text that is hidden by the page, form menus and embedded
-  frames are left out, and a sentence that is broken over several lines of the page source is one sentence.
-- `--check-claims` no longer sends the request for one site over the connection of another site at the same address,
-  and gives up on a page that takes longer than 30 seconds.
+- `--check-claims` reads a page as a visitor sees it. It leaves out hidden text, form menus and embedded frames, and it
+  reads a sentence that is broken over several lines of the page source as one sentence.
+- `--check-claims` gives up on a page that takes longer than 30 seconds.
 - The message of a rejected request no longer adds that the problem is usually temporary.
 - The activity list no longer counts waits for a rate limit as "retry 4 of 3".
+
+### Security
+
+- Links, images and HTML that a model writes, or that stand in the title of a page, can no longer be clicked in a
+  report, also if they are written in unusual Markdown. Only the links that code builds from the sources work.
+- A page cannot stop the server with text that is slow to take apart, with compressed data that unpacks to gigabytes, or
+  by sending slowly.
+- Invisible characters are removed from pages, from the input of visitors and from the answers of models.
+- IPv6 addresses that carry a private address are refused.
+- `--check-claims` no longer sends the request for one site over the connection of another site at the same address.
+- All addresses of an IPv6 /64 network count as one visitor, so a new address brings no new quota.
 
 ## [2.3.0] - 2027-01-01
 
@@ -451,7 +517,8 @@ First production-ready release.
 - Configured mypy to skip third-party stubs (for example numpy's PEP 695 `type` statements) so CI type-checking passes
   across the Python 3.10-3.12 matrix.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/syed-waleed-ahmed/Multi-Agent-Research-Team/compare/v2.1.3...v2.2.0
