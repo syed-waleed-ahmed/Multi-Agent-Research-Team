@@ -49,7 +49,8 @@ Enter both keys in `.env`. Then choose one of the two ways.
 
 ```bash
 docker build -t multi-agent-research-team .
-docker run --rm -p 8000:8000 --env-file .env -v research-data:/app/data multi-agent-research-team
+docker run --rm -p 8000:8000 --env-file .env -e EPHEMERAL_DISK=false \
+  -v research-data:/app/data multi-agent-research-team
 ```
 
 **With Python 3.10 or newer and Node.js 22.22 or newer:**
@@ -84,6 +85,7 @@ flowchart LR
 
 1. The **Planner** splits the topic into questions with a search for each. You can change them before the run.
 2. Code searches, opens the best pages and numbers their sentences. It opens only addresses that a search returned.
+   Articles on PubMed are read through its official interface.
 3. The **Researcher** selects the sentences that answer each question and notes what is missing. Deeper runs search for
    that once more.
 4. The **Coder** writes a short example if the plan asks for one. Python code is checked for its syntax and never run.
@@ -107,11 +109,20 @@ flowchart LR
 - **Live progress.** Each search, page, request and wait is shown when it happens.
 - **Evidence inspector, source library, comparison and analytics.** See what a statement rests on, which pages your runs
   read, how two reports differ, and how many requests and tokens each agent used.
-- **Reports** as technical report, executive brief or tutorial, with download as Markdown or JSON and a print view.
-- **Runs that survive.** After a restart of the server a run continues where it stopped. A run that ended because a
-  quota was used up can be continued later.
+- **Reports** as technical report, executive brief or tutorial, with download as Markdown or JSON, the cited pages as
+  BibTeX, and a print view.
+- **Runs that survive.** After a restart of the server a run goes on where it stopped. A run that ended because a quota
+  was used up can be resumed later.
 - **Several model providers.** Groq is the default; Gemini, OpenRouter, Ollama and any server with the chat API of
   OpenAI work too, also as a fallback.
+
+The engine and the [API](docs/API.md) can do more than the website offers:
+
+- **Further questions.** A finished run can be continued. The new report keeps what was found and adds the answers.
+- **Memory of a workspace.** New runs are offered confirmed findings of earlier ones, marked with their day, and search
+  the web as usual. It is off by default.
+- **Papers.** With a free key for OpenAlex a run also searches for papers if its plan asks for them.
+- **Labels** for statements that rest on a single source, or only on forums and blogs.
 
 | A run at work | Landing page |
 | --- | --- |
@@ -154,6 +165,7 @@ Settings are environment variables or lines in `.env`. These are the ones to kno
 | `GROQ_API_KEY` | | Language models |
 | `SERPER_API_KEY` | | Web search |
 | `TAVILY_API_KEY` | | Second web search, or the only one |
+| `OPENALEX_API_KEY` | | Search for papers |
 | `LLM_PROVIDER`, `LLM_FALLBACK_PROVIDERS` | `groq` | Other model providers, and who takes over when a quota is used up |
 | `DATABASE_URL` | SQLite file in `data/` | Postgres for a server without a durable disk |
 | `JOBS_PER_IP_PER_DAY`, `GLOBAL_JOBS_PER_DAY` | `10`, `100` | Runs for one visitor and for all |
@@ -166,7 +178,8 @@ Settings are environment variables or lines in `.env`. These are the ones to kno
   whether the source is right. Open the links before you rely on an important statement.
 - **The quality of version 3 has not been measured yet.** The [evaluation](docs/EVALUATION.md) describes the method and
   has results for version 2 only.
-- **Only text pages are read.** PDF files, pages behind a login and pages that need JavaScript are not.
+- **Only text pages are read.** PDF files, pages behind a login and pages that need JavaScript are not. Of an article on
+  PubMed only the abstract is read.
 - **Free plans are small.** Groq allows 100 requests a day for each model, and a run needs several. Runs wait when a
   limit for the minute is reached. [docs/FREE_TIER_INFRASTRUCTURE.md](docs/FREE_TIER_INFRASTRUCTURE.md) has the numbers.
 - **One server instance.** The application is made for a small group of users, not for heavy traffic.

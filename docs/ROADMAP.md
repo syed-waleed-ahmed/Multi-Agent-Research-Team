@@ -15,7 +15,14 @@ What works, what waits for a key or an account, what is being built, and what wa
 | Projects with default settings | Runs on one subject belong together and share their instructions. |
 | Plan preview and team settings | The questions decide what a report contains, so they can be changed before the run. |
 | Source library, comparison of two runs, analytics | What was read, what changed and what it used can be traced to stored runs. |
-| Continuing a stopped run | A used-up quota should not cost the work that is done. |
+| Resuming a stopped run | A used-up quota should not cost the work that is done. |
+| Further questions for a finished run (API) | A new run can build on the evidence that an earlier one already has. |
+| Workspace memory (API) | Confirmed findings of earlier runs can be used again, with the day on which their page was read. |
+| Articles on PubMed, read through its official interface | They could not be opened as web pages. |
+| Labels for statements that rest on one source or only on forums and blogs (API) | A quote can be exact and its source still weak. |
+| Cited pages as BibTeX | Sources can go into a paper or a reference manager. |
+| Logs as JSON, and how the last requests to each provider went | An operator can follow one run through the log and sees when a provider fails. |
+| Tests with hostile pages, and a load test | The defence against web pages and the limits for visitors are tested and not assumed. |
 | Command line, HTTP API and downloads | Reports can be used without the website. |
 | `--check-claims` and the evaluation in `evals/` | The quality of reports can be measured instead of guessed. |
 
@@ -26,6 +33,7 @@ What works, what waits for a key or an account, what is being built, and what wa
 | A second search provider | `TAVILY_API_KEY` next to `SERPER_API_KEY` | One used-up search quota no longer ends every run. |
 | Other model providers as a fallback | A key for Gemini or OpenRouter, or a server of your own, in `LLM_FALLBACK_PROVIDERS` | A run can finish when the first provider has no quota left. |
 | Results that survive a restart on a free host | A Postgres database in `DATABASE_URL`, for example from Neon | The disk of a free Render service is empty after each restart. |
+| Search for papers in OpenAlex | `OPENALEX_API_KEY` | Papers are often the best source, and web search finds them only by chance. This has been tested with recorded answers only and not yet with a live key. |
 | Costs in the analytics | Prices in `MODEL_PRICES` | The project does not guess prices, because they change. |
 
 [DEPLOYMENT.md](DEPLOYMENT.md) explains how to set them.
@@ -34,12 +42,7 @@ What works, what waits for a key or an account, what is being built, and what wa
 
 | Work | Why |
 | --- | --- |
-| Scholarly search and BibTeX export | Papers are often the best source, and web search finds them only by chance. |
-| New questions for a finished run | They can build on the evidence that the run already has. |
-| Workspace memory | Findings of earlier runs can be used again, with their age shown. |
-| Tests with hostile pages | The defence against instructions in web pages should be measured, not assumed. |
-| Load test | The limits for the number of visitors should rest on a measurement. |
-| Structured logs | An operator should be able to follow one run through the log. |
+| The website for further questions, the memory, papers and the labels | The engine and the API have these functions, and the website does not offer them yet. |
 
 ## Proposed
 
@@ -48,8 +51,7 @@ What works, what waits for a key or an account, what is being built, and what wa
 | Evaluation of version 3 on the 12 test topics | The published results belong to version 2, so the quality of version 3 is not known in figures. |
 | A test of the Fact-checker with planted errors | It would show how many wrong statements the check finds and how many right ones it rejects. |
 | Verdicts labelled by people | A model judges in the evaluation, and nobody has measured how often it is wrong. |
-| A mark for findings that rest on one site or on a forum | A quote can be exact and its source still weak. |
-| Medical papers from PubMed | General web search covers them badly. Its E-utilities interface is meant for programs. |
+| A measurement of what the question about papers changes | With a key for OpenAlex the Planner is asked whether papers help. Nobody has measured how that affects its plans. |
 | Reading PDF files | Some sources exist only as PDF, for example labels of approved medicines. It needs a parser that is safe with unknown files. |
 | Shared workspaces for a team | One key for everybody gives full access to everybody. Roles would need accounts. |
 | A separate worker process | Runs would no longer share memory and restarts with the web server. |
@@ -69,7 +71,7 @@ usable on free tiers.
 | Tools for agents | An agent that reads web pages must not be able to start anything ([D20](DESIGN_DECISIONS.md#d20-visitors-shape-the-content-not-the-powers)). |
 | Several writers at once | Sections written in parallel do not fit together and repeat each other. |
 | An agent framework | No agent needs a tool loop, and a framework costs memory on a small server ([D9](DESIGN_DECISIONS.md#d9-a-custom-model-client-and-no-agent-framework)). |
-| Embeddings and a vector database | A run reads at most 16 pages; word statistics find the passages without a quota or an index ([D18](DESIGN_DECISIONS.md#d18-passages-by-word-statistics)). |
+| Embeddings and a vector database | A run reads at most 16 pages and 6 papers; word statistics find the passages without a quota or an index ([D18](DESIGN_DECISIONS.md#d18-passages-by-word-statistics)). |
 | Redis or Celery | One more service to host for a queue that fits into the database ([D5](DESIGN_DECISIONS.md#d5-runs-are-stored-before-they-start)). |
 | User accounts | They would bring personal data and a sign-in before the first try ([D11](DESIGN_DECISIONS.md#d11-links-and-keys-instead-of-accounts)). |
 | One number for the quality of a report | It would hide which statement is weak. The outcomes are counted instead. |

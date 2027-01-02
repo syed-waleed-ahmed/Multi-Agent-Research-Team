@@ -93,7 +93,8 @@ SimpleQA has short factual answers; it does not measure long reports.
 The experimental Auto Research mode grades each claim against the passages it cites, as supported, partially supported,
 contradicted or unverified.
 
-*For this project:* the verdicts are close to those used here. The sources are also a model for a scholarly search.
+*For this project:* the verdicts are close to those used here. Like it, this project searches for papers and reads
+PubMed, as an addition to the web search.
 
 ### NVIDIA Deep Researcher Agent
 
@@ -281,7 +282,8 @@ not because it was shown to fail.
 | Agents that search until they are satisfied | Left out. The cost would be open and a page could prolong a run. |
 | Discussion between agents | Left out for its cost. |
 | Tools and sandboxes for agents | Left out. An agent that reads web pages has no tool. |
-| Embeddings and a vector database | Left out. A run reads at most 16 pages. |
+| Embeddings and a vector database | Left out. A run reads at most 16 pages and 6 papers. |
+| A search for papers | Taken as an addition to the web search, with OpenAlex and PubMed. |
 | Errors planted to test the checker | Proposed on the [roadmap](ROADMAP.md). |
 
 One weakness that FORGE describes exists here in a small form: the Researcher can name what is missing, and its words
