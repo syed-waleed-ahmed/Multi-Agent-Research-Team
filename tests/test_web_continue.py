@@ -133,6 +133,8 @@ def test_further_questions_lead_to_one_report_from_both_runs():
             (1, 1),
             (2, 1),
         ]
+        figures = client.get("/api/v1/analytics", headers=key).json()
+        assert (figures["pages_read"], figures["searches"]) == (3, 3)
         sources = client.get("/api/v1/sources", headers=key).json()["sources"]
         assert {s["url"]: len(s["runs"]) for s in sources}[GUIDE] == 2
 
@@ -264,6 +266,25 @@ def test_a_continued_run_that_stopped_goes_on_without_the_earlier_one():
         evidence = client.get(f"{RESEARCH}/{job_id}/result").json()["evidence"]
         assert [finding["id"] for finding in evidence["findings"]] == [3, 1, 2]
         assert column(client, job_id, "kept") is None
+
+
+def test_a_cancelled_continuation_can_be_taken_up_again(client, runner):
+    key = new_key()
+    first = finished(client, "A topic", key)
+    runner.gate = threading.Event()
+    job_id = go_on(client, first, key).json()["id"]
+    wait_for_status(client, job_id, {"running"})
+
+    cancelled = client.post(f"{RESEARCH}/{job_id}/cancel", headers=key)
+    assert (cancelled.status_code, cancelled.json()["continues"]["id"]) == (202, first)
+    wait_for_status(client, job_id, {"cancelled"})
+    runner.gate.set()
+    resumed = client.post(f"{RESEARCH}/{job_id}/resume", headers=key)
+    assert (resumed.status_code, resumed.json()["continues"]["id"]) == (202, first)
+    wait_for_status(client, job_id, {"succeeded"})
+
+    given = [call["options"].continues for call in runner.calls[1:]]
+    assert len(given) == 2 and given[0].cards[0].statement == given[1].cards[0].statement
 
 
 def test_a_run_that_cannot_go_on_keeps_no_copy(client, runner):

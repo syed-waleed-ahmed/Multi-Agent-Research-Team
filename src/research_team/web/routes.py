@@ -18,7 +18,7 @@ Versioned resource endpoints (``/api/v1``):
 * ``GET  /research/{id}/log``          — the same events at once, as JSON
 * ``GET  /research/{id}/result``       — final result (409 until it succeeds)
 * ``POST /research/{id}/cancel``       — cancel (requires ``X-Owner-Token``)
-* ``POST /research/{id}/resume``       — continue a run that stopped (the same)
+* ``POST /research/{id}/resume``       — go on with a run that stopped (the same)
 * ``GET  /research/{id}/download``     — Markdown or JSON download
 
 Access model: job ids are unguessable (128-bit random), so a job URL acts as a
@@ -661,12 +661,12 @@ def cancel_research(
     "/research/{job_id}/resume",
     status_code=202,
     response_model=JobOut,
-    summary="Continue a run that failed or was cancelled",
+    summary="Go on with a run that failed or was cancelled",
     responses=route_errors(
         {
             **_JOB_ERRORS,
             403: "Not the caller's run",
-            409: "The run cannot be continued",
+            409: "The run cannot go on",
             503: "Server busy or not configured",
         }
     ),
@@ -682,9 +682,9 @@ def resume_research(
     with state.jobs.create_lock, state.db.session() as session:
         job = find_job(session, job_id)
         if not access.may_manage(session, job, owner_token):
-            raise ApiError(403, "forbidden", "Only the creator of this run can continue it.")
+            raise ApiError(403, "forbidden", "Only the creator of this run can resume it.")
         if not repo.can_resume(job):
-            raise ApiError(409, "not_resumable", "This run cannot be continued. Start a new one.")
+            raise ApiError(409, "not_resumable", "This run cannot go on. Start a new one.")
         _check_queue(session, state.settings)
         repo.resume_job(session, job, "The run goes on where it stopped")
         out = JobOut(**job_out(session, job, own=True))

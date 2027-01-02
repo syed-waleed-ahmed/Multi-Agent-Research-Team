@@ -295,7 +295,7 @@ def _add_usage(known: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[
 
 
 def can_resume(job: ResearchJob) -> bool:
-    """Whether a run that stopped can be continued."""
+    """Whether a run that stopped can go on."""
     return (
         job.status in (JobStatus.FAILED.value, JobStatus.CANCELLED.value)
         and job.error_code in _RESUMABLE

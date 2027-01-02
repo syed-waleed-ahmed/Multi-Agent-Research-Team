@@ -235,7 +235,7 @@ class JobOut(BaseModel):
     cached: bool = Field(default=False, description="True when served from a recent identical run.")
     result_available: bool = False
     resumable: bool = Field(
-        default=False, description="Whether `POST /research/{id}/resume` can continue it."
+        default=False, description="Whether `POST /research/{id}/resume` lets it go on."
     )
     continues: ContinuedRun | None = Field(
         default=None, description="The finished run whose findings this one started with."
