@@ -115,7 +115,7 @@ The free Postgres of Render is not recommended: it expires 30 days after its cre
 
 ## How many runs fit
 
-The daily requests of the language models are the tightest limit. A run makes these requests:
+The daily tokens of the language models are the tightest limit. A run makes these requests:
 
 | Agent | Model on Groq | Requests |
 | --- | --- | --- |
@@ -129,10 +129,14 @@ The daily requests of the language models are the tightest limit. A run makes th
 An answer that cannot be used is asked for once more. The analytics page of a workspace shows the requests and tokens
 that runs really used, for each agent and model.
 
-The Render blueprint allows 20 runs a day in total (`GLOBAL_JOBS_PER_DAY`), so that a visitor reads that the day is full
-instead of seeing a run fail. Free plans are enough for a demonstration and for personal use. For more, use a paid plan
-of the model provider, more memory for `MAX_CONCURRENT_JOBS`, or your own models. None of them needs a change in the
-code.
+Two `standard` runs on development topics of the [evaluation](EVALUATION.md) used 36,000 and 48,000 tokens. The larger one
+made 15 requests: 9 with 29,000 tokens to `gpt-oss-120b`, and 6 with 19,000 to `gpt-oss-20b`. At 200,000 tokens a day for
+each model, 8 to 11 such runs fit into a day, and more with the depth `quick`.
+
+The Render blueprint allows 10 runs a day in total (`GLOBAL_JOBS_PER_DAY`), so that a visitor usually reads that the day
+is full instead of seeing a run wait or fail. Free plans are enough for a demonstration and for personal use. For more,
+use a paid plan of the model provider, more memory for `MAX_CONCURRENT_JOBS`, or your own models. None of them needs a
+change in the code.
 
 ## Options that were not chosen
 

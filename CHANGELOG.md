@@ -62,6 +62,7 @@ Research can be kept, continued and shaped without an account. The website is ne
 - A run that a restart of the server interrupts is resumed by itself, at most three times. Before, it failed with the
   error `interrupted`.
 - Deleted and expired runs count against the quota of their day.
+- The Render blueprint allows 10 runs a day instead of 20, because a run of the new engine uses more tokens.
 - The Docker image installs the versions in `uv.lock`, which are the ones that CI tests. Before, it installed the newest
   ones on the day of the build.
 - The live view of a run reads the database once for everybody who follows it.

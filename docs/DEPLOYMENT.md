@@ -182,7 +182,7 @@ another account.
 | `MAX_QUEUED_JOBS` | `5` | Runs that may wait |
 | `JOB_TIMEOUT_SECONDS` | `600` | Longest run |
 | `JOBS_PER_IP_PER_HOUR`, `JOBS_PER_IP_PER_DAY` | `5`, `10` | Runs of one visitor |
-| `GLOBAL_JOBS_PER_DAY` | `100` | Runs of all visitors; the Render blueprint sets 20 |
+| `GLOBAL_JOBS_PER_DAY` | `100` | Runs of all visitors; the Render blueprint sets 10 |
 | `PLANS_PER_IP_PER_HOUR`, `PLANS_PER_DAY` | `10`, `30` | Plans shown before a run, for one visitor and for all |
 | `API_REQUESTS_PER_IP_PER_MINUTE` | `300` | Requests to the API |
 | `MAX_EVENT_STREAMS_PER_IP`, `MAX_EVENT_STREAMS` | `4`, `200` | Open progress streams of one visitor and of all. Without a stream the website asks for the status instead. |

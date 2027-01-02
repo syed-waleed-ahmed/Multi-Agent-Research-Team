@@ -72,9 +72,9 @@ services:
         value: "5"
       - key: JOBS_PER_IP_PER_DAY
         value: "10"
-      # A run makes about 7 Groq requests, and the free quota is 100 a day for each of
-      # the two models above, so about 28 runs at most.
+      # A standard run uses 36,000 to 48,000 tokens, and the free quota is 200,000 a day
+      # for each of the two models above: 8 to 11 standard runs, or more quick ones.
       - key: GLOBAL_JOBS_PER_DAY
-        value: "20"
+        value: "10"
       - key: LOG_LEVEL
         value: INFO
