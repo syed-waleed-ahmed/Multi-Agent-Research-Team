@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, errorFromResponse, parseErrorBody } from "./api";
+import { ApiError, api, errorFromResponse, parseErrorBody, queryString } from "./api";
 import { describeApiError } from "./labels";
+import { workspaceKey } from "./workspaceKey";
 
 function jsonResponse(body: unknown, status: number, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -132,13 +133,20 @@ describe("api client", () => {
     expect(presentation.hint).toBe("Try again in about 24 hours.");
   });
 
-  it("sends the owner token when cancelling", async () => {
+  it("sends the key of the workspace, and never in the address", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: "c".repeat(32), status: "running" }, 202));
     vi.stubGlobal("fetch", fetchMock);
-    await api.cancel("c".repeat(32), "owner-secret");
+    await api.cancel("c".repeat(32));
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`/api/v1/research/${"c".repeat(32)}/cancel`);
-    expect((init.headers as Record<string, string>)["X-Owner-Token"]).toBe("owner-secret");
+    expect((init.headers as Record<string, string>)["X-Workspace-Key"]).toBe(workspaceKey.get());
+  });
+
+  it("leaves empty filters out of the address and repeats a list", () => {
+    expect(queryString({ q: "", status: ["queued", "running"], pinned: false, after: undefined, limit: 25 })).toBe(
+      "?status=queued&status=running&pinned=false&limit=25",
+    );
+    expect(queryString({})).toBe("");
   });
 
   it("builds download and event URLs", () => {

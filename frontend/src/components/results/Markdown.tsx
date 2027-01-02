@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { cn } from "../../lib/cn";
+import { markCitations, type StatementIndex } from "../../lib/citations";
 import { quotedText } from "../../lib/evidence";
 import { normalizeUrl, safeHttpUrl } from "../../lib/format";
 import { CopyButton } from "../ui/CopyButton";
@@ -16,6 +17,15 @@ const SourceNumberContext = createContext<ReadonlyMap<string, number>>(new Map()
 
 /** The quoted words by the link that opens a page at them. */
 const QuoteContext = createContext<ReadonlyMap<string, string>>(new Map());
+
+/** Opens the evidence for a citation, where there is a place to show it. */
+export interface CitationAction {
+  index: StatementIndex;
+  /** The citation that is open: its statement and its address. */
+  open: { statement: number; href: string } | null;
+  onOpen: (statement: number, href: string, button: HTMLButtonElement) => void;
+}
+const CitationContext = createContext<CitationAction | null>(null);
 
 interface HastNode {
   type: string;
@@ -54,6 +64,7 @@ function SafeLink({ node, href, children, ...props }: ComponentPropsWithoutRef<"
   const unverified = useContext(UnverifiedContext);
   const sourceNumbers = useContext(SourceNumberContext);
   const quotes = useContext(QuoteContext);
+  const citations = useContext(CitationContext);
   const safe = safeHttpUrl(href);
   if (!safe) return <span>{children}</span>;
   const flagged = unverified.has(normalizeUrl(safe));
@@ -62,6 +73,22 @@ function SafeLink({ node, href, children, ...props }: ComponentPropsWithoutRef<"
   const quote = quotedText(safe, quotes);
   // A citation such as [[2]](...) shows the number already.
   const isNumber = source !== undefined && hastText(node as HastNode | undefined).replace(/[[\]\s]/g, "") === String(source);
+  const statement = (node as HastNode | undefined)?.properties?.dataStatement;
+  if (citations && isNumber && typeof statement === "number") {
+    const { open } = citations;
+    return (
+      <button
+        type="button"
+        className="cite"
+        title={quote ? `“${quote}”` : undefined}
+        aria-label={`Evidence from source ${source}`}
+        aria-expanded={open?.statement === statement && open.href === safe}
+        onClick={(event) => citations.onOpen(statement, safe, event.currentTarget)}
+      >
+        {children}
+      </button>
+    );
+  }
   return (
     <>
       <a
@@ -147,7 +174,7 @@ function urlTransform(url: string): string {
 }
 
 const REMARK_PLUGINS: Options["remarkPlugins"] = [remarkGfm];
-const REHYPE_PLUGINS: Options["rehypePlugins"] = [[rehypeHighlight, { detect: false }]];
+const HIGHLIGHT: NonNullable<Options["rehypePlugins"]>[number] = [rehypeHighlight, { detect: false }];
 
 interface MarkdownProps {
   children: string;
@@ -157,6 +184,8 @@ interface MarkdownProps {
   sourceUrls?: readonly string[];
   /** Quoted words by link (`quotesByLink`), shown when the pointer rests on a citation. */
   quotes?: ReadonlyMap<string, string>;
+  /** Makes the numbers of the report buttons that show what they stand for. */
+  citations?: CitationAction;
   className?: string;
 }
 
@@ -175,23 +204,34 @@ function numberSources(urls: readonly string[] | undefined): ReadonlyMap<string,
  * Renders model-written Markdown safely: raw HTML is never rendered (no
  * rehype-raw), links open in a new tab with `noopener noreferrer nofollow`.
  */
-export function Markdown({ children, unverifiedUrls, sourceUrls, quotes = NO_QUOTES, className }: MarkdownProps): ReactNode {
+export function Markdown({
+  children, unverifiedUrls, sourceUrls, quotes = NO_QUOTES, citations, className,
+}: MarkdownProps): ReactNode {
   const unverified = useMemo(() => new Set((unverifiedUrls ?? []).map(normalizeUrl)), [unverifiedUrls]);
   const sourceNumbers = useMemo(() => numberSources(sourceUrls), [sourceUrls]);
+  const index = citations?.index ?? null;
+  const rehypePlugins = useMemo(() => [HIGHLIGHT, markCitations(index)], [index]);
+  // Parsing is the slow part, and opening a citation does not change the text.
+  const text = useMemo(
+    () => (
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={rehypePlugins}
+        components={COMPONENTS}
+        urlTransform={urlTransform}
+      >
+        {children}
+      </ReactMarkdown>
+    ),
+    [children, rehypePlugins],
+  );
   return (
     <UnverifiedContext.Provider value={unverified}>
       <SourceNumberContext.Provider value={sourceNumbers}>
         <QuoteContext.Provider value={quotes}>
-          <div className={cn("markdown", className)}>
-            <ReactMarkdown
-              remarkPlugins={REMARK_PLUGINS}
-              rehypePlugins={REHYPE_PLUGINS}
-              components={COMPONENTS}
-              urlTransform={urlTransform}
-            >
-              {children}
-            </ReactMarkdown>
-          </div>
+          <CitationContext.Provider value={citations ?? null}>
+            <div className={cn("markdown", className)}>{text}</div>
+          </CitationContext.Provider>
         </QuoteContext.Provider>
       </SourceNumberContext.Provider>
     </UnverifiedContext.Provider>

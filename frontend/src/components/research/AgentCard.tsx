@@ -23,6 +23,9 @@ const STATUS_STYLE: Record<StageStatus, StatusStyle> = {
   skipped: { color: "text-fg-subtle", Icon: CircleMinus },
 };
 
+/** An agent at work that is silent for this long may hang, and the reader should know. */
+const QUIET_SECONDS = 90;
+
 interface AgentCardProps {
   stage: StageOut;
   /** 1-based position in the pipeline. */
@@ -31,6 +34,8 @@ interface AgentCardProps {
   task?: string;
   /** What the agent has produced so far. */
   children?: ReactNode;
+  /** When the run was last heard of; only needed while the agent works. */
+  lastSign?: string | null;
   /** The job has ended: a stage still pending will never run. */
   jobFinished?: boolean;
   /** Last agent on the slip: nothing is handed on after it. */
@@ -42,7 +47,7 @@ interface AgentCardProps {
  * straight from the job snapshot. The spine below the sign-off mark fills
  * once this agent has finished and handed its work to the next one.
  */
-export function AgentCard({ stage, step, task, children, jobFinished = false, last = false }: AgentCardProps) {
+export function AgentCard({ stage, step, task, children, lastSign = null, jobFinished = false, last = false }: AgentCardProps) {
   const running = stage.status === "running";
   const now = useNow(1000, running);
   const neverRan = jobFinished && stage.status === "pending";
@@ -52,6 +57,7 @@ export function AgentCard({ stage, step, task, children, jobFinished = false, la
 
   const started = parseServerDate(stage.started_at);
   const finished = parseServerDate(stage.finished_at);
+  const quiet = running ? Math.floor((serverNow(now) - (parseServerDate(lastSign) ?? Number.POSITIVE_INFINITY)) / 1000) : 0;
   const facts: [label: string, value: string | number][] = [];
   if (started !== null && running) {
     facts.push(["Elapsed", formatClock((serverNow(now) - started) / 1000)]);
@@ -104,7 +110,13 @@ export function AgentCard({ stage, step, task, children, jobFinished = false, la
           </dl>
         )}
         {stage.attempts > 1 && (
-          <p className="mt-1 text-sm text-warning">Attempt {stage.attempts} (switched provider after an error)</p>
+          <p className="mt-1 text-sm text-fg-muted">Started {stage.attempts} times, because the run was continued.</p>
+        )}
+        {quiet >= QUIET_SECONDS && (
+          <p className="mt-1 text-sm text-warning">
+            No news for {formatClock(quiet)}. A model can take this long to answer on a free plan; the run stops by itself
+            when its time is over.
+          </p>
         )}
         {children}
       </div>

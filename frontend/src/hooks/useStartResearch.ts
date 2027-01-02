@@ -1,24 +1,30 @@
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { useWorkspace } from "../components/shell/workspaceContext";
+import { useNotice } from "../components/ui/noticeContext";
 import { api, toApiError, type ApiError } from "../lib/api";
-import { historyStore } from "../lib/history";
+import { draftStore } from "../lib/draft";
 import { newIdempotencyKey } from "../lib/ids";
 import type { ResearchCreate } from "../lib/types";
 
 export interface StartResearch {
-  start: (request: ResearchCreate) => Promise<void>;
+  /** Resolves to whether the run was started. */
+  start: (request: ResearchCreate) => Promise<boolean>;
   submitting: boolean;
   error: ApiError | null;
-  clearError: () => void;
 }
 
 /**
- * Submit a research job, remember it (with its one-time owner token) and open
- * its live view. Retrying the same request after a failure reuses the same
- * Idempotency-Key, so a request that reached the server is never duplicated.
+ * Start a run in the workspace and open its live view. Retrying the same request after a
+ * failure reuses the same Idempotency-Key, so a request that reached the server is never
+ * duplicated.
  */
-export function useStartResearch(onStarted?: () => void): StartResearch {
+export function useStartResearch(): StartResearch {
   const navigate = useNavigate();
+  const notify = useNotice();
+  const { projects, usage } = useWorkspace();
+  const refreshProjects = projects.refresh;
+  const refreshUsage = usage.refresh;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const inFlight = useRef(false);
@@ -26,7 +32,7 @@ export function useStartResearch(onStarted?: () => void): StartResearch {
 
   const start = useCallback(
     async (request: ResearchCreate) => {
-      if (inFlight.current) return;
+      if (inFlight.current) return false;
       inFlight.current = true;
       setSubmitting(true);
       setError(null);
@@ -37,26 +43,22 @@ export function useStartResearch(onStarted?: () => void): StartResearch {
       try {
         const job = await api.createResearch(request, pendingKey.current.key);
         pendingKey.current = null;
-        historyStore.upsert({
-          id: job.id,
-          topic: job.topic,
-          created_at: job.created_at,
-          owner_token: job.owner_token,
-          cached: job.cached,
-        });
-        onStarted?.();
+        if (job.cached) notify("The same request was answered recently. This is that report.");
+        refreshUsage();
+        refreshProjects();
+        draftStore.clear();
         void navigate(`/research/${job.id}`);
+        return true;
       } catch (caught) {
         setError(toApiError(caught));
+        return false;
       } finally {
         inFlight.current = false;
         setSubmitting(false);
       }
     },
-    [navigate, onStarted],
+    [navigate, notify, refreshProjects, refreshUsage],
   );
 
-  const clearError = useCallback(() => setError(null), []);
-
-  return { start, submitting, error, clearError };
+  return { start, submitting, error };
 }

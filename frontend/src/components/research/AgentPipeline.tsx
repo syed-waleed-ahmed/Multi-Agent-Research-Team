@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { ChevronRight } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { jobStatusLabel, stageStatusLabel } from "../../lib/labels";
-import { plannedQuestions } from "../../lib/jobState";
+import { questionProgress, type QuestionProgress } from "../../lib/jobState";
 import { isTerminal, type AgentOut, type EventOut, type JobOut, type StageOut } from "../../lib/types";
 import { sheetClasses } from "../ui/styles";
 import { AgentCard } from "./AgentCard";
@@ -26,19 +27,77 @@ function taskOf(stage: StageOut, agents: readonly AgentOut[]): string | undefine
   return agents.find((agent) => agent.stage === stage.stage && agent.name === stage.agent)?.task;
 }
 
+function PlannedQuestions({ questions }: { questions: readonly QuestionProgress[] }) {
+  return (
+    <ol aria-label="Research questions" className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-6 marker:text-accent">
+      {questions.map(({ text }) => (
+        <li key={text} className="wrap-break-word">
+          {text}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** What the Researcher has for each question, as soon as it has it. */
+function QuestionFindings({ questions }: { questions: readonly QuestionProgress[] }) {
+  return (
+    <ol aria-label="Findings by question" className="mt-2 space-y-1.5 text-sm leading-6">
+      {questions.map(({ text, statements, missing }, index) => (
+        <li key={text}>
+          <details className="group">
+            <summary className="flex cursor-pointer list-none gap-1.5 rounded-[3px] hover:text-accent [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="mt-1 size-4 shrink-0 text-fg-muted transition-transform group-open:rotate-90"
+              />
+              <span>
+                Question {index + 1}:{" "}
+                <span className="font-semibold">
+                  {statements.length} {statements.length === 1 ? "finding" : "findings"}
+                </span>
+                {missing && <span className="text-fg-muted">, something stays open</span>}
+              </span>
+            </summary>
+            <div className="mt-1 mb-2 space-y-1.5 pl-5.5">
+              {statements.length > 0 && (
+                <ul className="list-disc space-y-1 pl-4 text-fg-muted marker:text-line-strong">
+                  {statements.map((statement) => (
+                    <li key={statement} className="wrap-break-word">
+                      {statement}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {missing && (
+                <p className="wrap-break-word text-fg-muted">
+                  <span className="font-semibold text-fg">Not answered by the pages:</span> {missing}
+                </p>
+              )}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 interface AgentPipelineProps {
   job: JobOut;
   /** The server's description of its team. */
   agents: readonly AgentOut[];
   events: readonly EventOut[];
+  /** What an agent handed over, by stage, once the run is finished. */
+  outputs?: Readonly<Record<string, ReactNode>>;
 }
 
 /** The routing slip: the agents in hand-off order, each signed off as it finishes. */
-export function AgentPipeline({ job, agents, events }: AgentPipelineProps) {
+export function AgentPipeline({ job, agents, events, outputs = {} }: AgentPipelineProps) {
   const { stages } = job;
   const needed = stages.filter((stage) => stage.status !== "skipped").length;
   const finished = stages.filter((stage) => stage.status === "completed").length;
-  const questions = useMemo(() => plannedQuestions(events), [events]);
+  const questions = useMemo(() => questionProgress(events), [events]);
+  const answered = questions.filter((question) => question.answered);
 
   return (
     <section aria-labelledby="pipeline-heading" className={cn(sheetClasses, "print:hidden")}>
@@ -62,16 +121,11 @@ export function AgentPipeline({ job, agents, events }: AgentPipelineProps) {
               task={taskOf(stage, agents)}
               jobFinished={isTerminal(job.status)}
               last={index === stages.length - 1}
+              lastSign={events.at(-1)?.timestamp}
             >
-              {stage.stage === "planning" && questions.length > 0 && (
-                <ol aria-label="Research questions" className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-6 marker:text-accent">
-                  {questions.map((question) => (
-                    <li key={question} className="wrap-break-word">
-                      {question}
-                    </li>
-                  ))}
-                </ol>
-              )}
+              {stage.stage === "planning" && questions.length > 0 && <PlannedQuestions questions={questions} />}
+              {stage.stage === "research" && answered.length > 0 && <QuestionFindings questions={answered} />}
+              {outputs[stage.stage] && <p className="mt-2 text-sm leading-6">{outputs[stage.stage]}</p>}
             </AgentCard>
           </li>
         ))}

@@ -7,14 +7,30 @@
  */
 import { recordServerDate } from "./clock";
 import type {
+  AnalyticsOut,
   ErrorBody,
+  EventOut,
   JobCreated,
   JobDetail,
   JobOut,
   MetaOut,
+  Plan,
+  PlanRequest,
+  ProjectChange,
+  ProjectIn,
+  ProjectOut,
   ResearchCreate,
+  RunChange,
+  RunList,
+  RunOut,
+  RunQuery,
+  SourceLibrary,
+  SourceQuery,
+  Team,
   UsageOut,
+  WorkspaceOut,
 } from "./types";
+import { workspaceKey } from "./workspaceKey";
 
 function normalizeBase(value: string | undefined): string {
   const base = (value ?? "").trim();
@@ -132,15 +148,18 @@ export function isAbortError(error: unknown): boolean {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Send the key of the visitor's workspace along. */
+  workspace?: boolean;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.workspace) headers["X-Workspace-Key"] = workspaceKey.get();
   const sentAt = Date.now();
   let response: Response;
   try {
@@ -157,6 +176,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
   recordServerDate(response.headers.get("Date"), sentAt, Date.now());
   if (!response.ok) throw await errorFromResponse(response);
+  if (response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;
   } catch (error) {
@@ -166,6 +186,21 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 const jobPath = (id: string) => `/api/v1/research/${encodeURIComponent(id)}`;
+const projectPath = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`;
+
+/** "?a=1&b=2" without the values that are not set. */
+export function queryString(values: object): string {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(values) as [string, unknown][]) {
+    for (const one of Array.isArray(value) ? (value as unknown[]) : [value]) {
+      if (typeof one === "string" ? one !== "" : typeof one === "number" || typeof one === "boolean") {
+        query.append(name, String(one));
+      }
+    }
+  }
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}
 
 export const api = {
   meta: (signal?: AbortSignal) => request<MetaOut>("/api/v1/meta", { signal }),
@@ -179,18 +214,65 @@ export const api = {
       body,
       headers: { "Idempotency-Key": idempotencyKey },
       signal,
+      workspace: true,
     }),
 
-  getJob: (id: string, signal?: AbortSignal) => request<JobDetail>(jobPath(id), { signal }),
+  /** The questions a run would work on; asks the Planner. */
+  plan: (body: PlanRequest, signal?: AbortSignal) =>
+    request<Plan>("/api/v1/plan", { method: "POST", body, signal }),
+
+  getJob: (id: string, signal?: AbortSignal) => request<JobDetail>(jobPath(id), { signal, workspace: true }),
+
+  log: (id: string, signal?: AbortSignal) => request<EventOut[]>(`${jobPath(id)}/log`, { signal }),
 
   getStatus: (id: string, signal?: AbortSignal) => request<JobOut>(`${jobPath(id)}/status`, { signal }),
 
-  cancel: (id: string, ownerToken: string, signal?: AbortSignal) =>
-    request<JobOut>(`${jobPath(id)}/cancel`, {
+  cancel: (id: string) => request<JobOut>(`${jobPath(id)}/cancel`, { method: "POST", workspace: true }),
+
+  resume: (id: string) => request<JobOut>(`${jobPath(id)}/resume`, { method: "POST", workspace: true }),
+
+  // --- the workspace --------------------------------------------------------
+  workspace: (signal?: AbortSignal) => request<WorkspaceOut>("/api/v1/workspace", { signal, workspace: true }),
+
+  deleteWorkspace: () => request<void>("/api/v1/workspace", { method: "DELETE", workspace: true }),
+
+  /** Take over runs that this browser started before it had a workspace; returns their ids. */
+  claim: (runs: { id: string; owner_token: string }[], signal?: AbortSignal) =>
+    request<{ claimed: string[] }>("/api/v1/workspace/claim", {
       method: "POST",
-      headers: { "X-Owner-Token": ownerToken },
+      body: { runs },
       signal,
+      workspace: true,
     }),
+
+  runs: (query: RunQuery, signal?: AbortSignal) =>
+    request<RunList>(`/api/v1/research${queryString(query)}`, { signal, workspace: true }),
+
+  changeRun: (id: string, change: RunChange) =>
+    request<RunOut>(jobPath(id), { method: "PATCH", body: change, workspace: true }),
+
+  deleteRun: (id: string) => request<void>(jobPath(id), { method: "DELETE", workspace: true }),
+
+  projects: (signal?: AbortSignal) => request<ProjectOut[]>("/api/v1/projects", { signal, workspace: true }),
+
+  createProject: (body: ProjectIn) =>
+    request<ProjectOut>("/api/v1/projects", { method: "POST", body, workspace: true }),
+
+  changeProject: (id: string, body: ProjectChange) =>
+    request<ProjectOut>(projectPath(id), { method: "PATCH", body, workspace: true }),
+
+  deleteProject: (id: string, withRuns: boolean) =>
+    request<void>(`${projectPath(id)}${queryString({ with_runs: withRuns })}`, { method: "DELETE", workspace: true }),
+
+  sources: (query: SourceQuery, signal?: AbortSignal) =>
+    request<SourceLibrary>(`/api/v1/sources${queryString(query)}`, { signal, workspace: true }),
+
+  analytics: (days: number, signal?: AbortSignal) =>
+    request<AnalyticsOut>(`/api/v1/analytics${queryString({ days })}`, { signal, workspace: true }),
+
+  team: (signal?: AbortSignal) => request<Team>("/api/v1/team", { signal, workspace: true }),
+
+  saveTeam: (team: Team) => request<Team>("/api/v1/team", { method: "PUT", body: team, workspace: true }),
 
   downloadUrl: (id: string, format: "md" | "json") =>
     apiUrl(`${jobPath(id)}/download?format=${format}`),

@@ -53,6 +53,11 @@ export function formatDateTime(iso: string | null): string {
   return time === null ? "" : dateTimeFormatter.format(time);
 }
 
+export function formatDate(iso: string | null): string {
+  const time = parseServerDate(iso);
+  return time === null ? "" : dateFormatter.format(time);
+}
+
 /** Dates from search results come in many shapes ("2026-03-01", "3 days ago"); show them as given when unparseable. */
 export function formatPublished(value: string | null): string | null {
   if (!value) return null;
@@ -81,6 +86,15 @@ export function formatRelative(iso: string, now: number): string {
 
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value);
+}
+
+/** An amount in US dollars; small ones keep two digits that say something. */
+export function formatCost(dollars: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: dollars !== 0 && dollars < 1 ? 4 : 2,
+  }).format(dollars);
 }
 
 /** Host name without "www." for display, or null for invalid URLs. */

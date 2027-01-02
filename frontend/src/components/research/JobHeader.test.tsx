@@ -20,7 +20,7 @@ const JOB = {
 
 describe("a run with values this page does not know", () => {
   it("shows their names in the header instead of crashing the page", () => {
-    render(<JobHeader job={JOB} connection="closed" cached={false} onCancel={null} cancelling={false} />);
+    render(<JobHeader job={JOB} connection="closed" own={null} onCancel={() => undefined} cancelling={false} />);
     expect(screen.getByTestId("job-status")).toHaveTextContent("Timed out");
     expect(screen.getByText("Exhaustive")).toBeInTheDocument();
     expect(screen.getByText("Literature review")).toBeInTheDocument();

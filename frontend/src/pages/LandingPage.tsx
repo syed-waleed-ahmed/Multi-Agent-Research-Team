@@ -76,7 +76,7 @@ function HeroForm() {
       inputRef.current?.focus();
       return;
     }
-    void navigate("/research", { state: { topic: trimmed, autoStart: true } });
+    void navigate("/research/new", { state: { topic: trimmed, autoStart: true } });
   };
 
   return (

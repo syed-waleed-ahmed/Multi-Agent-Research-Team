@@ -3,7 +3,7 @@ import { useNow } from "../../hooks/useNow";
 import { formatDateTime, formatRelative } from "../../lib/format";
 import { depthLabel, reportStyleLabel } from "../../lib/labels";
 import type { ConnectionState } from "../../lib/jobState";
-import { isActive, type JobOut } from "../../lib/types";
+import { isActive, type JobOut, type OwnRun } from "../../lib/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
@@ -13,13 +13,13 @@ import { JobStatusBadge } from "./JobStatusBadge";
 interface JobHeaderProps {
   job: JobOut;
   connection: ConnectionState;
-  cached: boolean;
-  /** Shown only when this browser holds the owner token and the job is active. */
-  onCancel: (() => void) | null;
+  /** Null for a run of another workspace. */
+  own: OwnRun | null;
+  onCancel: () => void;
   cancelling: boolean;
 }
 
-export function JobHeader({ job, connection, cached, onCancel, cancelling }: JobHeaderProps) {
+export function JobHeader({ job, connection, own, onCancel, cancelling }: JobHeaderProps) {
   const now = useNow(30_000);
   const active = isActive(job.status);
 
@@ -27,7 +27,8 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
     <header className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <JobStatusBadge status={job.status} />
-        {cached && <Badge tone="accent">Served from cache</Badge>}
+        {job.cached && <Badge tone="accent">Answered with a recent report</Badge>}
+        {own?.pinned && <Badge>Pinned</Badge>}
         {active && <ConnectionIndicator connection={connection} />}
       </div>
 
@@ -35,7 +36,7 @@ export function JobHeader({ job, connection, cached, onCancel, cancelling }: Job
         <h1 className="min-w-0 text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em] wrap-break-word sm:text-[2.125rem]">
           {job.topic}
         </h1>
-        {onCancel && active && (
+        {own && active && (
           <Button variant="danger" onClick={onCancel} disabled={cancelling} className="self-start print:hidden">
             {cancelling ? <Spinner /> : <CircleStop aria-hidden="true" className="size-4" />}
             {cancelling ? "Cancelling…" : "Cancel run"}

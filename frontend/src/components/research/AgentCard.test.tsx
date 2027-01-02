@@ -17,6 +17,7 @@ function stage(overrides: Partial<StageOut> = {}): StageOut {
     searches: 0,
     pages: 0,
     llm_calls: 0,
+    tokens: 0,
     ...overrides,
   };
 }

@@ -10,7 +10,7 @@ const AGENTS: AgentOut[] = [
 ];
 
 function stage(name: string, agent: string, status: StageStatus): StageOut {
-  return { stage: name, agent, status, started_at: null, finished_at: null, attempts: 0, searches: 0, pages: 0, llm_calls: 0 };
+  return { stage: name, agent, status, started_at: null, finished_at: null, attempts: 0, searches: 0, pages: 0, llm_calls: 0, tokens: 0 };
 }
 
 function job(status: JobOut["status"], stages: StageOut[]): JobOut {
@@ -39,6 +39,29 @@ describe("AgentPipeline", () => {
     const questions = within(planner).getByRole("list", { name: "Research questions" });
     expect(within(questions).getAllByRole("listitem")).toHaveLength(2);
     expect(within(screen.getByRole("article", { name: "Researcher" })).queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("shows what the Researcher has for each question while it still works", () => {
+    const event = (id: number, type: string, data: Record<string, unknown>): EventOut => ({
+      id, type, stage: null, message: "", data, timestamp: "2027-01-01T00:00:00Z",
+    });
+    const stages = [stage("planning", "Planner", "completed"), stage("research", "Researcher", "running")];
+    render(
+      <AgentPipeline
+        job={job("running", stages)}
+        agents={AGENTS}
+        events={[
+          event(1, "stage_completed", { questions: ["What is it?", "When does it fail?"] }),
+          event(2, "findings", { question: 0, statements: ["It is a filter."], missing: "Who uses it" }),
+        ]}
+      />,
+    );
+    const findings = within(screen.getByRole("article", { name: "Researcher" })).getByRole("list", {
+      name: "Findings by question",
+    });
+    expect(findings).toHaveTextContent("Question 1: 1 finding, something stays open");
+    expect(findings).toHaveTextContent("It is a filter.");
+    expect(findings).not.toHaveTextContent("Question 2");
   });
 
   it("does not count an agent that is not needed", () => {

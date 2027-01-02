@@ -13,8 +13,8 @@ export default function NotFoundPage() {
           kept on the server.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link to="/research" className={buttonClasses("primary")}>
-            Start research
+          <Link to="/workspace" className={buttonClasses("primary")}>
+            Your workspace
           </Link>
           <Link to="/" className={buttonClasses("secondary")}>
             Back to home

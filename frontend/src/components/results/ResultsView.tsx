@@ -1,16 +1,16 @@
-import { useCallback, useMemo, useState } from "react";
-import { quotesByLink } from "../../lib/evidence";
-import { domainOf, formatDateTime, formatDuration, formatNumber, normalizeUrl, safeHttpUrl } from "../../lib/format";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { formatDateTime, formatDuration, formatNumber, normalizeUrl } from "../../lib/format";
 import type { EvidenceOut, ResultOut } from "../../lib/types";
 import { Alert } from "../ui/Alert";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import { sheetClasses } from "../ui/styles";
-import { CheckSummary } from "./CheckSummary";
+import { CheckedReport } from "./CheckedReport";
 import { CitationPanel } from "./CitationPanel";
 import { EvidenceList } from "./EvidenceList";
 import { Markdown } from "./Markdown";
 import { PagesList } from "./PagesList";
 import { ResultActions } from "./ResultActions";
+import { ReportGrid, SourceMargin } from "./SourceMargin";
 import { SourcesList } from "./SourcesList";
 
 interface ResultsViewProps {
@@ -18,6 +18,8 @@ interface ResultsViewProps {
   jobId: string;
   /** The server stores results on an ephemeral disk. */
   ephemeral: boolean;
+  /** What each agent did, for a tab of its own. */
+  agents: ReactNode;
 }
 
 function totalTokens(usage: Record<string, unknown>): number | null {
@@ -25,58 +27,6 @@ function totalTokens(usage: Record<string, unknown>): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
-interface MarginSource {
-  number: number;
-  url: string;
-  title: string;
-}
-
-/**
- * The cited pages beside the report on wide screens, with the numbers of the text, so a
- * reader can place a source without leaving the sentence. The Sources tab holds the detail.
- */
-function SourceMargin({ sources }: { sources: readonly MarginSource[] }) {
-  if (sources.length === 0) return null;
-  return (
-    <aside
-      aria-labelledby="margin-sources-heading"
-      className="hidden self-start border-l border-line pl-5 xl:sticky xl:top-24 xl:block print:hidden"
-    >
-      <h3 id="margin-sources-heading" className="text-sm font-semibold">
-        Cited sources
-      </h3>
-      <ol className="mt-3 space-y-3 text-sm">
-        {sources.map((source) => {
-          const url = safeHttpUrl(source.url);
-          const domain = domainOf(source.url);
-          return (
-            <li key={source.number} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-1.5">
-              <span className="leading-5 font-bold text-accent tabular-nums">{source.number}</span>
-              <div className="min-w-0 leading-5">
-                {url ? (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="font-medium wrap-break-word text-fg underline decoration-transparent underline-offset-2 hover:decoration-accent-solid"
-                  >
-                    {source.title || domain || source.url}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                ) : (
-                  <span className="font-medium wrap-break-word">{source.title || source.url}</span>
-                )}
-                {domain && <p className="mt-0.5 wrap-break-word text-fg-subtle">{domain}</p>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </aside>
-  );
-}
-
-const reportGrid = "grid gap-10 xl:grid-cols-[minmax(0,1fr)_13rem]";
 const printedSources = "print:mt-10 print:border-t print:border-line print:pt-6";
 
 /** A tab for a text that not every run has. */
@@ -86,27 +36,12 @@ function textTab(id: string, label: string, text: string, sourceUrls?: readonly 
 
 /** The tabs of a report whose statements were checked. */
 function checkedTabs(result: ResultOut, evidence: EvidenceOut, openEvidence: () => void): TabItem[] {
-  const cited = evidence.sources
-    .flatMap((page) => (page.number === null ? [] : [{ ...page, number: page.number }]))
-    .sort((a, b) => a.number - b.number);
   return [
     {
       id: "report",
       label: "Report",
       printable: true,
-      content: (
-        <div className="space-y-8">
-          <CheckSummary checked={evidence.statements} onInspect={openEvidence} />
-          <div className={reportGrid}>
-            <article aria-label="Report" className="min-w-0">
-              <Markdown sourceUrls={cited.map((page) => page.url)} quotes={quotesByLink(evidence)}>
-                {result.report_markdown}
-              </Markdown>
-            </article>
-            <SourceMargin sources={cited} />
-          </div>
-        </div>
-      ),
+      content: <CheckedReport markdown={result.report_markdown} evidence={evidence} onShowAll={openEvidence} />,
     },
     {
       id: "evidence",
@@ -143,14 +78,14 @@ function uncheckedTabs(result: ResultOut): TabItem[] {
       content: (
         <div className="space-y-8">
           <CitationPanel check={result.citation_check} />
-          <div className={reportGrid}>
+          <ReportGrid>
             <article aria-label="Report" className="min-w-0">
               <Markdown unverifiedUrls={unmatched} sourceUrls={sourceUrls}>
                 {result.report_markdown}
               </Markdown>
             </article>
             <SourceMargin sources={cited} />
-          </div>
+          </ReportGrid>
         </div>
       ),
     },
@@ -171,7 +106,7 @@ function uncheckedTabs(result: ResultOut): TabItem[] {
 }
 
 /** The finished report and everything behind it. Default export for lazy loading. */
-export default function ResultsView({ result, jobId, ephemeral }: ResultsViewProps) {
+export default function ResultsView({ result, jobId, ephemeral, agents }: ResultsViewProps) {
   const [tab, setTab] = useState("report");
   const tokens = totalTokens(result.token_usage);
   // The button sits in another tab, so the focus moves along with the reader.
@@ -180,10 +115,11 @@ export default function ResultsView({ result, jobId, ephemeral }: ResultsViewPro
     document.getElementById("result-tab-evidence")?.focus();
   }, []);
   const { evidence } = result;
-  const items = useMemo(
+  const resultTabs = useMemo(
     () => (evidence ? checkedTabs(result, evidence, showEvidence) : uncheckedTabs(result)),
     [result, evidence, showEvidence],
   );
+  const items = [...resultTabs, { id: "agents", label: "Agents", content: agents }];
 
   return (
     <section

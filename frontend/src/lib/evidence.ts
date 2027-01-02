@@ -41,11 +41,15 @@ export function quotesByLink(evidence: EvidenceOut): ReadonlyMap<string, string>
 
 const DIRECTIVE = "#:~:";
 
-/** The words a citation points at. One link can hold several quotes of its page. */
-export function quotedText(href: string, quotes: ReadonlyMap<string, string>): string | null {
+/** One address for each quote of a citation: a link can open its page at several of them. */
+export function linkParts(href: string): string[] {
   const [page, directives] = href.split(DIRECTIVE);
-  if (!directives) return null;
-  const found = directives.split("&").map((directive) => quotes.get(`${page}${DIRECTIVE}${directive}`));
+  return directives ? directives.split("&").map((directive) => `${page}${DIRECTIVE}${directive}`) : [];
+}
+
+/** The words a citation points at. */
+export function quotedText(href: string, quotes: ReadonlyMap<string, string>): string | null {
+  const found = linkParts(href).map((link) => quotes.get(link));
   return found.filter(Boolean).join(" … ") || null;
 }
 

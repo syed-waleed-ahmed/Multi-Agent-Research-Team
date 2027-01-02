@@ -1,14 +1,14 @@
-import { Plus, RefreshCw, Trash } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Plus, RefreshCw } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
-import { useHistory } from "../../hooks/useHistory";
 import { useJob } from "../../hooks/useJob";
 import { useStartResearch } from "../../hooks/useStartResearch";
 import { api, toApiError, type ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
-import { historyStore } from "../../lib/history";
-import { isActive, isTerminal, type MetaOut } from "../../lib/types";
+import { countOutcomes } from "../../lib/evidence";
+import { isActive, isTerminal, type MetaOut, type ResultOut } from "../../lib/types";
+import { useWorkspace } from "../shell/workspaceContext";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { RegionBoundary } from "../ui/RegionBoundary";
@@ -19,6 +19,7 @@ import { AgentPipeline } from "./AgentPipeline";
 import { ErrorNotice } from "./ErrorNotice";
 import { JobHeader } from "./JobHeader";
 import { JobOutcome } from "./JobOutcome";
+import { RunActions } from "./RunActions";
 
 const ResultsView = lazy(() => import("../results/ResultsView"));
 
@@ -50,10 +51,7 @@ function ResultsSkeleton() {
 }
 
 /** Shown instead of a job that could not be loaded: it is gone, or the request failed. */
-function LoadFailure({ jobId, error, onRetry }: { jobId: string; error: ApiError; onRetry: () => void }) {
-  const navigate = useNavigate();
-  const inHistory = useHistory().some((entry) => entry.id === jobId);
-
+function LoadFailure({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   if (error.status !== 404) {
     return (
       <ErrorNotice
@@ -74,23 +72,14 @@ function LoadFailure({ jobId, error, onRetry }: { jobId: string; error: ApiError
         This research is no longer available
       </h1>
       <p className="mt-3 max-w-[60ch] text-[0.9375rem] leading-7 text-fg-muted">
-        Finished research is kept for a limited time, and instances without persistent storage clear it when they
-        restart. Download reports you want to keep.
+        It was deleted, or its time was over. Runs that are not pinned are deleted after a while, and an instance
+        without persistent storage clears everything when it restarts.
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
-        {inHistory && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              historyStore.remove(jobId);
-              void navigate("/research");
-            }}
-          >
-            <Trash aria-hidden="true" className="size-4" />
-            Remove from history
-          </Button>
-        )}
-        <Link to="/research" className={buttonClasses("primary")}>
+        <Link to="/research" className={buttonClasses("secondary")}>
+          Your research
+        </Link>
+        <Link to="/research/new" className={buttonClasses("primary")}>
           <Plus aria-hidden="true" className="size-4" />
           Start new research
         </Link>
@@ -99,63 +88,107 @@ function LoadFailure({ jobId, error, onRetry }: { jobId: string; error: ApiError
   );
 }
 
+const statementsOf = (count: number) => `${count} ${count === 1 ? "statement" : "statements"}`;
+
+/** What the later agents handed over, counted from the evidence of the report. */
+function outputsOf(result: ResultOut | null): Record<string, string> {
+  const evidence = result?.evidence;
+  if (!evidence) return {};
+  const { supported, corrected, unchecked, removed } = countOutcomes(evidence.statements);
+  const verdicts = [
+    `${supported + corrected} confirmed`,
+    corrected > 0 ? `${corrected} of them after a correction` : null,
+    removed > 0 ? `${removed} removed` : null,
+    unchecked > 0 ? `${unchecked} not checked` : null,
+  ].filter(Boolean);
+  return {
+    ...(result.code_examples ? { coding: "Its example is part of the report." } : {}),
+    writing: `${statementsOf(evidence.statements.length)} from ${evidence.findings.length} findings.`,
+    checking: `${statementsOf(evidence.statements.length)}: ${verdicts.join(", ")}.`,
+  };
+}
+
 interface JobViewProps {
   jobId: string;
   meta: MetaOut | null;
-  /** Called once when the job reaches a final state (e.g. to refresh the quota). */
-  onFinished?: () => void;
 }
 
-/** Live monitoring and results for one job. Mount with `key={jobId}`. */
-export function JobView({ jobId, meta, onFinished }: JobViewProps) {
-  const { state, waiting, reload, applySnapshot } = useJob(jobId);
-  const { job, result, events, connection, loadError, refreshError } = state;
-  const history = useHistory();
-  const entry = history.find((item) => item.id === jobId);
-  const ownerToken = entry?.owner_token ?? null;
-  const retry = useStartResearch(onFinished);
-  const [cancelling, setCancelling] = useState(false);
-  const [cancelError, setCancelError] = useState<ApiError | null>(null);
+/** A run while it works and the report once it is finished. Mount with `key={jobId}`. */
+export function JobView({ jobId, meta }: JobViewProps) {
+  const { state, waiting, reload, applySnapshot, applyOwn } = useJob(jobId);
+  const { job, result, own, events, connection, loadError, refreshError } = state;
+  const { usage } = useWorkspace();
+  const retry = useStartResearch();
+  const [pending, setPending] = useState<"cancel" | "resume" | null>(null);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
 
   useDocumentTitle(job?.topic ?? (loadError?.status === 404 ? "Research not found" : "Research"));
 
+  // A finished run makes room for the next one.
   const terminal = job ? isTerminal(job.status) : false;
+  const refreshUsage = usage.refresh;
   useEffect(() => {
-    if (terminal) onFinished?.();
-  }, [terminal, onFinished]);
+    if (terminal) refreshUsage();
+  }, [terminal, refreshUsage]);
 
-  const cancel = useCallback(async () => {
-    if (!ownerToken) return;
-    setCancelling(true);
-    setCancelError(null);
-    try {
-      applySnapshot(await api.cancel(jobId, ownerToken));
-    } catch (caught) {
-      const error = toApiError(caught);
-      if (error.code !== "already_finished") setCancelError(error);
-      setCancelling(false);
-    }
-  }, [applySnapshot, jobId, ownerToken]);
+  const outputs = useMemo(() => outputsOf(result), [result]);
 
-  if (loadError && !job) {
-    return <LoadFailure jobId={jobId} error={loadError} onRetry={reload} />;
-  }
+  if (loadError && !job) return <LoadFailure error={loadError} onRetry={reload} />;
   if (!job) return <JobSkeleton waiting={waiting} />;
 
   const active = isActive(job.status);
-  const showCancelling = cancelling && active;
+  const cancel = async () => {
+    setPending("cancel");
+    setActionError(null);
+    try {
+      applySnapshot(await api.cancel(jobId));
+    } catch (caught) {
+      const error = toApiError(caught);
+      if (error.code !== "already_finished") setActionError(error);
+      setPending(null);
+    }
+  };
+  const resume = async () => {
+    setPending("resume");
+    setActionError(null);
+    try {
+      await api.resume(jobId);
+      // The run is active again: follow it from the start.
+      reload();
+    } catch (caught) {
+      setActionError(toApiError(caught));
+    } finally {
+      setPending(null);
+    }
+  };
+  const startAgain = () => {
+    const { topic, options } = job;
+    void retry.start({ topic, ...options, project_id: own?.project_id ?? null });
+  };
+
+  const pipeline = (
+    <RegionBoundary name="agents">
+      <AgentPipeline job={job} agents={meta?.agents ?? []} events={events} outputs={outputs} />
+    </RegionBoundary>
+  );
+  const activity = (
+    <RegionBoundary name="activity log">
+      <ActivityTimeline events={events} stages={job.stages} connection={connection} active={active} />
+    </RegionBoundary>
+  );
 
   return (
     <div className="space-y-6">
       <JobHeader
         job={job}
         connection={connection}
-        cached={entry?.cached === true}
-        onCancel={ownerToken ? () => void cancel() : null}
-        cancelling={showCancelling}
+        own={own}
+        onCancel={() => void cancel()}
+        cancelling={pending === "cancel" && active}
       />
+      <RunActions job={job} own={own} onOwnChange={applyOwn} />
 
-      {cancelError && <ErrorNotice error={cancelError} />}
+      {active && actionError && <ErrorNotice error={actionError} />}
       {loadError && <ErrorNotice error={loadError} />}
       {refreshError && active && (
         <Alert tone="warning" role="status">
@@ -173,37 +206,36 @@ export function JobView({ jobId, meta, onFinished }: JobViewProps) {
 
       <JobOutcome
         job={job}
-        retrying={retry.submitting}
-        retryError={retry.error}
-        onRetry={() =>
-          void retry.start({
-            topic: job.topic,
-            instructions: job.options.instructions,
-            depth: job.options.depth,
-            report_style: job.options.report_style,
-            model: job.options.model,
-          })
-        }
+        onRetry={startAgain}
+        onResume={own && job.resumable ? () => void resume() : null}
+        busy={retry.submitting || pending === "resume"}
+        error={retry.error ?? actionError}
       />
 
-      <RegionBoundary name="agents">
-        <AgentPipeline job={job} agents={meta?.agents ?? []} events={events} />
-      </RegionBoundary>
-
-      {job.status === "succeeded" &&
-        (result ? (
-          <RegionBoundary name="results">
-            <Suspense fallback={<ResultsSkeleton />}>
-              <ResultsView result={result} jobId={job.id} ephemeral={meta?.persistence === "ephemeral"} />
-            </Suspense>
-          </RegionBoundary>
-        ) : (
-          <ResultsSkeleton />
-        ))}
-
-      <RegionBoundary name="activity log">
-        <ActivityTimeline events={events} stages={job.stages} connection={connection} active={active} />
-      </RegionBoundary>
+      {job.status !== "succeeded" ? (
+        <>
+          {pipeline}
+          {activity}
+        </>
+      ) : result ? (
+        <RegionBoundary name="results">
+          <Suspense fallback={<ResultsSkeleton />}>
+            <ResultsView
+              result={result}
+              jobId={job.id}
+              ephemeral={meta?.persistence === "ephemeral"}
+              agents={
+                <div className="space-y-6">
+                  {pipeline}
+                  {activity}
+                </div>
+              }
+            />
+          </Suspense>
+        </RegionBoundary>
+      ) : (
+        <ResultsSkeleton />
+      )}
     </div>
   );
 }

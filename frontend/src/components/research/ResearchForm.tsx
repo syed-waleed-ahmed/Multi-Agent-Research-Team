@@ -1,18 +1,47 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { RefreshCw } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type { Resource } from "../../hooks/useResource";
 import type { StartResearch } from "../../hooks/useStartResearch";
 import { ApiError } from "../../lib/api";
-import { cn } from "../../lib/cn";
+import {
+  STANDARD_TEAM,
+  cleanPlan,
+  hasTeamErrors,
+  inProject,
+  planErrors,
+  teamDifferences,
+  teamErrors,
+  toTeam,
+  toTeamDraft,
+  type ResearchDraft,
+} from "../../lib/draft";
 import { DEPTH_INFO, REPORT_STYLE_INFO, depthDescription } from "../../lib/labels";
-import { runsLeft } from "../../lib/quota";
-import { MIN_TOPIC_CHARS, type Depth, type MetaOut, type ReportStyle, type UsageOut } from "../../lib/types";
+import { LIMIT_REACHED, runsLeft } from "../../lib/quota";
+import {
+  MIN_TOPIC_CHARS,
+  type Depth,
+  type MetaOut,
+  type PlanRequest,
+  type ProjectOut,
+  type ReportStyle,
+  type Team,
+  type UsageOut,
+} from "../../lib/types";
+import { TeamFields } from "../team/TeamFields";
 import { Button } from "../ui/Button";
+import { Choice } from "../ui/Choice";
+import { Disclosure } from "../ui/Disclosure";
+import { TextField } from "../ui/Field";
+import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { Spinner } from "../ui/Spinner";
-import { inputClasses } from "../ui/styles";
 import { ErrorNotice } from "./ErrorNotice";
+import { PlanSection } from "./PlanSection";
 
 const DEPTHS: Depth[] = ["quick", "standard", "deep"];
 const STYLES: ReportStyle[] = ["technical_report", "executive_brief", "tutorial"];
+/** As many questions as the API takes, until the server has told its limits. */
+const MOST_QUESTIONS = 6;
 const NOT_CONFIGURED = new ApiError(
   503,
   "not_configured",
@@ -23,257 +52,252 @@ interface ResearchFormProps {
   meta: MetaOut | null;
   usage: UsageOut | null;
   starter: StartResearch;
-  initialTopic?: string;
+  projects: readonly ProjectOut[];
+  /** The team that the visitor has saved; a run starts with it unless it is changed here. */
+  savedTeam: Resource<Team>;
+  initial: ResearchDraft;
+  /** Called with every change, e.g. to keep the draft. */
+  onDraft: (draft: ResearchDraft) => void;
 }
 
-function CharCount({ id, length, max }: { id: string; length: number; max: number | undefined }) {
-  if (!max) return <span id={id} className="text-xs text-fg-subtle tabular-nums">{length}</span>;
-  const near = length > max * 0.9;
-  return (
-    <span id={id} className={cn("text-xs tabular-nums", length > max ? "text-danger" : near ? "text-warning" : "text-fg-subtle")}>
-      {length} / {max}
-      <span className="sr-only"> characters</span>
-    </span>
-  );
-}
-
-interface OptionCardProps<T extends string> {
-  name: string;
-  value: T;
-  checked: boolean;
-  onSelect: (value: T) => void;
-  title: string;
-  description: string;
-}
-
-/** A radio choice drawn as an index card; the chosen one is marked with the highlighter. */
-function OptionCard<T extends string>({ name, value, checked, onSelect, title, description }: OptionCardProps<T>) {
-  return (
-    <label
-      className={cn(
-        "relative flex cursor-pointer flex-col gap-1 rounded-md border py-3 pr-3 pl-9 text-sm transition-colors",
-        "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
-        checked ? "border-accent-line bg-accent-soft" : "border-line-strong bg-surface hover:bg-surface-muted",
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute top-3.5 left-3 flex size-4 items-center justify-center rounded-full border-2",
-          checked ? "border-accent-line" : "border-line-strong",
-        )}
-      >
-        {checked && <span className="size-1.5 rounded-full bg-accent-line" />}
-      </span>
-      <input
-        type="radio"
-        name={name}
-        value={value}
-        checked={checked}
-        onChange={() => onSelect(value)}
-        className="sr-only"
-      />
-      <span className={cn("font-semibold", checked ? "text-accent-soft-fg" : "text-fg")}>{title}</span>
-      <span className="text-sm leading-5 text-fg-muted">{description}</span>
-    </label>
-  );
-}
-
-export function ResearchForm({ meta, usage, starter, initialTopic = "" }: ResearchFormProps) {
+/** What to find out and how. Mount it again to start from another draft. */
+export function ResearchForm({
+  meta, usage, starter, projects, savedTeam, initial, onDraft,
+}: ResearchFormProps) {
   const ids = useId();
-  const [topic, setTopic] = useState(initialTopic);
-  const [instructions, setInstructions] = useState("");
-  const [depth, setDepth] = useState<Depth>("standard");
-  const [style, setStyle] = useState<ReportStyle>("technical_report");
-  const [model, setModel] = useState<string | null>(null);
-  const [attempted, setAttempted] = useState(false);
-  const topicRef = useRef<HTMLTextAreaElement>(null);
-  const instructionsRef = useRef<HTMLTextAreaElement>(null);
+  const [draft, setDraft] = useState(initial);
+  /** How often the visitor tried to go on; errors are shown after the first time. */
+  const [attempts, setAttempts] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const change = (part: Partial<ResearchDraft>) => {
+    const next = { ...draft, ...part };
+    setDraft(next);
+    onDraft(next);
+  };
 
   const limits = meta?.limits;
   const models = meta?.models ?? [];
-  const defaultModel = models.find((item) => item.default)?.id ?? models[0]?.id ?? null;
-  const selectedModel = model ?? defaultModel;
+  // A model of an older run or of a project may be gone.
+  const model = (models.find((item) => item.id === draft.model) ?? models.find((item) => item.default) ?? models[0])?.id;
   const notConfigured = meta !== null && models.length === 0;
+  const most = meta?.depth_limits.find((item) => item.id === draft.depth)?.questions ?? MOST_QUESTIONS;
 
-  const trimmedTopic = topic.trim();
+  const teamDraft = draft.team ?? toTeamDraft(savedTeam.data ?? STANDARD_TEAM);
+  const team = toTeam(teamDraft);
+  const differences = teamDifferences(team);
+  const wrongTeam = teamErrors(teamDraft);
+  // Without the saved team a run would quietly start with another one.
+  const teamKnown = draft.team !== null || savedTeam.data !== null;
+
+  const topic = draft.topic.trim();
   const topicError =
-    trimmedTopic.length < MIN_TOPIC_CHARS
+    topic.length < MIN_TOPIC_CHARS
       ? `Enter at least ${MIN_TOPIC_CHARS} characters.`
-      : limits && trimmedTopic.length > limits.max_topic_chars
+      : limits && topic.length > limits.max_topic_chars
         ? `Keep the topic under ${limits.max_topic_chars} characters.`
         : null;
   const instructionsError =
-    limits && instructions.trim().length > limits.max_instructions_chars
+    limits && draft.instructions.trim().length > limits.max_instructions_chars
       ? `Keep instructions under ${limits.max_instructions_chars} characters.`
       : null;
-  const left = usage ? runsLeft(usage).count : null;
+  const wrongPlan =
+    draft.plan !== null && (draft.plan.questions.length > most || planErrors(draft.plan).some(Boolean));
+  const left = usage ? runsLeft(usage) : null;
+
+  // Move to the first field with an error once it is on the page.
+  useEffect(() => {
+    if (attempts === 0) return;
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const closed = field?.closest("details");
+    if (closed) closed.open = true;
+    field?.focus();
+  }, [attempts]);
+
+  /** What the Planner gets to see; null after showing what is wrong. */
+  const planRequest = (): PlanRequest | null => {
+    if (topicError || instructionsError || hasTeamErrors(wrongTeam)) {
+      setAttempts((value) => value + 1);
+      return null;
+    }
+    return {
+      topic,
+      instructions: draft.instructions.trim() || null,
+      depth: draft.depth,
+      team: differences.length > 0 ? team : null,
+    };
+  };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setAttempted(true);
-    if (topicError || instructionsError) {
-      (topicError ? topicRef : instructionsRef).current?.focus();
-      return;
-    }
-    if (starter.submitting || notConfigured) return;
+    if (wrongPlan) setAttempts((value) => value + 1);
+    const request = planRequest();
+    if (!request || wrongPlan || starter.submitting || notConfigured || !teamKnown) return;
     void starter.start({
-      topic: trimmedTopic,
-      instructions: instructions.trim() || null,
-      depth,
-      report_style: style,
-      model: selectedModel,
+      ...request,
+      report_style: draft.style,
+      model,
+      project_id: draft.projectId,
+      plan: draft.plan && cleanPlan(draft.plan, team.researchers),
     });
   };
 
-  const showTopicError = attempted && topicError !== null;
+  const open = projects.filter((project) => !project.archived || project.id === draft.projectId);
+  const chooseProject = (id: string) => {
+    const project = open.find((item) => item.id === id);
+    if (!project) return change({ projectId: null });
+    const next = inProject(draft, project);
+    change(draft.instructions.trim() ? { ...next, instructions: draft.instructions } : next);
+  };
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-labelledby={`${ids}-title`} className="space-y-7">
-      <div>
-        <h1 id={`${ids}-title`} className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.02em]">
-          New research
-        </h1>
-        <p className="mt-2 max-w-[60ch] text-[0.9375rem] leading-6 text-fg-muted">
-          Describe what you want to know. The agents work one after another, and you can watch each step live.
-        </p>
-      </div>
-
+    <form ref={formRef} onSubmit={onSubmit} noValidate aria-label="New research" className="space-y-7">
       {notConfigured && <ErrorNotice error={NOT_CONFIGURED} />}
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={`${ids}-topic`} className="text-sm font-semibold">
-            Research topic
+      {open.length > 0 && (
+        <div>
+          <label htmlFor={`${ids}-project`} className="text-sm font-semibold">
+            Project
           </label>
-          <CharCount id={`${ids}-topic-count`} length={topic.length} max={limits?.max_topic_chars} />
+          <Select
+            id={`${ids}-project`}
+            value={draft.projectId ?? ""}
+            onChange={(event) => chooseProject(event.target.value)}
+            className="mt-1.5 flex w-full sm:max-w-md"
+          >
+            <option value="">No project</option>
+            {open.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </Select>
         </div>
-        <textarea
-          ref={topicRef}
-          id={`${ids}-topic`}
-          name="topic"
-          rows={3}
-          required
-          value={topic}
-          onChange={(event) => setTopic(event.target.value)}
-          placeholder="e.g. How do vector databases support retrieval-augmented generation?"
-          aria-invalid={showTopicError || undefined}
-          aria-describedby={cn(`${ids}-topic-count`, showTopicError && `${ids}-topic-error`)}
-          className={cn(inputClasses, "mt-2 resize-y")}
-        />
-        {showTopicError && (
-          <p id={`${ids}-topic-error`} className="mt-1.5 text-sm text-danger">
-            {topicError}
-          </p>
-        )}
-      </div>
+      )}
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={`${ids}-instructions`} className="text-sm font-semibold">
-            Instructions <span className="font-normal text-fg-subtle">(optional)</span>
-          </label>
-          <CharCount id={`${ids}-instructions-count`} length={instructions.length} max={limits?.max_instructions_chars} />
-        </div>
-        <textarea
-          ref={instructionsRef}
-          id={`${ids}-instructions`}
-          name="instructions"
-          rows={2}
-          value={instructions}
-          onChange={(event) => setInstructions(event.target.value)}
-          placeholder="e.g. Focus on open-source options. The audience is a backend team new to the topic."
-          aria-invalid={instructionsError !== null || undefined}
-          aria-describedby={cn(`${ids}-instructions-count`, instructionsError && `${ids}-instructions-error`)}
-          className={cn(inputClasses, "mt-2 resize-y max-sm:min-h-24")}
-        />
-        {instructionsError && (
-          <p id={`${ids}-instructions-error`} className="mt-1.5 text-sm text-danger">
-            {instructionsError}
-          </p>
-        )}
-      </div>
+      <TextField
+        label="Research topic"
+        name="topic"
+        rows={3}
+        required
+        value={draft.topic}
+        onChange={(value) => change({ topic: value })}
+        max={limits?.max_topic_chars}
+        placeholder="e.g. How do vector databases support retrieval-augmented generation?"
+        error={attempts > 0 ? topicError : null}
+      />
+      <TextField
+        label="Instructions"
+        name="instructions"
+        optional
+        rows={2}
+        value={draft.instructions}
+        onChange={(value) => change({ instructions: value })}
+        max={limits?.max_instructions_chars}
+        placeholder="e.g. Focus on open-source options. The audience is a backend team new to the topic."
+        error={instructionsError}
+      />
 
-      <fieldset>
-        <legend className="text-sm font-semibold">Depth</legend>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          {DEPTHS.map((value) => (
-            <OptionCard<Depth>
-              key={value}
-              name={`${ids}-depth`}
-              value={value}
-              checked={depth === value}
-              onSelect={setDepth}
-              title={DEPTH_INFO[value].label}
-              description={depthDescription(value, meta?.depth_limits)}
-            />
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend className="text-sm font-semibold">Report style</legend>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          {STYLES.map((value) => (
-            <OptionCard<ReportStyle>
-              key={value}
-              name={`${ids}-style`}
-              value={value}
-              checked={style === value}
-              onSelect={setStyle}
-              title={REPORT_STYLE_INFO[value].label}
-              description={REPORT_STYLE_INFO[value].description}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <Choice<Depth>
+        legend="Depth"
+        value={draft.depth}
+        onChange={(depth) => change({ depth })}
+        options={DEPTHS.map((value) => ({
+          value,
+          title: DEPTH_INFO[value].label,
+          description: depthDescription(value, meta?.depth_limits),
+        }))}
+      />
+      <Choice<ReportStyle>
+        legend="Report style"
+        value={draft.style}
+        onChange={(style) => change({ style })}
+        options={STYLES.map((value) => ({
+          value,
+          title: REPORT_STYLE_INFO[value].label,
+          description: REPORT_STYLE_INFO[value].description,
+        }))}
+      />
 
       <div>
         <label htmlFor={`${ids}-model`} className="text-sm font-semibold">
           Model
         </label>
         {meta ? (
-          <select
+          <Select
             id={`${ids}-model`}
             name="model"
-            value={selectedModel ?? ""}
-            onChange={(event) => setModel(event.target.value)}
+            value={model ?? ""}
+            onChange={(event) => change({ model: event.target.value })}
             disabled={models.length === 0}
-            className={cn(inputClasses, "mt-2 sm:max-w-md")}
+            className="mt-1.5 flex w-full sm:max-w-md"
           >
             {models.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.id} ({item.provider}{item.default ? ", default" : ""})
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
-          <Skeleton className="mt-2 h-10 w-full sm:max-w-md" />
+          <Skeleton className="mt-1.5 h-10 w-full sm:max-w-md" />
         )}
       </div>
+
+      {!teamKnown && savedTeam.error ? (
+        <ErrorNotice
+          error={savedTeam.error}
+          actions={
+            <Button variant="secondary" size="sm" onClick={savedTeam.refresh}>
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Try again
+            </Button>
+          }
+        />
+      ) : (
+        <Disclosure
+          title="Team for this run"
+          summary={!teamKnown ? "loading…" : differences.length > 0 ? differences.join(", ") : "the standard team"}
+        >
+          {teamKnown && (
+            <TeamFields
+              agents={meta?.agents ?? []}
+              draft={teamDraft}
+              errors={wrongTeam}
+              onChange={(part) => change({ team: { ...teamDraft, ...part } })}
+            />
+          )}
+        </Disclosure>
+      )}
+
+      <PlanSection
+        draft={draft}
+        team={team}
+        onChange={change}
+        request={planRequest}
+        most={most}
+        previewsPerHour={limits?.plans_per_ip_per_hour}
+        showErrors={attempts > 0}
+        disabled={notConfigured || !teamKnown || starter.submitting}
+      />
 
       {starter.error && <ErrorNotice error={starter.error} />}
 
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-fg-muted">
-          {left !== null ? (
-            <>
-              You can start <span className="font-medium text-fg">{left}</span> more research {left === 1 ? "run" : "runs"}{" "}
-              now.
-            </>
-          ) : (
-            "Each run counts toward a small per-visitor quota."
-          )}
+        <p className="text-sm leading-5 text-fg-muted">
+          {left === null
+            ? "Each run counts toward a small quota for every visitor."
+            : left.count === 0
+              ? LIMIT_REACHED[left.limit]
+              : `You can start ${left.count} more ${left.count === 1 ? "run" : "runs"} now.`}
         </p>
-        <Button type="submit" size="lg" disabled={starter.submitting || notConfigured} className="w-full sm:w-auto">
-          {starter.submitting ? (
-            <>
-              <Spinner />
-              Starting…
-            </>
-          ) : (
-            "Start research"
-          )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={starter.submitting || notConfigured || !teamKnown}
+          className="w-full sm:w-auto"
+        >
+          {starter.submitting && <Spinner />}
+          {starter.submitting ? "Starting…" : "Start research"}
         </Button>
       </div>
     </form>

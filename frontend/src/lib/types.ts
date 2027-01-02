@@ -17,12 +17,94 @@ export type ReportStyle = "technical_report" | "executive_brief" | "tutorial";
 /** Shortest topic the API accepts; the longest one is a setting of the server (`LimitsOut`). */
 export const MIN_TOPIC_CHARS = 3;
 
+export interface PlanQuestion {
+  text: string;
+  /** What is typed into the search engine for it. */
+  query: string;
+  /** Name of one of the visitor's own Researchers; empty for the standard one. */
+  asked_by: string;
+}
+
+export interface Plan {
+  questions: PlanQuestion[];
+  /** Whether the report gets a code example. */
+  code: boolean;
+}
+
+export type CodeChoice = "auto" | "always" | "never";
+
+export interface OwnResearcher {
+  name: string;
+  /** What it looks for. */
+  focus: string;
+}
+
+/** What a run does differently from the standard team. */
+export interface Team {
+  planner_note: string;
+  researcher_note: string;
+  writer_note: string;
+  researchers: OwnResearcher[];
+  code: CodeChoice;
+  only_sites: string[];
+  blocked_sites: string[];
+}
+
 export interface ResearchCreate {
   topic: string;
   instructions?: string | null;
   depth: Depth;
   report_style: ReportStyle;
   model?: string | null;
+  project_id?: string | null;
+  plan?: Plan | null;
+  team?: Team | null;
+}
+
+export interface PlanRequest {
+  topic: string;
+  instructions?: string | null;
+  depth: Depth;
+  team?: Team | null;
+}
+
+export interface ProjectIn {
+  name: string;
+  objective: string | null;
+  instructions: string | null;
+  depth: Depth;
+  report_style: ReportStyle;
+  model: string | null;
+}
+
+export type ProjectChange = Partial<ProjectIn> & { archived?: boolean };
+
+/** What is left out stays as it is; a `project_id` of null takes the run out of its project. */
+export interface RunChange {
+  project_id?: string | null;
+  pinned?: boolean;
+}
+
+export interface RunQuery {
+  q?: string;
+  status?: readonly JobStatus[];
+  /** Id of a project, or "none". */
+  project?: string;
+  pinned?: boolean;
+  after?: string;
+  limit?: number;
+}
+
+export type SourceOrder = "recent" | "used";
+
+export interface SourceQuery {
+  q?: string;
+  kind?: string;
+  project?: string;
+  cited?: boolean;
+  order?: SourceOrder;
+  offset?: number;
+  limit?: number;
 }
 
 // --------------------------------------------------------------------------
@@ -48,6 +130,7 @@ export interface StageOut {
   /** Pages read. */
   pages: number;
   llm_calls: number;
+  tokens: number;
 }
 
 export interface JobOptions {
@@ -55,6 +138,10 @@ export interface JobOptions {
   report_style: ReportStyle;
   model: string;
   instructions: string | null;
+  /** Null if the Planner made the plan. */
+  plan: Plan | null;
+  /** Null for the standard team. */
+  team: Team | null;
 }
 
 export interface JobError {
@@ -77,6 +164,140 @@ export interface JobOut {
   /** True when served from a recent identical run (only on creation responses). */
   cached: boolean;
   result_available: boolean;
+  /** It stopped, and can go on without repeating what it already has. */
+  resumable: boolean;
+}
+
+/** Figures of a finished run. */
+export interface RunStats {
+  duration_seconds: number;
+  tokens: number | null;
+  /** How many statements ended with each outcome. */
+  statements: Partial<Record<StatementOutcome, number>>;
+  pages_read: number;
+  pages_failed: number;
+  pages_cited: number;
+  open_questions: number;
+}
+
+/** Where a run is kept; only its own workspace gets to know. */
+export interface OwnRun {
+  project_id: string | null;
+  pinned: boolean;
+  /** Null while it is pinned. */
+  expires_at: string | null;
+}
+
+/** A run as its workspace lists it. */
+export interface RunOut extends JobOut, OwnRun {
+  stats: RunStats | null;
+}
+
+export interface RunList {
+  runs: RunOut[];
+  total: number;
+  /** Pass it as `after` for the next page; null on the last one. */
+  next: string | null;
+}
+
+export interface ProjectOut extends ProjectIn {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  archived: boolean;
+  runs: number;
+  active_runs: number;
+  last_run_at: string | null;
+}
+
+export interface WorkspaceOut {
+  /** False until something is saved under this key. */
+  exists: boolean;
+  created_at: string | null;
+  projects: number;
+  /** Number of runs by status. */
+  runs: Partial<Record<JobStatus, number>>;
+  pinned_runs: number;
+  max_projects: number;
+  max_pinned_runs: number;
+  run_retention_days: number;
+  idle_days: number;
+}
+
+export interface SourceUse {
+  job_id: string;
+  topic: string;
+  number: number | null;
+  statements: number;
+}
+
+/** A page with all runs of the workspace that read it. */
+export interface LibrarySource {
+  url: string;
+  title: string;
+  kind: string | null;
+  published: string | null;
+  statements: number;
+  last_used: string;
+  /** Why it could not be read the last time, if so. */
+  problem: string;
+  runs: SourceUse[];
+}
+
+export interface SourceLibrary {
+  sources: LibrarySource[];
+  total: number;
+  /** Pages by kind, without the kind filter. */
+  kinds: Record<string, number>;
+}
+
+export interface DayCount {
+  /** UTC, e.g. "2027-01-02". */
+  date: string;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+}
+
+export interface AgentFigures {
+  stage: string;
+  name: string;
+  runs: number;
+  failed: number;
+  requests: number;
+  tokens: number;
+  median_seconds: number | null;
+}
+
+export interface ModelFigures {
+  model: string;
+  requests: number;
+  failed: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  /** US dollars; null unless the operator entered a price. */
+  cost: number | null;
+}
+
+export interface AnalyticsOut {
+  days: number;
+  runs: Partial<Record<JobStatus, number>>;
+  /** Answered with a recent report; not in the other figures. */
+  reused: number;
+  per_day: DayCount[];
+  errors: Record<string, number>;
+  median_seconds: number | null;
+  slowest_seconds: number | null;
+  tokens: number;
+  cost: number | null;
+  median_tokens: number | null;
+  statements: Partial<Record<StatementOutcome, number>>;
+  searches: number;
+  pages_read: number;
+  pages_failed: number;
+  pages_cited: number;
+  agents: AgentFigures[];
+  models: ModelFigures[];
 }
 
 export interface JobCreated extends JobOut {
@@ -104,6 +325,8 @@ export interface QuestionOut {
   text: string;
   /** The search made for this question. */
   query: string;
+  /** The visitor's own Researcher, if any. */
+  asked_by: string;
   /** What the pages did not answer; empty if nothing is open. */
   gap: string;
 }
@@ -181,6 +404,8 @@ export interface ResultOut {
 
 export interface JobDetail extends JobOut {
   result: ResultOut | null;
+  /** Null for a run of another workspace. */
+  own: OwnRun | null;
 }
 
 /** Event types emitted by the engine (`progress.EventType`) plus job-runner events. */
@@ -194,6 +419,7 @@ export type KnownEventType =
   | "llm_call"
   | "search"
   | "page_read"
+  | "findings"
   | "retry"
   | "quota_wait"
   | "provider_fallback"
@@ -217,6 +443,7 @@ export interface LimitsOut {
   jobs_per_ip_per_hour: number;
   jobs_per_ip_per_day: number;
   global_jobs_per_day: number;
+  plans_per_ip_per_hour: number;
   job_timeout_seconds: number;
   max_concurrent_jobs: number;
 }

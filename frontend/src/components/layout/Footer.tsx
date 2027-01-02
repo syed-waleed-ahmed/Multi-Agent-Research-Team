@@ -27,7 +27,7 @@ export function Footer() {
           <h2 className="font-semibold text-fg">Product</h2>
           <ul className="mt-3 space-y-2">
             <li>
-              <Link to="/research" className={linkClass}>
+              <Link to="/workspace" className={linkClass}>
                 Research workspace
               </Link>
             </li>

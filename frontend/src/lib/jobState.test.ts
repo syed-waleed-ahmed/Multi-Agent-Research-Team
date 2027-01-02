@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { buildTimeline, plannedQuestions, initialJobState, jobReducer, mergeEvents, parseEvent } from "./jobState";
+import { buildTimeline, plannedQuestions, questionProgress, initialJobState, jobReducer, mergeEvents, parseEvent } from "./jobState";
 import type { EventOut, JobDetail, JobOut, StageOut } from "./types";
 
 function stage(name: string, status: StageOut["status"] = "pending"): StageOut {
@@ -14,6 +14,7 @@ function stage(name: string, status: StageOut["status"] = "pending"): StageOut {
     searches: 0,
     pages: 0,
     llm_calls: 0,
+    tokens: 0,
   };
 }
 
@@ -22,7 +23,7 @@ function job(status: JobOut["status"], overrides: Partial<JobOut> = {}): JobOut 
     id: "f".repeat(32),
     status,
     topic: "Vector databases",
-    options: { depth: "standard", report_style: "technical_report", model: "m", instructions: null },
+    options: { depth: "standard", report_style: "technical_report", model: "m", instructions: null, plan: null, team: null },
     stages: [stage("research"), stage("coding"), stage("writing")],
     created_at: "2026-11-15T10:00:00.000000Z",
     started_at: null,
@@ -31,6 +32,7 @@ function job(status: JobOut["status"], overrides: Partial<JobOut> = {}): JobOut 
     error: null,
     cached: false,
     result_available: false,
+    resumable: false,
     ...overrides,
   };
 }
@@ -41,7 +43,7 @@ function event(id: number, type: string, data: Record<string, unknown> = {}, sta
 
 describe("jobReducer", () => {
   it("stores the job and its result from a detail snapshot", () => {
-    const detail: JobDetail = { ...job("succeeded", { result_available: true }), result: null };
+    const detail: JobDetail = { ...job("succeeded", { result_available: true }), result: null, own: null };
     const state = jobReducer(initialJobState, { type: "detail_loaded", detail });
     expect(state.job?.status).toBe("succeeded");
     expect(state.job).not.toHaveProperty("result");
@@ -63,7 +65,7 @@ describe("jobReducer", () => {
 
   it("keeps an already-loaded result when a later snapshot has none", () => {
     const result = { report_markdown: "# Report" } as JobDetail["result"];
-    let state = jobReducer(initialJobState, { type: "detail_loaded", detail: { ...job("succeeded"), result } });
+    let state = jobReducer(initialJobState, { type: "detail_loaded", detail: { ...job("succeeded"), result, own: null } });
     state = jobReducer(state, { type: "status_loaded", job: job("succeeded") });
     expect(state.result).toBe(result);
   });
@@ -181,5 +183,24 @@ describe("buildTimeline", () => {
       ["llm", 1],
     ]);
     expect(items[0]?.title).toBe("3 model requests sent");
+  });
+});
+
+describe("questionProgress", () => {
+  const planned = event(1, "stage_completed", { questions: ["A?", "B?"] }, "planning");
+
+  it("adds a second round to the first and keeps what is open now", () => {
+    const progress = questionProgress([
+      planned,
+      event(2, "findings", { question: 1, statements: ["One."], missing: "The year" }),
+      event(3, "findings", { question: 1, statements: ["One.", "Two."], missing: "" }),
+    ]);
+    expect(progress[0]).toEqual({ text: "A?", answered: false, statements: [], missing: "" });
+    expect(progress[1]).toEqual({ text: "B?", answered: true, statements: ["One.", "Two."], missing: "" });
+  });
+
+  it("ignores findings for a question that it does not know", () => {
+    expect(questionProgress([planned, event(2, "findings", { question: 7, statements: ["One."] })])[1]?.answered).toBe(false);
+    expect(questionProgress([event(2, "findings", { question: 0, statements: ["One."] })])).toEqual([]);
   });
 });

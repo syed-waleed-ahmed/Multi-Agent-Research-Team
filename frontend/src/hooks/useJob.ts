@@ -8,7 +8,7 @@ import {
   type ConnectionState,
   type JobState,
 } from "../lib/jobState";
-import { isTerminal, type EventOut, type JobDetail, type JobOut } from "../lib/types";
+import { isTerminal, type EventOut, type JobDetail, type JobOut, type OwnRun } from "../lib/types";
 import { retryWhileWaking } from "../lib/wake";
 
 /** Reconciliation poll interval (the stream is the fast path). */
@@ -27,10 +27,12 @@ export interface UseJobResult {
   state: JobState;
   /** The server does not answer yet (a free instance wakes up), and loading is tried again. */
   waiting: boolean;
-  /** Try loading again after a load error. */
+  /** Load everything again: after a load error, or when a stopped run goes on. */
   reload: () => void;
   /** Apply a snapshot obtained elsewhere (e.g. the cancel response) and reconcile. */
   applySnapshot: (job: JobOut) => void;
+  /** Show where the run is kept now. */
+  applyOwn: (own: OwnRun) => void;
 }
 
 /**
@@ -282,5 +284,7 @@ export function useJob(jobId: string): UseJobResult {
     refreshRef.current?.();
   }, []);
 
-  return { state, waiting, reload, applySnapshot };
+  const applyOwn = useCallback((own: OwnRun) => dispatch({ type: "own_changed", own }), []);
+
+  return { state, waiting, reload, applySnapshot, applyOwn };
 }
