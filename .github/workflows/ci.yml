@@ -11,9 +11,10 @@ on:
   schedule:
     - cron: "31 5 * * 1"
 
-# Cancel superseded runs on the same ref to save CI minutes.
+# A new push to a pull request cancels the run of the push before it. On main every commit
+# finishes its own run: a cancelled one looks like a failed one in the list of commits.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
