@@ -141,7 +141,7 @@ words and builds the link (D10). Three things follow:
   report (D17).
 
 If a figure in a finding is not in its quotes, the words of the page replace the finding. A corrected statement with
-such a figure is removed, because the words of the page would stand in the report. In a citation, the address ends with
+such a figure is removed, and so is one that only repeats sentences of the page. In a citation, the address ends with
 a text fragment (`#:~:text=`), which makes the browser scroll to the quote.
 
 ## Building on earlier runs

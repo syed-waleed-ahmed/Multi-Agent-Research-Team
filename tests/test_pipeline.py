@@ -403,12 +403,16 @@ def test_a_statement_that_nobody_can_correct_is_removed():
 
 @pytest.mark.parametrize(
     ("statement", "kept"),
-    [("IVFFlat is an index of pgvector", True), ("IVFFlat needs 90 percent less memory", False)],
+    [
+        ("IVFFlat is an index of pgvector", True),
+        ("IVFFlat needs 90 percent less memory", False),
+        (TEXT[GUIDE].partition(" An HNSW")[0].rstrip("."), False),
+    ],
 )
-def test_a_correction_with_a_figure_from_nowhere_is_not_replaced_by_the_page(statement, kept):
+def test_a_correction_never_puts_sentences_of_the_page_into_the_report(statement, kept):
     models = Models(
         write="One is right [E1]. The older index of pgvector is the best.",
-        repair={"corrections": [{"id": 1, "sentences": [1], "statement": statement}]},
+        repair={"corrections": [{"id": 1, "sentences": [1, 2], "statement": statement}]},
     )
     run = start(models)
     research = run.run()

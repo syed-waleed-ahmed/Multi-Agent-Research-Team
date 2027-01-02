@@ -26,7 +26,7 @@ from .exceptions import UnusableAnswerError
 from .llm import ChatClient
 from .search import clean_text
 from .team import Researcher
-from .text import sanitize_user_text
+from .text import sanitize_user_text, sentences
 
 _MAX_QUERY_CHARS = 200
 _MAX_QUESTION_CHARS = 300
@@ -629,6 +629,12 @@ class Correction:
     quotes: tuple[Quote, ...]
 
 
+def _is_pasted(card: Card) -> bool:
+    """Whether the statement is several sentences of the page, word for word."""
+    several = len(sentences(card.statement)) > 1
+    return several and any(card.statement in " ".join(q.text.split()) for q in card.quotes)
+
+
 def correct_statements(client: ChatClient, items: Sequence[RepairItem]) -> list[Correction | None]:
     """A corrected statement with its quotes for every item, or ``None`` to remove it."""
     content = "\n\n".join(
@@ -654,6 +660,6 @@ def correct_statements(client: ChatClient, items: Sequence[RepairItem]) -> list[
             # A correction goes straight into the report, so there they would be a pasted quote.
             continue
         card = make_card(0, 0, correction.statement, correction.sentences, sheet)
-        if card is not None:
+        if card is not None and not _is_pasted(card):
             found.setdefault(correction.id, Correction(card.statement, card.quotes))
     return [found.get(number) for number in range(1, len(items) + 1)]
