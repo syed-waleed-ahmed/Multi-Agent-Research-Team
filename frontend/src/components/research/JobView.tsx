@@ -1,4 +1,4 @@
-import { Plus, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
@@ -75,15 +75,9 @@ function LoadFailure({ error, onRetry }: { error: ApiError; onRetry: () => void 
         It was deleted, or its time was over. Runs that are not pinned are deleted after a while, and an instance
         without persistent storage clears everything when it restarts.
       </p>
-      <div className="mt-6 flex flex-wrap gap-2">
-        <Link to="/research" className={buttonClasses("secondary")}>
-          Your research
-        </Link>
-        <Link to="/research/new" className={buttonClasses("primary")}>
-          <Plus aria-hidden="true" className="size-4" />
-          Start new research
-        </Link>
-      </div>
+      <Link to="/research" className={buttonClasses("secondary", "md", "mt-6")}>
+        Your research
+      </Link>
     </div>
   );
 }
@@ -117,19 +111,22 @@ interface JobViewProps {
 export function JobView({ jobId, meta }: JobViewProps) {
   const { state, waiting, reload, applySnapshot, applyOwn } = useJob(jobId);
   const { job, result, own, events, connection, loadError, refreshError } = state;
-  const { usage } = useWorkspace();
+  const { projects, usage } = useWorkspace();
   const retry = useStartResearch();
   const [pending, setPending] = useState<"cancel" | "resume" | null>(null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
 
   useDocumentTitle(job?.topic ?? (loadError?.status === 404 ? "Research not found" : "Research"));
 
-  // A finished run makes room for the next one.
+  // A finished run makes room for the next one, and its project has one less at work.
   const terminal = job ? isTerminal(job.status) : false;
   const refreshUsage = usage.refresh;
+  const refreshProjects = projects.refresh;
   useEffect(() => {
-    if (terminal) refreshUsage();
-  }, [terminal, refreshUsage]);
+    if (!terminal) return;
+    refreshUsage();
+    refreshProjects();
+  }, [terminal, refreshUsage, refreshProjects]);
 
   const outputs = useMemo(() => outputsOf(result), [result]);
 
@@ -222,7 +219,7 @@ export function JobView({ jobId, meta }: JobViewProps) {
           <Suspense fallback={<ResultsSkeleton />}>
             <ResultsView
               result={result}
-              jobId={job.id}
+              job={job}
               ephemeral={meta?.persistence === "ephemeral"}
               agents={
                 <div className="space-y-6">

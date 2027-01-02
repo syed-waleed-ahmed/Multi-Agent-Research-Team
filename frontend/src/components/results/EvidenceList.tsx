@@ -63,7 +63,7 @@ export function EvidenceList({ evidence }: { evidence: EvidenceOut }) {
         <h3 id="statements-heading" className="text-base font-bold">
           Statements
         </h3>
-        <p className="mt-1 text-sm leading-6 text-fg-muted">
+        <p className="mt-1 text-sm leading-6 text-pretty text-fg-muted">
           Each statement of the report with the sentences it rests on, copied from the page. Statements that did not
           hold are listed too.
         </p>

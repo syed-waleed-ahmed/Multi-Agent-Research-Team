@@ -69,7 +69,7 @@ export default function NewResearchPage() {
         meta={meta}
         usage={usage.usage}
         starter={starter}
-        projects={projects.data ?? []}
+        projects={projects.data}
         savedTeam={savedTeam}
         initial={draftStore.load(source) ?? initial()}
         onDraft={keep}
@@ -82,7 +82,7 @@ export default function NewResearchPage() {
       <PageHeader title="New research">
         {runId
           ? "The settings of the earlier run are filled in. Change what you want before you start."
-          : "Describe what you want to know. The agents work one after another, and you can watch each step."}
+          : "Describe what you want to know. Once the run has started, you can watch every step."}
       </PageHeader>
       {runId ? (
         <Resourceful resource={run} name="the earlier run">

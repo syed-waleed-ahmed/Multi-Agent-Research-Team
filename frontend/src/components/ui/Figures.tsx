@@ -12,7 +12,7 @@ export function Figures({ figures, label }: { figures: readonly Figure[]; label:
   return (
     <dl
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-5 border-y border-line py-4"
+      className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-4 sm:auto-cols-auto sm:grid-flow-col sm:grid-cols-none"
     >
       {figures.map(({ label: name, value, note }) => (
         <div key={name} className="flex flex-col">

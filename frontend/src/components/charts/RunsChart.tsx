@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { axisTop } from "../../lib/axis";
 import { cn } from "../../lib/cn";
@@ -34,7 +35,7 @@ function Tooltip({ day, place }: { day: DayCount; place: number }) {
   );
 }
 
-/** How many runs ended on each day, and how. */
+/** The runs by the day on which they were started, and how they ended. `days` has every day, also those without runs. */
 export function RunsChart({ days }: { days: readonly DayCount[] }) {
   const [active, setActive] = useState<number | null>(null);
   const top = axisTop(Math.max(...days.map(totalOf)));
@@ -97,9 +98,13 @@ export function RunsChart({ days }: { days: readonly DayCount[] }) {
           )}
         </div>
       </div>
-      <details className="mt-4 text-sm">
-        <summary className="inline-block cursor-pointer rounded-[3px] text-fg-muted hover:text-fg">As a table</summary>
-        <div className="mt-2 max-h-72 overflow-y-auto border-y border-line">
+      <details className="group mt-3 text-sm">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-[3px] py-1 text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+          <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
+          As a table
+        </summary>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long table scrolls with the arrow keys */}
+        <div role="region" aria-label="Runs by day" tabIndex={0} className="mt-2 max-h-72 overflow-y-auto border-y border-line">
           <table className="w-full max-w-lg text-left tabular-nums">
             <caption className="sr-only">Runs by day</caption>
             <thead>

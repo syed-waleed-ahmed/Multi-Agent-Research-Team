@@ -13,7 +13,9 @@ import { Section } from "../components/ui/Section";
 import { buttonClasses, sheetClasses } from "../components/ui/styles";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useResource } from "../hooks/useResource";
+import { everyDay } from "../lib/analytics";
 import { api } from "../lib/api";
+import { serverNow } from "../lib/clock";
 import { cn } from "../lib/cn";
 import { formatCost, formatDuration, formatNumber } from "../lib/format";
 import { describeJobError, outcomeLabel } from "../lib/labels";
@@ -34,11 +36,11 @@ const sum = (values: Partial<Record<string, number>>) => Object.values(values).r
 function runFigures(data: AnalyticsOut): Figure[] {
   const { runs, median_seconds: median, slowest_seconds: slowest, tokens, median_tokens: typical, cost } = data;
   const succeeded = runs.succeeded ?? 0;
-  // A run that the visitor stopped has not failed.
   const ended = succeeded + (runs.failed ?? 0);
+  const cancelled = (runs.cancelled ?? 0) > 0 ? " not cancelled" : "";
   const figures: Figure[] = [{ label: "Runs", value: formatNumber(sum(runs)) }];
   if (ended > 0) {
-    figures.push({ label: "Ended with a report", value: percent(succeeded, ended), note: `${succeeded} of ${ended}` });
+    figures.push({ label: "Ended with a report", value: percent(succeeded, ended), note: `${succeeded} of ${ended}${cancelled}` });
   }
   if (median !== null) {
     figures.push({
@@ -65,9 +67,11 @@ function Sheet({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Figured({ data }: { data: AnalyticsOut }) {
+function Figured({ data, period }: { data: AnalyticsOut; period: number }) {
   const statements = OUTCOMES.map((outcome) => ({ label: outcomeLabel(outcome), value: data.statements[outcome] ?? 0 }));
   const errors = Object.entries(data.errors)
+    // A run that the visitor stopped has not failed.
+    .filter(([code]) => code !== "cancelled")
     .sort(([, a], [, b]) => b - a)
     .map(([code, value]) => ({ label: describeJobError(code, "").title, value }));
   const priced = data.models.some((model) => model.cost !== null);
@@ -78,11 +82,11 @@ function Figured({ data }: { data: AnalyticsOut }) {
 
       <Section title="Runs by day">
         <div className={cn(sheetClasses, "p-5")}>
-          <RunsChart days={data.per_day} />
+          <RunsChart days={everyDay(data.per_day, period, serverNow())} />
         </div>
       </Section>
 
-      <Section title="What came of them">
+      <Section title="Results">
         <div className="grid items-start gap-5 md:grid-cols-2">
           {sum(data.statements) > 0 && (
             <Sheet title="Statements after the fact check">
@@ -200,7 +204,7 @@ export default function AnalyticsPage() {
                 }
               />
             ) : (
-              <Figured data={data} />
+              <Figured data={data} period={Number(period)} />
             )
           }
         </Resourceful>

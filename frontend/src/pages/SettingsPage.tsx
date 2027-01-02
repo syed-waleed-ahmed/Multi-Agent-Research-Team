@@ -33,6 +33,7 @@ function Setting({ title, children, action }: { title: string; children: ReactNo
 /** Opens the workspace of a recovery file in this browser. */
 function OpenWorkspace({ open, onClose }: { open: boolean; onClose: () => void }) {
   const fileId = useId();
+  const notify = useNotice();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +43,7 @@ function OpenWorkspace({ open, onClose }: { open: boolean; onClose: () => void }
     if (key === workspaceKey.get()) return setError("This workspace is already open.");
     // The whole workspace is mounted again, this page with it.
     workspaceKey.replace(key);
+    notify("The workspace is open in this browser.");
   };
 
   return (
@@ -107,6 +109,7 @@ export default function SettingsPage() {
     await api.deleteWorkspace();
     void navigate("/workspace", { replace: true });
     workspaceKey.replace(newKey());
+    notify("The workspace is deleted. This browser has a new, empty one.");
   };
 
   return (
@@ -154,8 +157,8 @@ export default function SettingsPage() {
               <ul className="list-disc space-y-1 pl-5 marker:text-accent">
                 <li>Runs are deleted after {facts.run_retention_days} days, unless they are pinned.</li>
                 <li>
-                  {facts.pinned_runs} of {facts.max_pinned_runs} runs are pinned, and {facts.projects} of{" "}
-                  {facts.max_projects} projects are in use.
+                  {facts.pinned_runs} of {facts.max_pinned_runs} pins and {facts.projects} of {facts.max_projects}{" "}
+                  projects are in use.
                 </li>
                 <li>
                   A workspace that nobody opens for {facts.idle_days} days is deleted, with everything in it.

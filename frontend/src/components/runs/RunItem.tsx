@@ -37,12 +37,14 @@ interface RunItemProps {
   projects: readonly ProjectOut[];
   /** In front of the topic, e.g. a checkbox. */
   lead?: ReactNode;
-  /** At the end of the row, e.g. a button. */
-  actions?: ReactNode;
+  /** A button with a text; on a phone it is under the facts, so that the topic keeps its width. */
+  action?: ReactNode;
+  /** At the end of the row, e.g. a button with an icon. */
+  tool?: ReactNode;
 }
 
 /** One run in a list: the topic, what came of it, and where it belongs. */
-export function RunItem({ run, now, projects, lead, actions }: RunItemProps) {
+export function RunItem({ run, now, projects, lead, action, tool }: RunItemProps) {
   const { color, Icon } = lookup(STATUS, run.status) ?? STATUS.queued;
   const project = projects.find((item) => item.id === run.project_id);
   const left = daysLeft(run.expires_at, now);
@@ -50,49 +52,49 @@ export function RunItem({ run, now, projects, lead, actions }: RunItemProps) {
     <li
       data-testid="run"
       data-status={run.status}
-      className={cn(
-        "grid items-start gap-x-3 px-4 py-3.5 sm:px-5",
-        lead ? "grid-cols-[1.25rem_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]",
-      )}
+      className="flex items-start gap-3 px-4 py-3.5 sm:px-5"
     >
       {lead}
-      <div className="min-w-0">
-        <p className="leading-6">
-          <Link
-            to={`/research/${run.id}`}
-            className="line-clamp-2 font-semibold wrap-break-word text-fg underline decoration-transparent decoration-2 underline-offset-[3px] hover:decoration-accent-solid"
-          >
-            {run.topic}
-          </Link>
-        </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-fg-muted">
-          <span className={cn("inline-flex items-center gap-1.5 font-medium", color)}>
-            <Icon aria-hidden="true" className={cn("size-4", run.status === "running" && "motion-safe:animate-spin")} />
-            {outcome(run)}
-          </span>
-          {project && (
-            <Link to={`/projects/${project.id}`} className="max-w-60 truncate hover:text-fg hover:underline">
-              {project.name}
+      <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-2.5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="leading-6">
+            <Link
+              to={`/research/${run.id}`}
+              className="line-clamp-3 font-semibold wrap-break-word text-fg underline decoration-transparent decoration-2 underline-offset-[3px] hover:decoration-accent-solid sm:line-clamp-2"
+            >
+              {run.topic}
             </Link>
-          )}
-          <span>{depthLabel(run.options.depth)}</span>
-          <time dateTime={run.created_at} title={formatDateTime(run.created_at)}>
-            {formatRelative(run.created_at, now)}
-          </time>
-          {run.pinned && (
-            <span className="inline-flex items-center gap-1">
-              <Pin aria-hidden="true" className="size-3.5" />
-              Pinned
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-fg-muted">
+            <span className={cn("inline-flex items-center gap-1.5 font-medium", color)}>
+              <Icon aria-hidden="true" className={cn("size-4 shrink-0", run.status === "running" && "motion-safe:animate-spin")} />
+              {outcome(run)}
             </span>
-          )}
-          {left !== null && left <= SOON_DAYS && (
-            <span className="font-medium text-warning">
-              {left === 0 ? "Deleted today" : `Deleted in ${left} ${left === 1 ? "day" : "days"}`}, unless pinned
-            </span>
-          )}
-        </p>
+            {project && (
+              <Link to={`/projects/${project.id}`} className="max-w-60 truncate hover:text-fg hover:underline">
+                {project.name}
+              </Link>
+            )}
+            <span>{depthLabel(run.options.depth)}</span>
+            <time dateTime={run.created_at} title={formatDateTime(run.created_at)}>
+              {formatRelative(run.created_at, now)}
+            </time>
+            {run.pinned && (
+              <span className="inline-flex items-center gap-1">
+                <Pin aria-hidden="true" className="size-3.5" />
+                Pinned
+              </span>
+            )}
+            {left !== null && left <= SOON_DAYS && (
+              <span className="font-medium text-warning">
+                {left === 0 ? "Deleted today" : `Deleted in ${left} ${left === 1 ? "day" : "days"}`}, unless pinned
+              </span>
+            )}
+          </p>
+        </div>
+        {action}
       </div>
-      {actions && <div className="flex items-center gap-1">{actions}</div>}
+      {tool}
     </li>
   );
 }

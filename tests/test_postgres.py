@@ -21,6 +21,8 @@ from tests.test_web_persistence import schema_differences
 from tests.web_helpers import FakeRunner, make_app, wait_for_status
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
+# The tests share a database and a visitor address, so together they would use up one visitor's hour.
+SETTINGS = {"database_url": DATABASE_URL, "jobs_per_ip_per_hour": 50, "jobs_per_ip_per_day": 50}
 
 pytestmark = pytest.mark.skipif(
     not DATABASE_URL.startswith(("postgres://", "postgresql")),
@@ -75,7 +77,7 @@ def test_migrations_and_repository_on_postgres():
 
 
 def test_full_api_lifecycle_on_postgres():
-    with TestClient(make_app(FakeRunner(), database_url=DATABASE_URL)) as client:
+    with TestClient(make_app(FakeRunner(), **SETTINGS)) as client:
         assert (
             client.get("/api/health/ready").json()["checks"][0]["detail"].startswith("postgresql")
         )
@@ -93,7 +95,7 @@ def test_building_on_earlier_runs_on_postgres():
     key = {"X-Workspace-Key": secrets.token_urlsafe(32)}
     research, runner = "/api/v1/research", FakeRunner()
     question = {"text": "What else is there?", "query": "what else"}
-    with TestClient(make_app(runner, database_url=DATABASE_URL)) as client:
+    with TestClient(make_app(runner, **SETTINGS)) as client:
 
         def run(**body: object) -> str:
             body = {"topic": f"Postgres {secrets.token_hex(4)}", **body}
@@ -116,7 +118,7 @@ def test_building_on_earlier_runs_on_postgres():
 def test_a_workspace_on_postgres():
     key = {"X-Workspace-Key": secrets.token_urlsafe(32)}
     research = "/api/v1/research"
-    with TestClient(make_app(FakeRunner(), database_url=DATABASE_URL)) as client:
+    with TestClient(make_app(FakeRunner(), **SETTINGS)) as client:
         project = client.post("/api/v1/projects", json={"name": "P"}, headers=key).json()["id"]
         ids = []
         for number in range(3):

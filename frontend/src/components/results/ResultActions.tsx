@@ -37,11 +37,15 @@ export function ResultActions({ jobId, reportMarkdown }: ResultActionsProps) {
       </Button>
       <a href={api.downloadUrl(jobId, "md")} download className={buttonClasses("secondary", "sm")}>
         <FileDown aria-hidden="true" className="size-4" />
-        Download Markdown
+        <span>
+          <span className="max-sm:sr-only">Download </span>Markdown
+        </span>
       </a>
       <a href={api.downloadUrl(jobId, "json")} download className={buttonClasses("secondary", "sm")}>
         <Braces aria-hidden="true" className="size-4" />
-        Download JSON
+        <span>
+          <span className="max-sm:sr-only">Download </span>JSON
+        </span>
       </a>
       <a href={api.downloadUrl(jobId, "bib")} download className={buttonClasses("secondary", "sm")}>
         <BookMarked aria-hidden="true" className="size-4" />
@@ -55,7 +59,7 @@ export function ResultActions({ jobId, reportMarkdown }: ResultActionsProps) {
         {copyState === "copied" ? "Report copied to the clipboard." : copyState === "failed" ? "Copying failed." : ""}
       </p>
       {copyState === "failed" && (
-        <p className="basis-full text-sm text-danger">Copying is blocked in this browser. Use Download Markdown instead.</p>
+        <p className="basis-full text-sm text-danger">Copying is blocked in this browser. Download the Markdown file instead.</p>
       )}
     </div>
   );

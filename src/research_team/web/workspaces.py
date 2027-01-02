@@ -345,7 +345,7 @@ def known_findings(session: Session, workspace_id: str, since: datetime) -> list
     return [
         finding
         for finished_at, found in runs
-        if found  # a run from before version 3 has none
+        if found and finished_at  # a run from before version 3 has no evidence
         for finding in reusable_findings(found, utc(finished_at).date().isoformat(), since=day)
     ]
 
