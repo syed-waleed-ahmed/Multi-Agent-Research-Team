@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { agentCard, expectTeamFinished, jobStatus, startFromWorkspace, uniqueTopic } from "./helpers";
+import { agentCard, expectReport, jobStatus, startFromWorkspace, uniqueTopic } from "./helpers";
 
 test("a second run waits in the queue with its real position and can be cancelled before it starts", async ({
   page,
@@ -60,9 +60,7 @@ test("progress still arrives by polling when the event stream is refused", async
   await startFromWorkspace(page, uniqueTopic("Polling fallback check [slow]"));
   await expect(page.getByText("Live stream unavailable, checking every few seconds")).toBeVisible();
   await expect(agentCard(page, "Planner")).toHaveAttribute("data-status", /running|completed/);
-  await expectTeamFinished(page);
-  await expect(jobStatus(page)).toHaveText("Completed");
-  await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
+  await expectReport(page);
 });
 
 test("the print layout contains only the report and its sources", async ({ page }) => {
@@ -70,18 +68,18 @@ test("the print layout contains only the report and its sources", async ({ page 
   await expect(page.getByRole("article", { name: "Report" })).toBeVisible();
 
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByRole("banner")).toBeHidden();
-  await expect(page.getByRole("contentinfo")).toBeHidden();
-  await expect(agentCard(page, "Planner")).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Activity" })).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "New run from this" })).toBeHidden();
+  await expect(page.getByTestId("check-summary")).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy report" })).toBeHidden();
-  await expect(page.getByRole("complementary", { name: "Quota and history" })).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: /^Print layout check/ })).toBeVisible();
 
   await expect(page.locator("#result-panel-report")).toBeVisible();
   await expect(page.locator("#result-panel-sources")).toBeVisible();
   await expect(page.locator("#result-panel-sources")).toContainText("Official documentation");
   await expect(page.locator("#result-panel-evidence")).toBeHidden();
   await expect(page.locator("#result-panel-methodology")).toBeHidden();
+  await expect(page.locator("#result-panel-agents")).toBeHidden();
 });
 
 test("a report printed from the dark theme uses the colours of the light one", async ({ page }) => {
@@ -100,12 +98,15 @@ test("a report printed from the dark theme uses the colours of the light one", a
   expect(await statusColours()).toEqual(light);
 });
 
-test("keyboard users can skip straight to the content", async ({ page }) => {
-  await page.goto("/");
-  await page.keyboard.press("Tab");
-  const skip = page.getByRole("link", { name: "Skip to content" });
-  await expect(skip).toBeFocused();
-  await expect(skip).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#main$/);
-});
+for (const path of ["/", "/workspace"]) {
+  test(`keyboard users can skip straight to the content of ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#main$/);
+  });
+}
