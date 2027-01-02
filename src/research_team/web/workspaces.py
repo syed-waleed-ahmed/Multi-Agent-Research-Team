@@ -7,6 +7,7 @@ query is still limited to that workspace, so an id from elsewhere finds nothing.
 
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session
 from .models import JobEvent, Project, ResearchJob, ResearchResultRow, RunSource, Workspace
 from .repository import ACTIVE_STATUSES, delete_jobs, utc, utcnow
 
+_ID = re.compile(r"[0-9a-f]{32}")
 #: How often the last use of a workspace is written down.
 _SEEN_EVERY = timedelta(days=1)
 
@@ -106,6 +108,8 @@ def create_project(session: Session, workspace_id: str, **fields: Any) -> Projec
 
 
 def get_project(session: Session, workspace_id: str, project_id: str) -> Project | None:
+    if not _ID.fullmatch(project_id):  # it comes from the caller, and may hold anything
+        return None
     return session.scalars(
         select(Project).where(Project.id == project_id, Project.workspace_id == workspace_id)
     ).first()
@@ -253,7 +257,8 @@ def claim_runs(
     claimed = []
     jobs = session.scalars(
         select(ResearchJob).where(
-            ResearchJob.id.in_(list(tokens)), ResearchJob.workspace_id.is_(None)
+            ResearchJob.id.in_([job_id for job_id in tokens if _ID.fullmatch(job_id)]),
+            ResearchJob.workspace_id.is_(None),
         )
     )
     for job in jobs:

@@ -213,9 +213,13 @@ def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:
     def _spa(path: str) -> Response:
         if path.startswith("api/") or path == "api":
             return error_response(404, "not_found", "Not found.")
-        candidate = (root / path).resolve()
-        # Path traversal guard: only files inside the build directory are served.
-        if path and candidate.is_file() and candidate.is_relative_to(root):
+        try:
+            candidate = (root / path).resolve()
+            # Path traversal guard: only files inside the build directory are served.
+            found = bool(path) and candidate.is_relative_to(root) and candidate.is_file()
+        except (OSError, ValueError):  # a name that no file can have, such as a very long one
+            found = False
+        if found:
             headers: dict[str, Any] = {}
             if candidate.parent.name == "assets":
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"

@@ -26,7 +26,7 @@ from typing import Any
 from .pages import Page
 from .report import BARE_ADDRESS, LINK_TARGET, is_public_url
 from .search import normalize_url, safe_url
-from .text import ABBREVIATION, STOPWORDS, sentences, words
+from .text import STOPWORDS, ends_with_abbreviation, sentences, words
 
 #: Sends a system and a user message to a model and returns its answer.
 Ask = Callable[[str, str], str]
@@ -237,7 +237,7 @@ class _Citations:
         end, marks = match.groups()
         if any(self.labels[int(index)] for index in _MARK.findall(marks)):
             return match.group(0)  # a link whose text starts the next sentence
-        if ABBREVIATION.search(match.string[: match.end(1)]):
+        if ends_with_abbreviation(match.string, match.end(1)):
             return match.group(0)
         return f" {marks.strip()}{end}"
 

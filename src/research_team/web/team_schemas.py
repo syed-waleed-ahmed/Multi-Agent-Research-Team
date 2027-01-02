@@ -9,7 +9,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 
 from ..roles import Plan, Question
 from ..team import CodeChoice, Researcher, TeamSettings
-from ..text import sanitize_user_text
+from ..text import sanitize_user_text, visible
 
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
 
@@ -28,7 +28,7 @@ def _as_site(value: str) -> str:
     except UnicodeError:
         host = ""
     if len(host) > 253 or not _DOMAIN.fullmatch(host):
-        raise ValueError(f"'{value[:60]}' is not the address of a site, like example.org")
+        raise ValueError(f"'{visible(value[:60])}' is not the address of a site, like example.org")
     return host
 
 

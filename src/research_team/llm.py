@@ -34,6 +34,7 @@ from .journal import Journal
 from .logging_config import get_logger
 from .progress import EventType, ProgressEvent, RunControl, emit
 from .providers import CallGuard, ProviderSpec, is_reasoning_model, request_timeout
+from .text import visible
 
 log = get_logger("llm")
 
@@ -483,7 +484,7 @@ class ChatClient:
                 code = error.get("code")
                 status = code if isinstance(code, int) else 502
                 raise _failure(status, str(error.get("message", "")), response)
-            text = choice["message"].get("content") or ""
+            text = visible(choice["message"].get("content") or "").replace("\x00", "")
             usage = data.get("usage") or {}
             cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
             return Completion(

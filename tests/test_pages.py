@@ -47,7 +47,9 @@ def test_the_connection_goes_to_the_address_that_was_checked():
 
 
 @pytest.mark.parametrize(
-    "address", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "192.168.1.1", "::1", "::ffff:10.0.0.5"]
+    "address",
+    ["127.0.0.1", "10.0.0.5", "169.254.169.254", "192.168.1.1", "::1", "::ffff:10.0.0.5"]
+    + ["64:ff9b::10.0.0.5", "::10.0.0.5", "2002:a00:5::1", "fd00:ec2::254", "fe80::1"],
 )
 def test_private_addresses_are_never_contacted(address):
     def handler(request: httpx.Request) -> httpx.Response:
@@ -115,7 +117,7 @@ def test_failures_are_reported_not_raised():
     "response",
     [
         httpx.Response(302, headers={"location": "http://[::1"}),
-        httpx.Response(200, headers={"content-type": "text/html; charset=hex"}, text="x"),
+        httpx.Response(302, headers={"location": "http://a.example.org:port/"}),
     ],
 )
 def test_a_malformed_answer_is_a_failure_not_a_crash(response):

@@ -28,10 +28,11 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from .exceptions import ConfigError, RateLimitExceededError, WorkflowError
 from .logging_config import get_logger
+from .text import visible
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import httpx
@@ -79,8 +80,8 @@ class SearchProvider(Protocol):
 # Sanitisation helpers
 # --------------------------------------------------------------------------- #
 def clean_text(value: Any, limit: int) -> str:
-    """Collapse whitespace, drop control characters and truncate to ``limit``."""
-    text = _CONTROL_CHARS.sub("", str(value or ""))
+    """Collapse whitespace, drop what nobody can see and truncate to ``limit``."""
+    text = visible(_CONTROL_CHARS.sub("", str(value or "")))
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -95,12 +96,27 @@ def _without_tracking(query: str) -> str:
     return "&".join(part for part in query.split("&") if not _TRACKING.match(part))
 
 
+_ENDS_LINK = re.compile(r"[\s<>\"\\`|\x00-\x1f]")
+
+
+def _linkable(part: str) -> str:
+    """A part of an address as it can stand in a Markdown link."""
+    open_ = 0
+    for char in part:
+        open_ += (char == "(") - (char == ")")
+        if open_ < 0:
+            break
+    pattern = re.compile(rf"{_ENDS_LINK.pattern}|[()]") if open_ else _ENDS_LINK
+    return pattern.sub(lambda match: quote(match.group()), part)
+
+
 def safe_url(value: Any) -> str | None:
     """Return a normalised http(s) URL, or ``None`` for anything else.
 
     Rejects ``javascript:``, ``data:``, relative and credential-bearing URLs so
     that a result can be rendered as a link without enabling script injection. Parameters
-    that only track visitors are dropped.
+    that only track visitors are dropped, and characters that would end a link in Markdown
+    are encoded: the owner of a page chooses its address, and a report links to it.
     """
     raw = str(value or "").strip()
     if not raw or len(raw) > 2048:
@@ -113,8 +129,10 @@ def safe_url(value: Any) -> str | None:
         return None
     if parts.username or parts.password:
         return None
-    query = _without_tracking(parts.query)
-    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, query, ""))
+    if _ENDS_LINK.search(parts.netloc) or "(" in parts.netloc or ")" in parts.netloc:
+        return None
+    path, query = (_linkable(part) for part in (parts.path, _without_tracking(parts.query)))
+    return urlunsplit((parts.scheme, parts.netloc.lower(), path, query, ""))
 
 
 def normalize_url(url: str) -> str:
