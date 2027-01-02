@@ -265,8 +265,6 @@ def _scripted_run(
         style=options.report_style,
         instructions=options.instructions,
         model=options.model,
-        plan=options.plan,
-        settings=options.team,
         on_progress=on_progress,
         control=control,
         search=Search(),
