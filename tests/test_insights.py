@@ -263,16 +263,31 @@ def test_the_agents_are_listed_in_the_order_in_which_they_work(client):
     ]
 
 
-def test_an_agent_that_went_on_after_a_stop_does_not_count_the_time_in_between(client):
+def stats(seconds: float) -> dict[str, Any]:
+    counts = ("tokens", "pages_read", "pages_failed", "pages_cited", "open_questions")
+    return {"duration_seconds": seconds, "statements": {}, **dict.fromkeys(counts, 0)}
+
+
+def test_a_resumed_run_counts_its_requests_but_not_its_time(client):
+    """What it takes from its journal was asked and paid before, and takes no time now."""
     key = new_key()
     first, second = finished(client, "First", key), finished(client, "Second", key)
-    change_job(client, first, stages=[stage("research")])
-    later = "2027-01-01T18:00:00+00:00"
-    change_job(client, second, stages=[stage("research", attempts=2, finished_at=later)])
+    asked = {"llm_calls": 0, "usage": [usage("big", 10, 10, requests=3)]}
+    at_once = "2027-01-01T10:00:00+00:00"
+    change_job(client, first, stages=[stage("research")], stats=stats(10.0))
+    change_job(
+        client,
+        second,
+        resumes=1,
+        stages=[stage("research", finished_at=at_once, **asked)],
+        stats=stats(0.5),
+    )
 
-    (agent,) = client.get(ANALYTICS, headers=key).json()["agents"]
+    found = client.get(ANALYTICS, headers=key).json()
 
-    assert (agent["runs"], agent["median_seconds"]) == (2, 10.0)
+    (agent,) = found["agents"]
+    assert (agent["runs"], agent["requests"], agent["median_seconds"]) == (2, 4, 10.0)
+    assert (found["median_seconds"], found["slowest_seconds"]) == (10.0, 10.0)
 
 
 def test_a_copied_report_is_counted_apart():

@@ -162,12 +162,8 @@ Prices = Mapping[str, tuple[float, float]]
 
 
 def _seconds(stage: Mapping[str, Any]) -> float | None:
-    """How long an agent worked, if that is known.
-
-    A run that stopped and went on later keeps the first start of its agent, and the time in
-    between is no work. Such an agent has more than one attempt.
-    """
-    if stage["status"] != StageStatus.COMPLETED.value or stage.get("attempts") != 1:
+    """How long an agent worked, if that is known."""
+    if stage["status"] != StageStatus.COMPLETED.value:
         return None
     if not stage.get("started_at") or not stage.get("finished_at"):
         return None
@@ -181,24 +177,38 @@ def _median(values: Sequence[float]) -> float | None:
     return round(median(values), 1) if values else None
 
 
+def _requests(stage: Mapping[str, Any]) -> int:
+    """Model requests, with those that a resumed run took from its journal."""
+    if usage := stage.get("usage"):
+        return sum(one["requests"] for one in usage)
+    return int(stage.get("llm_calls", 0))
+
+
 def _agents(runs: Iterable[ResearchJob]) -> list[dict[str, Any]]:
-    """What each agent did; the agents are in the order in which they work."""
+    """What each agent did; the agents are in the order in which they work.
+
+    The times of a resumed run are left out: what it takes from its journal takes no time.
+    """
     stages: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    times: dict[tuple[str, str], list[float]] = defaultdict(list)
     for run in runs:
         for stage in run.stages:
             # An agent that did nothing in this run keeps its place for the other runs.
-            found = stages.setdefault((stage["stage"], stage["agent"]), [])
+            agent = stage["stage"], stage["agent"]
+            found = stages.setdefault(agent, [])
             if stage.get("attempts"):
                 found.append(stage)
+                if not run.resumes and (took := _seconds(stage)) is not None:
+                    times[agent].append(took)
     return [
         {
             "stage": stage,
             "name": name,
             "runs": len(found),
             "failed": sum(one["status"] == StageStatus.FAILED.value for one in found),
-            "requests": sum(one.get("llm_calls", 0) for one in found),
+            "requests": sum(map(_requests, found)),
             "tokens": sum(one.get("tokens", 0) for one in found),
-            "median_seconds": _median([took for one in found if (took := _seconds(one))]),
+            "median_seconds": _median(times[stage, name]),
         }
         for (stage, name), found in stages.items()
         if found
@@ -251,7 +261,8 @@ def figures(session: Session, workspace_id: str, since: datetime, prices: Prices
     statements: Counter[str] = Counter()
     for one in stats:
         statements.update(one["statements"])
-    durations = [one["duration_seconds"] for one in stats]
+    # A resumed run knows only how long its last part took.
+    durations = [run.stats["duration_seconds"] for run in runs if run.stats and not run.resumes]
     agents, models = _agents(runs), _models(runs, prices)
     costs = [model["cost"] for model in models]
     return {

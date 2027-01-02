@@ -361,7 +361,7 @@ class AgentFigures(BaseModel):
     failed: int = Field(..., description="Runs that ended while it was at work.")
     requests: int
     tokens: int
-    median_seconds: float | None
+    median_seconds: float | None = Field(..., description="Without resumed runs.")
 
 
 class ModelFigures(BaseModel):
@@ -383,7 +383,7 @@ class AnalyticsOut(BaseModel):
     reused: int = Field(..., description="Runs answered with a recent report; not in the rest.")
     per_day: list[DayCount]
     errors: dict[str, int]
-    median_seconds: float | None
+    median_seconds: float | None = Field(..., description="Without resumed runs.")
     slowest_seconds: float | None
     tokens: int
     cost: float | None = Field(

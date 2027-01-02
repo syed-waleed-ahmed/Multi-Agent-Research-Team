@@ -422,7 +422,8 @@ default 50) and `offset`. `kinds` in the answer counts the pages of each kind wi
 
 `GET /analytics?days=30` takes 1 to 366 days and returns runs by status and day, errors, durations, tokens, statements
 by outcome, pages, and the work of each agent and model. A run that was answered with a recent report is counted only
-under `reused`. `cost` is `null` unless the operator entered a price in `MODEL_PRICES` for every model that was used.
+under `reused`. The durations leave out resumed runs, because what such a run takes from its journal takes no time.
+`cost` is `null` unless the operator entered a price in `MODEL_PRICES` for every model that was used.
 
 ## Limits
 
