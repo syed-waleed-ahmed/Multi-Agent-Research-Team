@@ -260,6 +260,10 @@ def _describe_settings(settings: TeamSettings, given_plan: bool) -> list[str]:
     return lines
 
 
+def _statements(count: int) -> str:
+    return f"{count} statement{'' if count == 1 else 's'}"
+
+
 def write_methodology(
     research: Research,
     *,
@@ -272,7 +276,8 @@ def write_methodology(
     """How the report came about, from what the engine recorded."""
     verification = research.verification
     count = verification.count
-    checked = len(verification.statements) - count(Outcome.UNCHECKED)
+    unchecked = count(Outcome.UNCHECKED)
+    checked = len(verification.statements) - unchecked
     tried = len(research.sources) + len(research.unread)
     lines = [
         "## How this report was made",
@@ -285,14 +290,12 @@ def write_methodology(
         f"- **Web searches:** {len(research.queries)} with {search_provider}",
         f"- **Pages:** {len(research.sources)} of {tried} could be read",
         f"- **Findings:** {len(research.cards)}, each with the sentences it was taken from",
-        f"- **Check:** {checked} statements compared with their sources: "
+        f"- **Check:** {_statements(checked)} compared with their sources: "
         f"{count(Outcome.SUPPORTED)} supported, {count(Outcome.CORRECTED)} corrected, "
         f"{count(Outcome.REMOVED)} removed",
     ]
-    if count(Outcome.UNCHECKED):
-        lines.append(
-            f"- **Not checked:** {count(Outcome.UNCHECKED)} statements, marked in the report"
-        )
+    if unchecked:
+        lines.append(f"- **Not checked:** {_statements(unchecked)}, marked in the report")
     if stage_durations:
         timing = ", ".join(f"{stage} {seconds:.0f} s" for stage, seconds in stage_durations.items())
         lines.append(f"- **Time:** {timing}")
