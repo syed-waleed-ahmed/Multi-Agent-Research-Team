@@ -1,6 +1,6 @@
 # Roadmap
 
-What works, what waits for a key or an account, what is being built, and what was decided against. Nothing under
+What works, what waits for a key or an account, what is proposed, and what was decided against. Nothing under
 "Proposed" is a promise. [CHANGELOG.md](../CHANGELOG.md) lists what each release contains.
 
 ## Ready
@@ -16,10 +16,10 @@ What works, what waits for a key or an account, what is being built, and what wa
 | Plan preview and team settings | The questions decide what a report contains, so they can be changed before the run. |
 | Source library, comparison of two runs, analytics | What was read, what changed and what it used can be traced to stored runs. |
 | Resuming a stopped run | A used-up quota should not cost the work that is done. |
-| Further questions for a finished run (API) | A new run can build on the evidence that an earlier one already has. |
-| Workspace memory (API) | Confirmed findings of earlier runs can be used again, with the day on which their page was read. |
+| Further questions for a finished run | A new run can build on the evidence that an earlier one already has. |
+| Workspace memory | Confirmed findings of earlier runs can be used again, with the day on which their page was read. |
 | Articles on PubMed, read through its official interface | They could not be opened as web pages. |
-| Labels for statements that rest on one source or only on forums and blogs (API) | A quote can be exact and its source still weak. |
+| Labels for statements that rest on one source or only on forums and blogs | A quote can be exact and its source still weak. |
 | Cited pages as BibTeX | Sources can go into a paper or a reference manager. |
 | Logs as JSON, and how the last requests to each provider went | An operator can follow one run through the log and sees when a provider fails. |
 | Tests with hostile pages, and a load test | The defence against web pages and the limits for visitors are tested and not assumed. |
@@ -37,12 +37,6 @@ What works, what waits for a key or an account, what is being built, and what wa
 | Costs in the analytics | Prices in `MODEL_PRICES` | The project does not guess prices, because they change. |
 
 [DEPLOYMENT.md](DEPLOYMENT.md) explains how to set them.
-
-## In progress
-
-| Work | Why |
-| --- | --- |
-| The website for further questions, the memory, papers and the labels | The engine and the API have these functions, and the website does not offer them yet. |
 
 ## Proposed
 

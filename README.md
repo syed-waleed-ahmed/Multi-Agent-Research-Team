@@ -106,9 +106,14 @@ flowchart LR
 - **Projects** with an objective and default settings for their runs.
 - **Plan and team.** Edit the questions, leave notes for the agents, add up to three Researchers with their own focus,
   and choose which sites to use or to avoid.
+- **Further questions.** A finished run can be continued. The new report keeps what was found and adds the answers.
+- **Memory of a workspace.** New runs can use confirmed findings of earlier ones, marked with their day, and search the
+  web as usual. It is off by default.
+- **Papers.** With a free key for OpenAlex a run also searches for papers if its plan asks for them.
 - **Live progress.** Each search, page, request and wait is shown when it happens.
 - **Evidence inspector, source library, comparison and analytics.** See what a statement rests on, which pages your runs
-  read, how two reports differ, and how many requests and tokens each agent used.
+  read, how two reports differ, and how many requests and tokens each agent used. Statements that rest on a single
+  source, or only on forums and blogs, are labelled.
 - **Reports** as technical report, executive brief or tutorial, with download as Markdown or JSON, the cited pages as
   BibTeX, and a print view.
 - **Runs that survive.** After a restart of the server a run goes on where it stopped. A run that ended because a quota
@@ -116,17 +121,11 @@ flowchart LR
 - **Several model providers.** Groq is the default; Gemini, OpenRouter, Ollama and any server with the chat API of
   OpenAI work too, also as a fallback.
 
-The engine and the [API](docs/API.md) can do more than the website offers:
-
-- **Further questions.** A finished run can be continued. The new report keeps what was found and adds the answers.
-- **Memory of a workspace.** New runs are offered confirmed findings of earlier ones, marked with their day, and search
-  the web as usual. It is off by default.
-- **Papers.** With a free key for OpenAlex a run also searches for papers if its plan asks for them.
-- **Labels** for statements that rest on a single source, or only on forums and blogs.
-
-| A run at work | Landing page |
+| The plan before a run | A run at work |
 | --- | --- |
-| ![The page of a run with its agents, one of them working](docs/screenshots/workspace-running.png) | ![The landing page with the field for a topic](docs/screenshots/landing.png) |
+| ![Two questions of a plan with their searches, ready to be changed](docs/screenshots/new-research.png) | ![The page of a run with its agents, one of them working](docs/screenshots/workspace-running.png) |
+| **The workspace** | **Analytics** |
+| ![Figures of the last 30 days, a run in progress, recent runs and a project](docs/screenshots/overview.png) | ![Runs by day and the results of the fact check](docs/screenshots/analytics.png) |
 
 The pictures show sample text from the scripted test server.
 
