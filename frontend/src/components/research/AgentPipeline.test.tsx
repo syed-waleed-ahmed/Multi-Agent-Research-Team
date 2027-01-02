@@ -10,7 +10,7 @@ const AGENTS: AgentOut[] = [
 ];
 
 function stage(name: string, agent: string, status: StageStatus): StageOut {
-  return { stage: name, agent, status, started_at: null, finished_at: null, attempts: 0, searches: 0, pages: 0, llm_calls: 0, tokens: 0 };
+  return { stage: name, agent, status, started_at: null, finished_at: null, attempts: 0, searches: 0, pages: 0, llm_calls: 0, tokens: 0, seconds_before: 0 };
 }
 
 function job(status: JobOut["status"], stages: StageOut[]): JobOut {

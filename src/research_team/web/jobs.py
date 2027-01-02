@@ -349,6 +349,7 @@ class JobManager:
                 job = repo.get_job(session, job_id)
                 assert job is not None
                 topic, resumes, workspace_id = job.topic, job.resumes, job.workspace_id
+                worked = sum(stage["seconds_before"] for stage in job.stages)
                 continues, evidence = job.continues, job.kept if job.continues else None
                 options = ResearchOptions(
                     depth=job.depth,
@@ -384,6 +385,8 @@ class JobManager:
                 max_report_chars=self.settings.max_report_chars,
                 journal=Journal(kept),
             )
+            # The engine knows only the part since the run was last resumed.
+            result = replace(result, duration_seconds=worked + result.duration_seconds)
             with self.db.session() as session:
                 if repo.finish_job(
                     session, job_id, JobStatus.SUCCEEDED, stats=run_stats(result), resumes=resumes

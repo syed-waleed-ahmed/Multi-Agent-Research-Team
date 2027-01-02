@@ -191,6 +191,9 @@ class StageOut(BaseModel):
     pages: int = Field(default=0, description="Pages read.")
     llm_calls: int = 0
     tokens: int = 0
+    seconds_before: float = Field(
+        default=0, description="How long the agent worked before the run was last resumed."
+    )
 
 
 class JobOptions(BaseModel):
