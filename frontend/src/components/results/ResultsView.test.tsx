@@ -92,6 +92,45 @@ describe("a checked report", () => {
     expect(number).toHaveFocus();
   });
 
+  it("says what rests on little, what is a mere abstract and what an earlier run found", () => {
+    const [guide, post] = EVIDENCE.sources;
+    const paper = {
+      title: "A paper", doi: "", authors: ["A. One", "B. Two", "C. Three", "D. Four"], groups: [],
+      year: "2025", journal: "The Journal", volume: "", issue: "", pages: "",
+    };
+    const evidence: EvidenceOut = {
+      questions: [
+        { ...EVIDENCE.questions[0]!, asked_on: "2026-11-03" },
+        { text: "What else?", query: "else", asked_by: "", gap: "" },
+      ],
+      sources: [
+        { ...guide!, abstract: true, paper },
+        { ...post!, number: 2, reused: true, accessed: "2026-11-03" },
+      ],
+      findings: [{ ...EVIDENCE.findings[0]!, question: 1, found_on: "2026-11-03" }],
+      statements: [
+        statement({ labels: ["single_source"], origins: ["docs.example.org"] }),
+        statement({ text: "People like it.", labels: ["single_source", "forum_or_blog"], origins: ["blog.example.com"] }),
+      ],
+    };
+    render(<ResultsView result={result({ evidence })} job={JOB} ephemeral={false} agents={null} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence (2)" }));
+    expect(screen.getByText("One source: docs.example.org")).toBeInTheDocument();
+    expect(screen.getByText("Forum or blog only")).toBeInTheDocument();
+    const panel = screen.getByRole("tabpanel", { name: "Evidence (2)" });
+    expect(panel).toHaveTextContent(
+      "In the summary and the key findings, 2 statements rest on one source, 1 only on forums or blogs.",
+    );
+    expect(panel).toHaveTextContent("asked in the earlier run of Nov 3, 2026");
+    expect(panel).toHaveTextContent("0 findings from the search “else”, and 1 from earlier runs");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Sources (2)" }));
+    const cited = screen.getByRole("region", { name: "Cited in the report" });
+    expect(cited).toHaveTextContent("A. One; B. Two; C. Three and others. The Journal, 2025");
+    expect(cited).toHaveTextContent("abstract only");
+    expect(cited).toHaveTextContent("read by an earlier run on Nov 3, 2026");
+  });
+
   it("sorts the pages by their use", () => {
     render(<ResultsView result={result()} job={JOB} ephemeral={false} agents={null} />);
     fireEvent.click(screen.getByRole("tab", { name: "Sources (3)" }));

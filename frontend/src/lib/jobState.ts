@@ -286,6 +286,7 @@ function describe(event: EventOut): Omit<TimelineItem, "key" | "count" | "timest
       return { kind: "page", tone: "neutral", title: `Read “${title}”`, detail: domain };
     }
     case "findings":
+    case "findings_reused":
       return { kind: "findings", tone: "neutral", title: event.message || "Findings", detail: null };
     case "quota_wait":
       return { kind: "wait", tone: "neutral", title: event.message || "Waiting for the model's quota", detail: null };
@@ -353,6 +354,8 @@ export interface QuestionProgress {
   /** The Researcher has looked at its pages at least once. */
   answered: boolean;
   statements: string[];
+  /** Findings of earlier runs that it starts with. */
+  reused: { statement: string; foundOn: string | null }[];
   /** What the pages leave open; empty if nothing is, or if it is too early to say. */
   missing: string;
 }
@@ -366,11 +369,17 @@ export function questionProgress(events: readonly EventOut[]): QuestionProgress[
     text,
     answered: false,
     statements: [],
+    reused: [],
     missing: "",
   }));
   for (const { type, data } of events) {
-    const question = type === "findings" ? progress[num(data.question) ?? -1] : undefined;
+    const question = progress[num(data.question) ?? -1];
     if (!question) continue;
+    if (type === "findings_reused") {
+      const days = Array.isArray(data.found_on) ? (data.found_on as unknown[]) : [];
+      question.reused = strings(data.statements).map((statement, index) => ({ statement, foundOn: str(days[index]) }));
+    }
+    if (type !== "findings") continue;
     question.answered = true;
     question.statements = [...new Set([...question.statements, ...strings(data.statements)])];
     question.missing = str(data.missing) ?? "";

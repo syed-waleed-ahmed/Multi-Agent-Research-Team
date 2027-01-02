@@ -364,6 +364,24 @@ export interface PageOut {
   accessed?: string | null;
   /** An earlier run read it, and this one did not. */
   reused?: boolean;
+  /** Only the abstract of a paper was read. */
+  abstract?: boolean;
+  paper?: PaperOut | null;
+}
+
+/** What PubMed or OpenAlex states about a paper; empty where they state nothing. */
+export interface PaperOut {
+  title: string;
+  doi: string;
+  /** Ends with "others" if there are more. */
+  authors: string[];
+  /** Authors that are a group and not a person. */
+  groups: string[];
+  year: string;
+  journal: string;
+  volume: string;
+  issue: string;
+  pages: string;
 }
 
 export interface QuoteOut {
@@ -399,6 +417,10 @@ export interface StatementOut {
   before: string;
   /** What the fact-checker objected to. */
   problem: string;
+  /** Who stands behind it: the sites of its pages, or single papers. */
+  origins?: string[];
+  /** "single_source" or "forum_or_blog"; only in the summary and the key findings. */
+  labels?: string[];
 }
 
 /** What a report rests on: from a statement to the words on the page. */
@@ -497,6 +519,8 @@ export interface DepthOut {
   id: Depth;
   questions: number;
   pages: number;
+  /** Papers on top of the pages; 0 without a search for them. */
+  papers?: number;
 }
 
 export interface MetaOut {

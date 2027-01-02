@@ -1,11 +1,22 @@
 import { useMemo, useState } from "react";
-import { bySection, countOutcomes, findingsById, pagesByUrl } from "../../lib/evidence";
+import { bySection, countLabels, countOutcomes, findingsById, pagesByUrl } from "../../lib/evidence";
+import { formatPublished } from "../../lib/format";
 import { outcomeLabel } from "../../lib/labels";
-import type { EvidenceOut, StatementOutcome } from "../../lib/types";
+import type { EvidenceOut, StatementOut, StatementOutcome } from "../../lib/types";
 import { FilterButtons, type FilterOption } from "../ui/FilterButtons";
 import { StatementDetails } from "./Statement";
 
 const OUTCOMES: StatementOutcome[] = ["supported", "corrected", "unchecked", "removed"];
+
+/** How many of the statements that readers take away rest on little. */
+function weakSupport(statements: readonly StatementOut[]): string | null {
+  const { singleSource, forumOrBlog } = countLabels(statements);
+  const parts = [
+    singleSource > 0 ? `${singleSource} ${singleSource === 1 ? "statement rests" : "statements rest"} on one source` : null,
+    forumOrBlog > 0 ? `${forumOrBlog} only on forums or blogs` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? `In the summary and the key findings, ${parts.join(", ")}.` : null;
+}
 
 /** What was asked, how much was found for it, and what stays open. */
 function Questions({ evidence }: { evidence: EvidenceOut }) {
@@ -16,7 +27,9 @@ function Questions({ evidence }: { evidence: EvidenceOut }) {
       </h3>
       <ol className="mt-2 divide-y divide-line border-y border-line">
         {evidence.questions.map((question, position) => {
-          const found = evidence.findings.filter((finding) => finding.question === position).length;
+          const findings = evidence.findings.filter((finding) => finding.question === position);
+          const earlier = question.asked_on ? 0 : findings.filter((finding) => finding.found_on).length;
+          const found = findings.length - earlier;
           return (
             <li key={question.text} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 py-3">
               <span className="font-bold text-accent tabular-nums">{position + 1}</span>
@@ -25,6 +38,9 @@ function Questions({ evidence }: { evidence: EvidenceOut }) {
                 <p className="wrap-break-word text-fg-muted">
                   {question.asked_by && `${question.asked_by}: `}
                   {found} {found === 1 ? "finding" : "findings"} from the search “{question.query}”
+                  {question.asked_on
+                    ? `, asked in the earlier run of ${formatPublished(question.asked_on)}`
+                    : earlier > 0 && `, and ${earlier} from earlier runs`}
                 </p>
                 {question.gap && (
                   <p className="wrap-break-word text-fg-muted">
@@ -48,6 +64,7 @@ export function EvidenceList({ evidence }: { evidence: EvidenceOut }) {
   const pages = useMemo(() => pagesByUrl(evidence), [evidence]);
   const shown =
     only === "all" ? evidence.statements : evidence.statements.filter((statement) => statement.outcome === only);
+  const weak = weakSupport(evidence.statements);
   const filters: FilterOption<StatementOutcome | "all">[] = [
     { value: "all", label: "All", count: evidence.statements.length },
     ...OUTCOMES.filter((outcome) => counts[outcome] > 0).map((outcome) => ({
@@ -67,6 +84,7 @@ export function EvidenceList({ evidence }: { evidence: EvidenceOut }) {
           Each statement of the report with the sentences it rests on, copied from the page. Statements that did not
           hold are listed too.
         </p>
+        {weak && <p className="mt-1 text-sm leading-6 text-pretty text-fg-muted">{weak}</p>}
         {filters.length > 2 && (
           <div className="mt-3">
             <FilterButtons label="Show statements" options={filters} value={only} onChange={setOnly} />

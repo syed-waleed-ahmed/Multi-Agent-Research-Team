@@ -82,7 +82,8 @@ export function ResearchForm({
   // A model of an older run or of a project may be gone.
   const model = (models.find((item) => item.id === draft.model) ?? models.find((item) => item.default) ?? models[0])?.id;
   const notConfigured = meta !== null && models.length === 0;
-  const most = meta?.depth_limits.find((item) => item.id === draft.depth)?.questions ?? MOST_QUESTIONS;
+  const depthLimit = meta?.depth_limits.find((item) => item.id === draft.depth);
+  const most = depthLimit?.questions ?? MOST_QUESTIONS;
 
   const teamDraft = draft.team ?? toTeamDraft(savedTeam.data ?? STANDARD_TEAM);
   const team = toTeam(teamDraft);
@@ -142,6 +143,7 @@ export function ResearchForm({
       model,
       project_id: projectId,
       plan: draft.plan && cleanPlan(draft.plan, team.researchers),
+      ...(draft.continues ? { continues: draft.continues.id } : {}),
     });
   };
 
@@ -152,6 +154,20 @@ export function ResearchForm({
     const next = inProject(draft, project);
     change(draft.instructions.trim() ? { ...next, instructions: draft.instructions } : next);
   };
+
+  const plan = (
+    <PlanSection
+      draft={draft}
+      team={team}
+      onChange={change}
+      request={planRequest}
+      most={most}
+      papers={(depthLimit?.papers ?? 0) > 0}
+      previewsPerHour={limits?.plans_per_ip_per_hour}
+      showErrors={attempts > 0}
+      disabled={notConfigured || !teamKnown || starter.submitting}
+    />
+  );
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate aria-label="New research" className="space-y-7">
@@ -177,6 +193,8 @@ export function ResearchForm({
           </Select>
         </div>
       )}
+
+      {draft.continues && plan}
 
       <TextField
         label="Research topic"
@@ -272,16 +290,7 @@ export function ResearchForm({
         </Disclosure>
       )}
 
-      <PlanSection
-        draft={draft}
-        team={team}
-        onChange={change}
-        request={planRequest}
-        most={most}
-        previewsPerHour={limits?.plans_per_ip_per_hour}
-        showErrors={attempts > 0}
-        disabled={notConfigured || !teamKnown || starter.submitting}
-      />
+      {!draft.continues && plan}
 
       {starter.error && <ErrorNotice error={starter.error} />}
 

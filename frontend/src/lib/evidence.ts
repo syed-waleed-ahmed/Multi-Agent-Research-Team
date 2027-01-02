@@ -1,6 +1,7 @@
 /** Reading aids for the evidence of a report (`EvidenceOut`). */
-import { normalizeUrl, safeHttpUrl } from "./format";
-import type { EvidenceOut, FindingOut, PageOut, StatementOut, StatementOutcome } from "./types";
+import { domainOf, formatPublished, normalizeUrl, safeHttpUrl } from "./format";
+import { sourceKindLabel } from "./labels";
+import type { EvidenceOut, FindingOut, PageOut, PaperOut, StatementOut, StatementOutcome } from "./types";
 
 export function countOutcomes(statements: readonly StatementOut[]): Record<StatementOutcome, number> {
   const counts = { supported: 0, corrected: 0, unchecked: 0, removed: 0 };
@@ -27,6 +28,36 @@ export function findingsById(evidence: EvidenceOut): ReadonlyMap<number, Finding
 
 export function pagesByUrl(evidence: EvidenceOut): ReadonlyMap<string, PageOut> {
   return new Map(evidence.sources.map((page) => [normalizeUrl(page.url), page]));
+}
+
+/** What tells a reader how far to trust a page: where it is from, its kind, its age, and how much was read. */
+export function pageFacts(url: string, page: PageOut | undefined): string {
+  const readOn = page?.reused ? formatPublished(page.accessed ?? null) : null;
+  return [
+    domainOf(url),
+    page?.kind ? sourceKindLabel(page.kind) : null,
+    formatPublished(page?.published ?? null),
+    page?.abstract ? "abstract only" : null,
+    readOn ? `read by an earlier run on ${readOn}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+const AUTHORS_SHOWN = 3;
+
+/** "A. Author, B. Author and others. Journal, 2026." as far as it is known. */
+export function describePaper({ authors, groups, journal, year }: PaperOut): string {
+  const names = [...authors, ...groups];
+  const shown = names.slice(0, AUTHORS_SHOWN).filter((name) => name !== "others");
+  const who = shown.length > 0 && shown.length < names.length ? `${shown.join("; ")} and others` : shown.join("; ");
+  return [who, [journal, year].filter(Boolean).join(", ")].filter(Boolean).join(". ");
+}
+
+/** How many statements of the summary and the key findings rest on little. */
+export function countLabels(statements: readonly StatementOut[]): { singleSource: number; forumOrBlog: number } {
+  const having = (label: string) => statements.filter((statement) => statement.labels?.includes(label)).length;
+  return { singleSource: having("single_source"), forumOrBlog: having("forum_or_blog") };
 }
 
 /** The quoted words by the address that opens a page at them. */

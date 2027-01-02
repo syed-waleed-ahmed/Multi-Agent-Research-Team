@@ -6,6 +6,7 @@ import { useJob } from "../../hooks/useJob";
 import { useStartResearch } from "../../hooks/useStartResearch";
 import { api, toApiError, type ApiError } from "../../lib/api";
 import { cn } from "../../lib/cn";
+import { requestOf } from "../../lib/draft";
 import { countOutcomes } from "../../lib/evidence";
 import { isActive, isTerminal, type MetaOut, type ResultOut } from "../../lib/types";
 import { useWorkspace } from "../shell/workspaceContext";
@@ -158,10 +159,7 @@ export function JobView({ jobId, meta }: JobViewProps) {
       setPending(null);
     }
   };
-  const startAgain = () => {
-    const { topic, options } = job;
-    void retry.start({ topic, ...options, project_id: own?.project_id ?? null });
-  };
+  const startAgain = () => void retry.start(requestOf(job, own?.project_id ?? null));
 
   const pipeline = (
     <RegionBoundary name="agents">
@@ -183,7 +181,7 @@ export function JobView({ jobId, meta }: JobViewProps) {
         onCancel={() => void cancel()}
         cancelling={pending === "cancel" && active}
       />
-      <RunActions job={job} own={own} onOwnChange={applyOwn} />
+      <RunActions job={job} own={own} onOwnChange={applyOwn} canContinue={Boolean(result?.evidence)} />
 
       {active && actionError && <ErrorNotice error={actionError} />}
       {loadError && <ErrorNotice error={loadError} />}

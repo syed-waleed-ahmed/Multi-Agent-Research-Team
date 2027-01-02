@@ -127,13 +127,13 @@ test("a run is pinned in the list and unpinned on its page", async ({ page, cont
   const pin = runRow(page, topic).getByRole("button", { name: `Pin “${topic}”` });
   await expect(pin).toHaveAttribute("aria-pressed", "false");
   await pin.click();
-  await expect(notice(page, "The run is pinned and will not be deleted.")).toBeVisible();
+  await expect(notice(page, "The run is pinned and no longer expires.")).toBeVisible();
   await expect(pin).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Pinned" }).click();
   await expect(page.getByTestId("run")).toHaveCount(1);
 
   await page.getByRole("link", { name: topic }).click();
-  await expect(page.getByText("Pinned: it stays until you delete it.")).toBeVisible();
+  await expect(page.getByText("Pinned: it does not expire.")).toBeVisible();
   await page.getByRole("button", { name: "Unpin" }).click();
   await expect(page.getByText(/It will be deleted on .+, unless you pin it\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Pin", exact: true })).toBeVisible();
@@ -146,9 +146,9 @@ test("a run that stopped goes on from the overview, without a new plan", async (
   await workspace.run(topic);
 
   await page.goto("/workspace");
-  const stopped = page.getByRole("region", { name: "Stopped, can be continued" });
+  const stopped = page.getByRole("region", { name: "Stopped, can be resumed" });
   await expect(stopped.getByTestId("run")).toContainText("AI provider unavailable");
-  await stopped.getByRole("button", { name: "Continue" }).click();
+  await stopped.getByRole("button", { name: "Resume" }).click();
   await expect(notice(page, "The run goes on where it stopped.")).toBeVisible();
   // The overview follows the run until it is finished.
   const recent = page.getByRole("list", { name: "Recent research" });

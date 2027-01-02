@@ -1,4 +1,4 @@
-import { CopyPlus, FolderInput, Link2, Pin, PinOff, Trash } from "lucide-react";
+import { CopyPlus, FolderInput, Link2, MessageCircleQuestionMark, Pin, PinOff, Trash } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, toApiError, type ApiError } from "../../lib/api";
@@ -18,10 +18,12 @@ interface RunActionsProps {
   /** Null for a run of another workspace, which can only be looked at. */
   own: OwnRun | null;
   onOwnChange: (own: OwnRun) => void;
+  /** Its findings are stored, so further questions can build on them. */
+  canContinue: boolean;
 }
 
 /** Where the run is kept, and what can be done with it. */
-export function RunActions({ job, own, onOwnChange }: RunActionsProps) {
+export function RunActions({ job, own, onOwnChange, canContinue }: RunActionsProps) {
   const navigate = useNavigate();
   const notify = useNotice();
   const { projects } = useWorkspace();
@@ -37,7 +39,7 @@ export function RunActions({ job, own, onOwnChange }: RunActionsProps) {
     try {
       const { project_id, pinned, expires_at } = await api.changeRun(job.id, { pinned: !own.pinned });
       onOwnChange({ project_id, pinned, expires_at });
-      notify(pinned ? "The run is pinned and will not be deleted." : "The run is no longer pinned.");
+      notify(pinned ? "The run is pinned and no longer expires." : "The run is no longer pinned.");
     } catch (caught) {
       setError(toApiError(caught));
     } finally {
@@ -57,6 +59,12 @@ export function RunActions({ job, own, onOwnChange }: RunActionsProps) {
   return (
     <div className="space-y-3 print:hidden">
       <div className="flex flex-wrap items-center gap-2">
+        {own && canContinue && (
+          <Link to={`/research/new?continue=${job.id}`} className={buttonClasses("secondary", "sm")}>
+            <MessageCircleQuestionMark aria-hidden="true" className="size-4" />
+            Ask further questions
+          </Link>
+        )}
         <Link to={`/research/new?from=${job.id}`} className={buttonClasses("secondary", "sm")}>
           <CopyPlus aria-hidden="true" className="size-4" />
           New run from this
@@ -97,7 +105,7 @@ export function RunActions({ job, own, onOwnChange }: RunActionsProps) {
               </>
             )}
             {own.pinned
-              ? "Pinned: it stays until you delete it."
+              ? "Pinned: it does not expire."
               : own.expires_at && `It will be deleted on ${formatDate(own.expires_at)}, unless you pin it.`}
           </>
         ) : (

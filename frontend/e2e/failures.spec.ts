@@ -15,7 +15,7 @@ test("a provider outage ends the run with a clear error", async ({ page }) => {
   await expect(timelineOf(page)).toContainText("Run failed");
   // The run can go on from here or start again.
   await expect(alert.getByRole("button", { name: "Start again" })).toBeEnabled();
-  await alert.getByRole("button", { name: "Continue this run" }).click();
+  await alert.getByRole("button", { name: "Resume this run" }).click();
   await expect(timelineOf(page)).toContainText("The run goes on where it stopped");
   await expect(jobStatus(page)).toHaveText("Failed");
 });
@@ -26,7 +26,7 @@ test("a run that stopped is continued on its page and ends with a report", async
   await expect(agentCard(page, "Researcher")).toHaveAttribute("data-status", "completed");
   await expect(agentCard(page, "Writer")).toHaveAttribute("data-status", "failed");
   const address = page.url();
-  await page.getByRole("button", { name: "Continue this run" }).click();
+  await page.getByRole("button", { name: "Resume this run" }).click();
   await expectReport(page);
   expect(page.url()).toBe(address);
   await expect(page.getByTestId("check-summary")).toContainText("7 of 7 statements");

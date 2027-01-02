@@ -35,7 +35,7 @@ const STEPS = [
   { title: "Describe your topic", text: "Add instructions if you like, and pick a depth and a report style. You can read the plan first and change it." },
   { title: "Follow the work", text: "See the plan, every search and every page as the agents get to them." },
   { title: "Check what matters", text: "Click a number in the text to see the statement, the verdict and the quoted sentence, with a link to its place on the page." },
-  { title: "Keep it", text: "Pin it in your workspace, download it as Markdown or JSON, or print it to PDF." },
+  { title: "Keep it", text: "Pin it in your workspace, download it as Markdown, JSON or BibTeX, or print it to PDF." },
 ];
 
 const FEATURES = [
@@ -43,7 +43,7 @@ const FEATURES = [
   { title: "Sources by kind", text: "Papers, authorities, documentation, news, blogs and forums are named as such." },
   { title: "Live view of the team", text: "Real events over Server-Sent Events, with polling as a fallback." },
   { title: "Code when it helps", text: "A short example for technical topics, and none where it would be padding." },
-  { title: "Markdown & JSON download", text: "The report with its sources, or the full record with every quote." },
+  { title: "Downloads", text: "The report as Markdown, the full record as JSON, and the sources as BibTeX." },
   { title: "Print to PDF", text: "A print layout with just the report and its sources." },
 ];
 
@@ -51,8 +51,8 @@ const WORKSPACE = [
   { title: "Projects", text: "Keep the runs on one subject together. A project has an objective and settings that its new runs start with." },
   { title: "The plan before the run", text: "Look at the questions and searches of the Planner first. Change them, add one or remove one." },
   { title: "Your own Researchers", text: "Add up to three that look at the topic from their own side, leave notes for the other agents, and name sites to use or to leave out." },
+  { title: "Further questions", text: "Continue a finished run: the new report keeps what was found and adds the answers. Or put two reports side by side." },
   { title: "Sources", text: "Every page that your runs have read is listed once, with the runs that cited it." },
-  { title: "Comparison", text: "Put two reports side by side: what was asked for, what was confirmed, and which pages they share." },
   { title: "Analytics", text: "Runs, confirmed statements, time and tokens, counted from the runs in your workspace." },
 ];
 
@@ -60,6 +60,7 @@ const STACK = [
   { name: "Python", role: "Agents, retrieval and fact check" },
   { name: "Groq", role: "Language models" },
   { name: "Serper / Tavily", role: "Web search" },
+  { name: "PubMed / OpenAlex", role: "Papers" },
   { name: "FastAPI", role: "API and live event stream" },
   { name: "React", role: "This interface" },
   { name: "SQLite / Postgres", role: "Workspaces, runs and reports" },

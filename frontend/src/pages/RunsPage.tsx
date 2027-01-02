@@ -218,7 +218,7 @@ export default function RunsPage() {
                             onClick={() => void actions.resume(run.id)}
                           >
                             <Play aria-hidden="true" className="size-4" />
-                            Continue
+                            Resume
                           </Button>
                         )
                       }

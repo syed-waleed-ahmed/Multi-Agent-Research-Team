@@ -26,6 +26,7 @@ const STACK = [
   ["Python engine", "The agents, the search for passages, the fact check and the limits of a run. No agent framework."],
   ["Groq", "Default model provider (free tier). Gemini, OpenRouter, Ollama or any OpenAI-compatible server can be used too."],
   ["Serper / Tavily", "Web search APIs with free tiers; Serper returns Google results."],
+  ["PubMed / OpenAlex", "Papers: PubMed articles through the official interface, and a search in OpenAlex if a key is set."],
   ["FastAPI + Uvicorn", "HTTP API, Server-Sent Events, quotas, security headers and static hosting."],
   ["SQLAlchemy + Alembic", "Persistence on SQLite (default) or Postgres, with migrations."],
   ["React + TypeScript", "This interface, built with Vite and styled with Tailwind CSS."],
@@ -34,6 +35,7 @@ const STACK = [
 const ENV_VARS = [
   ["GROQ_API_KEY", "Required", "Groq API key (free at console.groq.com)."],
   ["SERPER_API_KEY", "Required*", "Serper key; or set TAVILY_API_KEY instead."],
+  ["OPENALEX_API_KEY", "Optional", "Searches for papers too when the Planner asks for it (free at openalex.org)."],
   ["DATABASE_URL", "Optional", "Defaults to a local SQLite file. Use Postgres for persistent hosting."],
   ["JOBS_PER_IP_PER_HOUR / _PER_DAY", "Optional", "Per-visitor quotas (defaults 5 and 10)."],
   ["GLOBAL_JOBS_PER_DAY", "Optional", "Instance-wide daily cap (default 100)."],
@@ -213,9 +215,9 @@ export default function AboutPage() {
             <ul className="max-w-[68ch] list-disc space-y-2 pl-5">
               <li>The recovery file holds the key. It opens the workspace on another device.</li>
               <li>A run can be read by everybody who has its link, and changed only from its workspace.</li>
-              <li>Runs are deleted after a set number of days. A pinned run stays until you delete it.</li>
+              <li>Runs are deleted after a set number of days. A pinned run stays until you delete it, or until nobody has opened the workspace for 180 days.</li>
               <li>
-                A run that was stopped by an error can often be continued within three days. It repeats nothing that it
+                A run that was stopped by an error can often be resumed within three days. It repeats nothing that it
                 already had, and it does not count as a new run.
               </li>
               <li>You can delete the whole workspace from the server at any time.</li>
@@ -317,7 +319,7 @@ export default function AboutPage() {
             <p>
               Everything the interface does is available over a versioned JSON API under{" "}
               <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">/api/v1</code>: submit a
-              topic, follow its events, read the result and download it as Markdown or JSON. Requests for a workspace
+              topic, follow its events, read the result and download it as Markdown, JSON or BibTeX. Requests for a workspace
               carry its key in the header{" "}
               <code className="rounded-[3px] bg-surface-muted px-1 py-0.5 font-mono text-[0.85em] text-fg">X-Workspace-Key</code>.
               Errors always use the same envelope with a stable code and a user-safe message.

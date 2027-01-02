@@ -1,15 +1,34 @@
 import { CircleStop } from "lucide-react";
+import { Link } from "react-router";
 import { useNow } from "../../hooks/useNow";
 import { cn } from "../../lib/cn";
-import { formatDateTime, formatRelative } from "../../lib/format";
+import { formatDateTime, formatPublished, formatRelative } from "../../lib/format";
 import { depthLabel, reportStyleLabel } from "../../lib/labels";
 import type { ConnectionState } from "../../lib/jobState";
-import { isActive, type JobOut, type OwnRun } from "../../lib/types";
+import { isActive, type ContinuedRun, type JobOut, type OwnRun } from "../../lib/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
+import { textLinkClasses } from "../ui/styles";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 import { JobStatusBadge } from "./JobStatusBadge";
+
+/** The finished run that this one builds on. */
+function Continues({ run }: { run: ContinuedRun }) {
+  return (
+    <p className="max-w-[68ch] text-sm leading-6 text-pretty wrap-break-word text-fg-muted">
+      Continues{" "}
+      {run.id ? (
+        <Link to={`/research/${run.id}`} className={textLinkClasses}>
+          {run.topic}
+        </Link>
+      ) : (
+        <span className="font-medium text-fg">{run.topic}</span>
+      )}{" "}
+      from {formatPublished(run.finished_on)} with further questions.
+    </p>
+  );
+}
 
 /** A topic longer than this is a paragraph, and smaller letters keep the report near. */
 const LONG_TOPIC = 80;
@@ -74,6 +93,7 @@ export function JobHeader({ job, connection, own, onCancel, cancelling }: JobHea
         </div>
       </dl>
 
+      {job.continues && <Continues run={job.continues} />}
       {job.options.instructions && (
         <p className="max-w-[68ch] border-l-[3px] border-line-strong pl-3 text-sm leading-6 wrap-break-word text-fg-muted print:hidden">
           <span className="font-medium text-fg">Instructions:</span> {job.options.instructions}

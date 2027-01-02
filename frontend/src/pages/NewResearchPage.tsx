@@ -12,7 +12,15 @@ import { useResource } from "../hooks/useResource";
 import { useStartResearch } from "../hooks/useStartResearch";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
-import { EMPTY_DRAFT, draftStore, fromRun, inProject, teamDifferences, type ResearchDraft } from "../lib/draft";
+import {
+  EMPTY_DRAFT,
+  continuing,
+  draftStore,
+  fromRun,
+  inProject,
+  teamDifferences,
+  type ResearchDraft,
+} from "../lib/draft";
 import { MIN_TOPIC_CHARS } from "../lib/types";
 
 interface Arrival {
@@ -29,10 +37,20 @@ export default function NewResearchPage() {
   const location = useLocation();
   const { pathname, search, key } = location;
   const [params] = useSearchParams();
-  useDocumentTitle("New research");
+  const continuedId = params.get("continue");
+  const title = continuedId ? "Ask further questions" : "New research";
+  useDocumentTitle(title);
+
+  let intro = "Describe what you want to know. Once the run has started, you can watch every step.";
+  if (continuedId) {
+    intro =
+      "The new run keeps what the earlier one found, researches your questions, and writes one report from both. The earlier report stays as it is.";
+  } else if (params.has("from")) {
+    intro = "The settings of the earlier run are filled in. Change what you want before you start.";
+  }
 
   const savedTeam = useResource(api.team);
-  const runId = params.get("from");
+  const runId = continuedId ?? params.get("from");
   const projectId = params.get("project");
   const loadRun = useMemo(() => (runId ? (signal: AbortSignal) => api.getJob(runId, signal) : null), [runId]);
   const run = useResource(loadRun);
@@ -79,14 +97,12 @@ export default function NewResearchPage() {
 
   return (
     <Page>
-      <PageHeader title="New research">
-        {runId
-          ? "The settings of the earlier run are filled in. Change what you want before you start."
-          : "Describe what you want to know. Once the run has started, you can watch every step."}
+      <PageHeader title={title}>
+        {intro}
       </PageHeader>
       {runId ? (
         <Resourceful resource={run} name="the earlier run">
-          {(job) => form(() => fromRun(job.topic, job.options, job.own?.project_id ?? null))}
+          {(job) => form(() => (continuedId ? continuing : fromRun)(job, job.own?.project_id ?? null))}
         </Resourceful>
       ) : projectId ? (
         <Resourceful resource={projects} name="the project">

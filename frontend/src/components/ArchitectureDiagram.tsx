@@ -79,7 +79,7 @@ export function ArchitectureDiagram() {
           <Box
             icon={<Search aria-hidden="true" className={iconClass} />}
             title="Web search"
-            text="Serper (Google results) or Tavily, with a fixed number of searches for each run."
+            text="Serper (Google results) or Tavily, and OpenAlex for papers, with a fixed number of searches for each run."
           />
           <Box
             icon={<FileText aria-hidden="true" className={iconClass} />}

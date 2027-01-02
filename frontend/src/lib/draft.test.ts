@@ -3,15 +3,18 @@ import {
   EMPTY_DRAFT,
   STANDARD_TEAM,
   cleanPlan,
+  continuing,
   draftStore,
+  fromRun,
   hasTeamErrors,
   planErrors,
+  requestOf,
   teamDifferences,
   teamErrors,
   toTeam,
   toTeamDraft,
 } from "./draft";
-import type { Team } from "./types";
+import type { JobOut, Team } from "./types";
 
 const TEAM: Team = {
   ...STANDARD_TEAM,
@@ -36,6 +39,7 @@ describe("the team", () => {
       "no code example",
       "only 2 sites",
     ]);
+    expect(teamDifferences({ ...STANDARD_TEAM, memory: true })).toEqual(["findings of earlier runs"]);
   });
 
   it("accepts addresses as people paste them and names the one that is none", () => {
@@ -78,6 +82,37 @@ describe("the plan", () => {
     const errors = planErrors({ code: false, questions: [question, { ...question, text: " " }] });
     expect(errors[0]).toBeUndefined();
     expect(errors[1]?.text).toBe("Write the question, or remove it.");
+  });
+});
+
+describe("a run that continues another one", () => {
+  const plan = { code: false, questions: [{ text: "And the cost?", query: "cost", asked_by: "" }] };
+  const job = (continues: JobOut["continues"]) =>
+    ({
+      id: "b",
+      topic: "T",
+      options: { depth: "deep", report_style: "tutorial", model: "m", instructions: "Short.", team: TEAM, plan },
+      continues,
+    }) as JobOut;
+
+  it("starts with the settings of the finished run and an empty question", () => {
+    const draft = continuing(job(null), "p");
+    expect(draft).toMatchObject({ topic: "T", depth: "deep", style: "tutorial", instructions: "Short.", projectId: "p" });
+    expect(draft.continues).toEqual({ id: "b", topic: "T" });
+    expect(draft.plan?.questions).toEqual([{ text: "", query: "", asked_by: "" }]);
+  });
+
+  it("continues the same run when it is started once more", () => {
+    const again = job({ id: "a", topic: "Before", finished_on: "2027-01-01" });
+    expect(requestOf(again, null)).toMatchObject({ continues: "a", plan });
+    expect(fromRun(again, null)).toMatchObject({ continues: { id: "a", topic: "Before" }, plan });
+  });
+
+  it("is planned anew if the earlier run is gone, because its questions are only the further ones", () => {
+    const orphan = job({ id: null, topic: "Before", finished_on: "2027-01-01" });
+    expect(requestOf(orphan, null)).toMatchObject({ plan: null });
+    expect(requestOf(orphan, null)).not.toHaveProperty("continues");
+    expect(fromRun(orphan, null)).toMatchObject({ plan: null, plannedFor: "", continues: null });
   });
 });
 

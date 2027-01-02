@@ -1,6 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { useRef } from "react";
-import { QUERY_MAX, QUESTION_MAX, planErrors } from "../../lib/draft";
+import { NO_QUESTION, QUERY_MAX, QUESTION_MAX, planErrors } from "../../lib/draft";
 import type { OwnResearcher, Plan, PlanQuestion } from "../../lib/types";
 import { TextField } from "../ui/Field";
 import { Select } from "../ui/Select";
@@ -11,13 +11,15 @@ interface PlanEditorProps {
   onChange: (plan: Plan) => void;
   /** How many questions the chosen depth works on. */
   most: number;
+  /** Whether the server can search for papers. */
+  papers: boolean;
   researchers: readonly OwnResearcher[];
   /** Show what is missing; not before the visitor has tried to start. */
   showErrors: boolean;
 }
 
 /** The questions of a run with their searches, to be changed before it starts. */
-export function PlanEditor({ plan, onChange, most, researchers, showErrors }: PlanEditorProps) {
+export function PlanEditor({ plan, onChange, most, papers, researchers, showErrors }: PlanEditorProps) {
   const addRef = useRef<HTMLButtonElement>(null);
   const { questions } = plan;
   const errors = planErrors(plan);
@@ -52,7 +54,7 @@ export function PlanEditor({ plan, onChange, most, researchers, showErrors }: Pl
                 onChange={(query) => change(index, { query })}
                 max={QUERY_MAX}
                 error={showErrors || question.query.length > QUERY_MAX ? errors[index]?.query : null}
-                placeholder="Empty: the question is searched as it stands"
+                placeholder="Empty: same as the question"
               />
               {names.length > 0 && (
                 <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
@@ -89,21 +91,34 @@ export function PlanEditor({ plan, onChange, most, researchers, showErrors }: Pl
           ref={addRef}
           type="button"
           disabled={questions.length >= most}
-          onClick={() => onChange({ ...plan, questions: [...questions, { text: "", query: "", asked_by: "" }] })}
+          onClick={() => onChange({ ...plan, questions: [...questions, NO_QUESTION] })}
           className={buttonClasses("secondary", "sm")}
         >
           <Plus aria-hidden="true" className="size-4" />
           {questions.length >= most ? `${most} questions are the most at this depth` : "Add a question"}
         </button>
-        <label className={checkboxLabelClasses}>
-          <input
-            type="checkbox"
-            checked={plan.code}
-            onChange={(event) => onChange({ ...plan, code: event.target.checked })}
-            className={checkboxClasses}
-          />
-          Add a code example
-        </label>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {papers && (
+            <label className={checkboxLabelClasses}>
+              <input
+                type="checkbox"
+                checked={plan.papers ?? false}
+                onChange={(event) => onChange({ ...plan, papers: event.target.checked })}
+                className={checkboxClasses}
+              />
+              Search for papers too
+            </label>
+          )}
+          <label className={checkboxLabelClasses}>
+            <input
+              type="checkbox"
+              checked={plan.code}
+              onChange={(event) => onChange({ ...plan, code: event.target.checked })}
+              className={checkboxClasses}
+            />
+            Add a code example
+          </label>
+        </div>
       </div>
       {questions.length > most && (
         <p className="text-sm text-danger">

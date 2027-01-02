@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { formatPublished } from "../../lib/format";
 import { jobStatusLabel, stageStatusLabel } from "../../lib/labels";
 import { questionProgress, type QuestionProgress } from "../../lib/jobState";
 import { isTerminal, type AgentOut, type EventOut, type JobOut, type StageOut } from "../../lib/types";
@@ -39,11 +40,13 @@ function PlannedQuestions({ questions }: { questions: readonly QuestionProgress[
   );
 }
 
+const findings = (count: number) => `${count} ${count === 1 ? "finding" : "findings"}`;
+
 /** What the Researcher has for each question, as soon as it has it. */
 function QuestionFindings({ questions }: { questions: readonly QuestionProgress[] }) {
   return (
     <ol aria-label="Findings by question" className="mt-2 space-y-1.5 text-sm leading-6">
-      {questions.map(({ text, statements, missing }, index) => (
+      {questions.map(({ text, answered, statements, reused, missing }, index) => (
         <li key={text}>
           <details className="group">
             <summary className="flex cursor-pointer list-none gap-1.5 rounded-[3px] hover:text-accent [&::-webkit-details-marker]:hidden">
@@ -53,9 +56,16 @@ function QuestionFindings({ questions }: { questions: readonly QuestionProgress[
               />
               <span>
                 Question {index + 1}:{" "}
-                <span className="font-semibold">
-                  {statements.length} {statements.length === 1 ? "finding" : "findings"}
-                </span>
+                {answered ? (
+                  <>
+                    <span className="font-semibold">{findings(statements.length)}</span>
+                    {reused.length > 0 && `, and ${reused.length} from earlier runs`}
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">{findings(reused.length)}</span> from earlier runs
+                  </>
+                )}
                 {missing && <span className="text-fg-muted">, something stays open</span>}
               </span>
             </summary>
@@ -65,6 +75,16 @@ function QuestionFindings({ questions }: { questions: readonly QuestionProgress[
                   {statements.map((statement) => (
                     <li key={statement} className="wrap-break-word">
                       {statement}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {reused.length > 0 && (
+                <ul aria-label="Findings of earlier runs" className="list-disc space-y-1 pl-4 text-fg-muted marker:text-line-strong">
+                  {reused.map(({ statement, foundOn }) => (
+                    <li key={statement} className="wrap-break-word">
+                      {statement}
+                      {foundOn && <span className="text-fg-subtle"> (found on {formatPublished(foundOn)})</span>}
                     </li>
                   ))}
                 </ul>
@@ -97,7 +117,7 @@ export function AgentPipeline({ job, agents, events, outputs = {} }: AgentPipeli
   const needed = stages.filter((stage) => stage.status !== "skipped").length;
   const finished = stages.filter((stage) => stage.status === "completed").length;
   const questions = useMemo(() => questionProgress(events), [events]);
-  const answered = questions.filter((question) => question.answered);
+  const answered = questions.filter((question) => question.answered || question.reused.length > 0);
 
   return (
     <section aria-labelledby="pipeline-heading" className={cn(sheetClasses, "print:hidden")}>

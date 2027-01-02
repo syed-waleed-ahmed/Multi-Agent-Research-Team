@@ -48,7 +48,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         const check = async (name: string) => expect.soft(await violations(page), `${name} at ${width}px`).toEqual([]);
         for (const path of [
           "/workspace", "/projects", `/projects/${project.id}`, `/compare?a=${first}&b=${second}`, "/analytics", "/settings",
-          `/research/${failed}`, `/research/new?project=${project.id}`,
+          `/research/${failed}`, `/research/new?project=${project.id}`, `/research/new?continue=${first}`,
         ]) {
           await page.goto(path);
           await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

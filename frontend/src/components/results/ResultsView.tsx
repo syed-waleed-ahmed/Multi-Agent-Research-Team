@@ -174,7 +174,7 @@ export default function ResultsView({ result, job, ephemeral, agents }: ResultsV
           )}
           {ephemeral && (
             <p className="text-sm text-fg-subtle" data-testid="ephemeral-notice">
-              Results on this instance may be cleared when the server restarts — download them to keep a copy.
+              Results on this instance may be cleared when the server restarts. Download them to keep a copy.
             </p>
           )}
         </div>

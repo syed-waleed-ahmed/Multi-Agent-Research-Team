@@ -2,7 +2,17 @@
  * What a visitor is writing: the team, the plan and the request, as text fields hold them.
  * The limits are those of the API (`web/team_schemas.py`), which checks everything again.
  */
-import type { CodeChoice, Depth, JobOptions, OwnResearcher, Plan, ProjectOut, ReportStyle, Team } from "./types";
+import type {
+  CodeChoice,
+  Depth,
+  JobOut,
+  OwnResearcher,
+  Plan,
+  ProjectOut,
+  ReportStyle,
+  ResearchCreate,
+  Team,
+} from "./types";
 
 export const NOTE_MAX = 500;
 export const MAX_OWN_RESEARCHERS = 3;
@@ -27,6 +37,7 @@ export const STANDARD_TEAM: Team = {
   code: "auto",
   only_sites: [],
   blocked_sites: [],
+  memory: false,
 };
 
 export const toTeamDraft = (team: Team): TeamDraft => ({
@@ -46,6 +57,7 @@ export const toTeam = (draft: TeamDraft): Team => ({
   code: draft.code,
   only_sites: sites(draft.only_sites),
   blocked_sites: sites(draft.blocked_sites),
+  memory: draft.memory ?? false,
 });
 
 const SITE = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^\s/:.]+\.)+[^\s/:.\d][^\s/:.]*(?::\d+)?(?:\/.*)?$/i;
@@ -118,6 +130,7 @@ export function teamDifferences(team: Team): string[] {
     CODE_DIFFERENCE[team.code],
     team.only_sites.length > 0 ? `only ${count(team.only_sites.length, "site", "sites")}` : null,
     team.blocked_sites.length > 0 ? `${count(team.blocked_sites.length, "site", "sites")} left out` : null,
+    team.memory ? "findings of earlier runs" : null,
   ].filter((text): text is string => text !== null);
 }
 
@@ -164,6 +177,8 @@ export interface ResearchDraft {
   plan: Plan | null;
   /** The topic that the plan was made for. */
   plannedFor: string;
+  /** The finished run whose findings are kept; the plan then has the further questions. */
+  continues: { id: string; topic: string } | null;
 }
 
 export const EMPTY_DRAFT: ResearchDraft = {
@@ -176,7 +191,10 @@ export const EMPTY_DRAFT: ResearchDraft = {
   team: null,
   plan: null,
   plannedFor: "",
+  continues: null,
 };
+
+export const NO_QUESTION = { text: "", query: "", asked_by: "" };
 
 /** A new request in a project starts with the settings of the project. */
 export const inProject = (draft: ResearchDraft, project: ProjectOut): ResearchDraft => ({
@@ -188,17 +206,44 @@ export const inProject = (draft: ResearchDraft, project: ProjectOut): ResearchDr
   projectId: project.id,
 });
 
+/**
+ * The request that a run was started with. If the run that it continued is gone, its further
+ * questions alone would not cover the topic, so the Planner makes a new plan.
+ */
+export function requestOf({ topic, options, continues }: JobOut, projectId: string | null): ResearchCreate {
+  const earlier = continues?.id ?? null;
+  return {
+    topic,
+    ...options,
+    plan: continues && !earlier ? null : options.plan,
+    project_id: projectId,
+    ...(earlier ? { continues: earlier } : {}),
+  };
+}
+
 /** The same request once more, to be changed before it starts. */
-export const fromRun = (topic: string, options: JobOptions, projectId: string | null): ResearchDraft => ({
-  topic,
-  instructions: options.instructions ?? "",
-  depth: options.depth,
-  style: options.report_style,
-  model: options.model,
-  projectId,
-  team: toTeamDraft(options.team ?? STANDARD_TEAM),
-  plan: options.plan,
-  plannedFor: options.plan ? topic : "",
+export function fromRun(job: JobOut, projectId: string | null): ResearchDraft {
+  const { plan = null, continues } = requestOf(job, projectId);
+  return {
+    topic: job.topic,
+    instructions: job.options.instructions ?? "",
+    depth: job.options.depth,
+    style: job.options.report_style,
+    model: job.options.model,
+    projectId,
+    team: toTeamDraft(job.options.team ?? STANDARD_TEAM),
+    plan,
+    plannedFor: plan ? job.topic : "",
+    continues: continues && job.continues ? { id: continues, topic: job.continues.topic } : null,
+  };
+}
+
+/** A new run that keeps what this one found and asks further questions. */
+export const continuing = (job: JobOut, projectId: string | null): ResearchDraft => ({
+  ...fromRun(job, projectId),
+  plan: { questions: [NO_QUESTION], code: false },
+  plannedFor: job.topic,
+  continues: { id: job.id, topic: job.topic },
 });
 
 const STORED_AS = "mart:new-research:v1";

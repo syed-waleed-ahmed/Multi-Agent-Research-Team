@@ -134,9 +134,9 @@ export default function OverviewPage() {
                 </Section>
               )}
               {stopped.length > 0 && (
-                <Section title="Stopped, can be continued">
+                <Section title="Stopped, can be resumed">
                   <Runs
-                    label="Stopped, can be continued"
+                    label="Stopped, can be resumed"
                     runs={stopped}
                     now={now}
                     action={(run) => (
@@ -148,7 +148,7 @@ export default function OverviewPage() {
                         onClick={() => void actions.resume(run.id)}
                       >
                         <Play aria-hidden="true" className="size-4" />
-                        Continue
+                        Resume
                       </Button>
                     )}
                   />

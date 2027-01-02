@@ -4,7 +4,7 @@ import { FOCUS_MAX, MAX_OWN_RESEARCHERS, NAME_MAX, NOTE_MAX, type TeamDraft, typ
 import type { AgentOut, CodeChoice } from "../../lib/types";
 import { TextField } from "../ui/Field";
 import { Select } from "../ui/Select";
-import { buttonClasses } from "../ui/styles";
+import { buttonClasses, checkboxClasses, checkboxLabelClasses } from "../ui/styles";
 
 const CODE_CHOICES: Record<CodeChoice, string> = {
   auto: "When the Planner thinks it helps",
@@ -114,6 +114,29 @@ function Sites({ draft, errors, onChange }: PartProps) {
   );
 }
 
+/** Whether the questions of a run start with what earlier runs of the workspace found. */
+function Memory({ draft, onChange }: Omit<PartProps, "errors">) {
+  const hint = useId();
+  return (
+    <div>
+      <label className={checkboxLabelClasses}>
+        <input
+          type="checkbox"
+          checked={draft.memory ?? false}
+          onChange={(event) => onChange({ memory: event.target.checked })}
+          aria-describedby={hint}
+          className={checkboxClasses}
+        />
+        Use findings of earlier runs
+      </label>
+      <p id={hint} className="mt-0.5 max-w-[65ch] text-sm leading-5 text-fg-muted">
+        Each question gets up to three confirmed findings from recent runs in this workspace. The web is searched as
+        always, and the evidence shows which findings are older.
+      </p>
+    </div>
+  );
+}
+
 interface TeamFieldsProps extends PartProps {
   /** The team of the server, in the order of a run. */
   agents: readonly AgentOut[];
@@ -142,6 +165,7 @@ export function TeamFields({ agents, ...part }: TeamFieldsProps) {
         {note("researcher_note", "e.g. Prefer figures with a year.")}
         <OwnResearchers {...part} />
         <Sites {...part} />
+        <Memory draft={draft} onChange={onChange} />
       </div>
     ),
     coding: (

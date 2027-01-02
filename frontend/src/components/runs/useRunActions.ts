@@ -39,7 +39,7 @@ export function useRunActions(onChanged: () => void): RunActions {
       attempt(
         id,
         () => api.changeRun(id, { pinned: !pinned }),
-        pinned ? "The run is no longer pinned." : "The run is pinned and will not be deleted.",
+        pinned ? "The run is no longer pinned." : "The run is pinned and no longer expires.",
       ),
     [attempt],
   );

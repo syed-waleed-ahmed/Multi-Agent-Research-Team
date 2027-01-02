@@ -49,7 +49,9 @@ export function ResultActions({ jobId, reportMarkdown }: ResultActionsProps) {
       </a>
       <a href={api.downloadUrl(jobId, "bib")} download className={buttonClasses("secondary", "sm")}>
         <BookMarked aria-hidden="true" className="size-4" />
-        Download BibTeX
+        <span>
+          <span className="max-sm:sr-only">Download </span>BibTeX
+        </span>
       </a>
       <Button variant="secondary" size="sm" onClick={() => window.print()}>
         <Printer aria-hidden="true" className="size-4" />

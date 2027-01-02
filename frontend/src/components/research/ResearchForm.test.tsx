@@ -8,7 +8,10 @@ import { ResearchForm } from "./ResearchForm";
 const META = {
   agents: [{ stage: "research", name: "Researcher", task: "Reads pages.", optional: false }],
   models: [{ id: "m", provider: "groq", default: true }],
-  depth_limits: [{ id: "standard", questions: 2, pages: 8 }],
+  depth_limits: [
+    { id: "standard", questions: 2, pages: 8, papers: 4 },
+    { id: "quick", questions: 2, pages: 4, papers: 0 },
+  ],
   limits: { max_topic_chars: 300, max_instructions_chars: 20, plans_per_ip_per_hour: 10 },
 } as unknown as MetaOut;
 
@@ -40,6 +43,41 @@ const type = (label: RegExp | string, value: string) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ResearchForm", () => {
+  it("sends further questions with the run that they continue", () => {
+    const plan: Plan = { questions: [{ text: "", query: "", asked_by: "" }], code: false };
+    const { start } = renderForm({ initial: { topic: "Vectors", plan, continues: { id: "a", topic: "Vectors" } } });
+    expect(screen.getByRole("heading", { name: "Further questions" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /plan/i })).not.toBeInTheDocument();
+    submit();
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Question 1")).toHaveFocus();
+    type("Question 1", "And the cost?");
+    submit();
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        continues: "a",
+        plan: { code: false, questions: [{ text: "And the cost?", query: "And the cost?", asked_by: "" }] },
+      }),
+    );
+  });
+
+  it("offers a search for papers only where the server has one", () => {
+    const plan: Plan = { questions: [{ text: "Which?", query: "which", asked_by: "" }], code: false };
+    const { start } = renderForm({ initial: { topic: "Vectors", plan, plannedFor: "Vectors" } });
+    fireEvent.click(screen.getByLabelText("Search for papers too"));
+    submit();
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ plan: expect.objectContaining({ papers: true }) as Plan }));
+    fireEvent.click(screen.getByRole("radio", { name: /Quick/ }));
+    expect(screen.queryByLabelText("Search for papers too")).not.toBeInTheDocument();
+  });
+
+  it("can use the findings of earlier runs", () => {
+    const { start } = renderForm({ initial: { topic: "Vectors" } });
+    fireEvent.click(screen.getByLabelText("Use findings of earlier runs"));
+    submit();
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ team: { ...STANDARD_TEAM, memory: true } }));
+  });
+
   it("moves to the first field that needs a correction", () => {
     const { start } = renderForm();
     type(/^Instructions/, "x".repeat(21));

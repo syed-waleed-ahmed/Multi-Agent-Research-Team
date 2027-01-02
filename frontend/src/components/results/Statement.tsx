@@ -1,9 +1,10 @@
 import { CircleCheck, CircleHelp, CircleX, Pencil, type LucideIcon } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { describeProblem } from "../../lib/evidence";
-import { domainOf, formatPublished, normalizeUrl, safeHttpUrl } from "../../lib/format";
-import { lookup, outcomeLabel, sourceKindLabel } from "../../lib/labels";
+import { describeProblem, pageFacts } from "../../lib/evidence";
+import { domainOf, normalizeUrl, safeHttpUrl } from "../../lib/format";
+import { lookup, outcomeLabel } from "../../lib/labels";
 import type { PageOut, QuoteOut, StatementOut, StatementOutcome } from "../../lib/types";
+import { Badge } from "../ui/Badge";
 import { textLinkClasses } from "../ui/styles";
 
 const OUTCOME_STYLE: Record<StatementOutcome, { color: string; Icon: LucideIcon }> = {
@@ -16,9 +17,7 @@ const OUTCOME_STYLE: Record<StatementOutcome, { color: string; Icon: LucideIcon 
 /** The words on the page, and the way to them. */
 function Quote({ quote, page }: { quote: QuoteOut; page: PageOut | undefined }) {
   const link = safeHttpUrl(quote.link) ?? safeHttpUrl(quote.url);
-  const domain = domainOf(quote.url);
-  const title = page?.title || domain || quote.url;
-  const facts = [domain, page?.kind ? sourceKindLabel(page.kind) : null, formatPublished(page?.published ?? null)];
+  const title = page?.title || domainOf(quote.url) || quote.url;
   return (
     <li className="border-l-2 border-line-strong pl-3">
       <p className="font-serif text-[0.9375rem] leading-relaxed wrap-break-word text-fg-muted">“{quote.text}”</p>
@@ -33,8 +32,20 @@ function Quote({ quote, page }: { quote: QuoteOut; page: PageOut | undefined }) 
           title
         )}
       </p>
-      <p className="text-sm leading-5 wrap-break-word text-fg-subtle">{facts.filter(Boolean).join(", ")}</p>
+      <p className="text-sm leading-5 wrap-break-word text-fg-subtle">{pageFacts(quote.url, page)}</p>
     </li>
+  );
+}
+
+/** Says when an important statement rests on little. One source is common, so only the other label warns. */
+function SupportLabels({ statement: { labels = [], origins = [] } }: { statement: StatementOut }) {
+  return (
+    <>
+      {labels.includes("single_source") && (
+        <Badge>{origins[0] ? `One source: ${origins[0]}` : "One source"}</Badge>
+      )}
+      {labels.includes("forum_or_blog") && <Badge tone="warning">Forum or blog only</Badge>}
+    </>
   );
 }
 
@@ -50,10 +61,13 @@ export function StatementDetails({ statement, quotes, pages }: StatementDetailsP
   const changed = statement.outcome === "corrected" || statement.outcome === "removed";
   return (
     <div className="min-w-0">
-      <p className={cn("flex items-center gap-1.5 text-sm font-semibold", color)}>
-        <Icon aria-hidden="true" className="size-4 shrink-0" />
-        {outcomeLabel(statement.outcome)}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className={cn("flex items-center gap-1.5 text-sm font-semibold", color)}>
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          {outcomeLabel(statement.outcome)}
+        </p>
+        <SupportLabels statement={statement} />
+      </div>
       <p className="mt-1 font-serif leading-relaxed wrap-break-word text-fg">{statement.text}</p>
       {statement.before && (
         <p className="mt-1 text-sm leading-6 wrap-break-word text-fg-muted">First version: “{statement.before}”</p>

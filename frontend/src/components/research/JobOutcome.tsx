@@ -37,7 +37,7 @@ export function JobOutcome({ job, onRetry, onResume, busy, error }: JobOutcomePr
             {onResume && (
               <Button onClick={onResume} disabled={busy}>
                 {busy ? <Spinner /> : <Play aria-hidden="true" className="size-4" />}
-                Continue this run
+                Resume this run
               </Button>
             )}
             <Button variant="secondary" onClick={onRetry} disabled={busy}>

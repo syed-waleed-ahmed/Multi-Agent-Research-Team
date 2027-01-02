@@ -195,8 +195,24 @@ describe("questionProgress", () => {
       event(2, "findings", { question: 1, statements: ["One."], missing: "The year" }),
       event(3, "findings", { question: 1, statements: ["One.", "Two."], missing: "" }),
     ]);
-    expect(progress[0]).toEqual({ text: "A?", answered: false, statements: [], missing: "" });
-    expect(progress[1]).toEqual({ text: "B?", answered: true, statements: ["One.", "Two."], missing: "" });
+    expect(progress[0]).toEqual({ text: "A?", answered: false, statements: [], reused: [], missing: "" });
+    expect(progress[1]).toEqual({ text: "B?", answered: true, statements: ["One.", "Two."], reused: [], missing: "" });
+  });
+
+  it("keeps what earlier runs found apart, with its day", () => {
+    const reused = { question: 0, statements: ["Old.", "Older."], found_on: ["2026-11-03", null], from_memory: true };
+    const [first] = questionProgress([
+      planned,
+      event(2, "findings_reused", reused),
+      event(3, "findings", { question: 0, statements: ["New."], missing: "" }),
+    ]);
+    expect(first).toMatchObject({
+      statements: ["New."],
+      reused: [
+        { statement: "Old.", foundOn: "2026-11-03" },
+        { statement: "Older.", foundOn: null },
+      ],
+    });
   });
 
   it("ignores findings for a question that it does not know", () => {
