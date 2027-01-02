@@ -21,7 +21,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from .draft import Draft
-from .evidence import Card, Quote, Sheet, as_data, make_card
+from .evidence import Card, Quote, Sheet, as_data, make_card, unsupported_figures
 from .exceptions import UnusableAnswerError
 from .llm import ChatClient
 from .search import clean_text
@@ -649,6 +649,10 @@ def correct_statements(client: ChatClient, items: Sequence[RepairItem]) -> list[
         if not 1 <= correction.id <= len(items):
             continue
         sheet = items[correction.id - 1].sheet
+        if unsupported_figures(correction.statement, sheet.quotes(correction.sentences)):
+            # A finding gets the words of the page then, and the Writer puts them in its own.
+            # A correction goes straight into the report, so there they would be a pasted quote.
+            continue
         card = make_card(0, 0, correction.statement, correction.sentences, sheet)
         if card is not None:
             found.setdefault(correction.id, Correction(card.statement, card.quotes))

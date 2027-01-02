@@ -140,8 +140,9 @@ words and builds the link (D10). Three things follow:
   with its own quotes and the sentence before and after each of them, in batches of eight, and nothing else of the
   report (D17).
 
-If a figure in a finding is not in its quotes, the words of the page replace the finding. In a citation, the address
-ends with a text fragment (`#:~:text=`), which makes the browser scroll to the quote.
+If a figure in a finding is not in its quotes, the words of the page replace the finding. A corrected statement with
+such a figure is removed, because the words of the page would stand in the report. In a citation, the address ends with
+a text fragment (`#:~:text=`), which makes the browser scroll to the quote.
 
 ## Building on earlier runs
 
