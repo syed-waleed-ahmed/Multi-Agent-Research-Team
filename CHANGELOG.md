@@ -80,6 +80,8 @@ Research can be kept, continued and shaped without an account. The website is ne
 
 - The website no longer says that results are temporary whenever the server uses SQLite. `EPHEMERAL_DISK` decides.
 - `CODE_OF_CONDUCT.md` holds the complete text of the Contributor Covenant 2.1.
+- A corrected statement is removed if it has a figure that its source does not show, or if it only repeats sentences of
+  the page. Before, a quote of several sentences could stand in the report as a statement.
 
 ### Security
 

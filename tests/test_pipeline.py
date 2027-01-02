@@ -401,6 +401,27 @@ def test_a_statement_that_nobody_can_correct_is_removed():
     assert "best index" not in links(run)
 
 
+@pytest.mark.parametrize(
+    ("statement", "kept"),
+    [
+        ("IVFFlat is an index of pgvector", True),
+        ("IVFFlat needs 90 percent less memory", False),
+        (TEXT[GUIDE].partition(" An HNSW")[0].rstrip("."), False),
+    ],
+)
+def test_a_correction_never_puts_sentences_of_the_page_into_the_report(statement, kept):
+    models = Models(
+        write="One is right [E1]. The older index of pgvector is the best.",
+        repair={"corrections": [{"id": 1, "sentences": [1, 2], "statement": statement}]},
+    )
+    run = start(models)
+    research = run.run()
+
+    assert (statement in links(run)) is kept
+    for source in research.sources:
+        assert not any(line.rstrip(".") in links(run) for line in source.sentences)
+
+
 def limited(body: dict[str, Any]) -> bool:
     return str(body["model"]).endswith("120b")
 
