@@ -41,7 +41,7 @@ def test_defaults(uvicorn_options):
 
 
 def test_the_env_file_can_set_the_address(monkeypatch, uvicorn_options):
-    def load_dotenv(**_: Any) -> None:
+    def load_dotenv(*_: Any, **__: Any) -> None:
         monkeypatch.setenv("HOST", "127.0.0.1")
         monkeypatch.setenv("PORT", "9000")
 

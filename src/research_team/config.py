@@ -28,7 +28,7 @@ from .logging_config import LOG_LEVELS
 # minute), so planning and checking go to openai/gpt-oss-20b; see pipeline.py.
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 DEFAULT_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
 DEFAULT_OLLAMA_MODEL = "llama3.1"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
@@ -245,10 +245,12 @@ class AppConfig:
 def load_environment() -> None:
     """Load a local ``.env`` file into the process environment (if present).
 
-    Existing environment variables always win over values in ``.env``.
+    Existing environment variables always win over values in ``.env``. The file is looked for
+    in the working directory and above it, and then next to a source checkout.
     """
-    from dotenv import load_dotenv
+    from dotenv import find_dotenv, load_dotenv
 
+    load_dotenv(find_dotenv(usecwd=True), override=False)
     load_dotenv(override=False)
 
 

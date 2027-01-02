@@ -80,7 +80,7 @@ def create_app(
     level = config.normalized_log_level if config is not None else "INFO"
     configure_logging(level, style=settings.log_format)
 
-    db = Database(settings.database_url)
+    db = Database(settings.database_url, ephemeral_disk=settings.ephemeral_disk)
     resolved_config = config
 
     def _config() -> AppConfig:

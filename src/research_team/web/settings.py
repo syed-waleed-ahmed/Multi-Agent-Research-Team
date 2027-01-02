@@ -57,6 +57,8 @@ class WebSettings:
     """Immutable configuration for the HTTP API and job runner."""
 
     database_url: str = "sqlite:///./data/research.db"
+    #: The disk is gone after a restart, as in a container without a volume.
+    ephemeral_disk: bool = False
     #: Browser origins allowed to call the API cross-origin. Empty = same-origin only.
     cors_origins: tuple[str, ...] = ()
     #: Number of reverse proxies in front of the app whose X-Forwarded-For can be trusted.
@@ -173,6 +175,7 @@ class WebSettings:
             database_url=env("DATABASE_URL", "").strip() or cls.database_url,
             log_format=env("LOG_FORMAT", "").strip().lower() or cls.log_format,
             access_log=parse_bool(env("ACCESS_LOG"), cls.access_log),
+            ephemeral_disk=parse_bool(env("EPHEMERAL_DISK"), cls.ephemeral_disk),
             cors_origins=parse_csv(env("CORS_ORIGINS")),
             trusted_proxy_hops=integer("TRUSTED_PROXY_HOPS"),
             client_ip_headers=tuple(name.lower() for name in parse_csv(env("CLIENT_IP_HEADERS"))),

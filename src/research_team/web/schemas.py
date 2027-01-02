@@ -140,6 +140,8 @@ class ProjectChange(BaseModel):
 
 
 class RunToken(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     owner_token: str
 
