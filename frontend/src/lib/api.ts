@@ -225,7 +225,7 @@ export const api = {
 
   log: (id: string, signal?: AbortSignal) => request<EventOut[]>(`${jobPath(id)}/log`, { signal }),
 
-  getStatus: (id: string, signal?: AbortSignal) => request<JobOut>(`${jobPath(id)}/status`, { signal }),
+  getStatus: (id: string, signal?: AbortSignal) => request<JobOut>(`${jobPath(id)}/status`, { signal, workspace: true }),
 
   cancel: (id: string) => request<JobOut>(`${jobPath(id)}/cancel`, { method: "POST", workspace: true }),
 

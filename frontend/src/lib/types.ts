@@ -48,6 +48,8 @@ export interface Team {
   code: CodeChoice;
   only_sites: string[];
   blocked_sites: string[];
+  /** Offer findings of earlier runs of the workspace; off if it is left out. */
+  memory?: boolean;
 }
 
 export interface ResearchCreate {
@@ -59,6 +61,8 @@ export interface ResearchCreate {
   project_id?: string | null;
   plan?: Plan | null;
   team?: Team | null;
+  /** A finished run of the workspace whose findings are kept; `plan` has the further questions. */
+  continues?: string | null;
 }
 
 export interface PlanRequest {
@@ -149,6 +153,15 @@ export interface JobError {
   message: string;
 }
 
+/** The finished run that a run continues. */
+export interface ContinuedRun {
+  /** Null when it was deleted, and for everyone outside the workspace. */
+  id: string | null;
+  topic: string;
+  /** UTC, e.g. "2027-01-02". */
+  finished_on: string;
+}
+
 export interface JobOut {
   id: string;
   status: JobStatus;
@@ -166,6 +179,8 @@ export interface JobOut {
   result_available: boolean;
   /** It stopped, and can go on without repeating what it already has. */
   resumable: boolean;
+  /** Null or left out for a run that started with nothing. */
+  continues?: ContinuedRun | null;
 }
 
 /** Figures of a finished run. */
@@ -329,6 +344,8 @@ export interface QuestionOut {
   asked_by: string;
   /** What the pages did not answer; empty if nothing is open. */
   gap: string;
+  /** Day of the earlier run that it comes from; nothing for a question of this run. */
+  asked_on?: string | null;
 }
 
 export interface PageOut {
@@ -341,6 +358,8 @@ export interface PageOut {
   published: string | null;
   /** Why the page could not be read; empty if it was. */
   problem: string;
+  /** Day on which an earlier run read it; nothing if this run did. */
+  read_on?: string | null;
 }
 
 export interface QuoteOut {
@@ -349,6 +368,9 @@ export interface QuoteOut {
   text: string;
   /** Address that makes the browser scroll to the quote. */
   link: string;
+  /** The sentences next to it on the page; empty or left out if there are none. */
+  before?: string;
+  after?: string;
 }
 
 export interface FindingOut {
@@ -357,6 +379,8 @@ export interface FindingOut {
   question: number | null;
   statement: string;
   quotes: QuoteOut[];
+  /** Day of the earlier run that found it; nothing for a finding of this run. */
+  found_on?: string | null;
 }
 
 export type StatementOutcome = "supported" | "corrected" | "unchecked" | "removed";
@@ -420,6 +444,7 @@ export type KnownEventType =
   | "search"
   | "page_read"
   | "findings"
+  | "findings_reused"
   | "retry"
   | "quota_wait"
   | "provider_fallback"
