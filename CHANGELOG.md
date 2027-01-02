@@ -70,6 +70,8 @@ Research can be kept, continued and shaped without an account. The website is ne
 - An installed package finds the `.env` file in the working directory.
 - `GET /api/v1/research/{id}/status` accepts `X-Workspace-Key`.
 - `--check-claims` and the evaluation read PubMed through the official interface too.
+- `python -m evals generate` goes on in the middle of a report that the quota stopped. Before, it wrote that report again
+  from the start. The file of a report names the models that took over for others (`model_changes`).
 - All documents are rewritten, and the limits of the providers are those of 2 January 2027.
 
 ### Removed
